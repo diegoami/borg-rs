@@ -9,23 +9,24 @@ use super::*;
 /// Try to get rid of all of the non-uniques around so you can go at it
 /// 'mano-e-mano' with the unique. Teleport Other
 /// (`borg_defend_aux_tele_away`).
-pub(super) fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_tele_away(st: &BorgState, p1: i32) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_defend_aux_tele_away_score(st, &mut sc, p1);
-    sc.end_performing(st);
+    /* The target the donor read back from `borg_target_loc` (O20). */
+    let target = sc.end_performing(st).unwrap_or(st.projection.target_loc);
     let Some((p2, ())) = scored else {
         return 0;
     };
     let _ = p2;
 
     /* Log the Path for Debug */
-    borg_log_spellpath(st);
+    borg_log_spellpath(st, target);
 
     /* (the donor logged its Teleport Other list here; the list was
      * always empty at this point) */
 
     /* Reset list */
-    st.work.get_mut().temp_n = 0;
+    borg_record(&st.cmds, Record::TempList(Vec::new()));
 
     /* Cast the spell */
     if borg_spell(st, TELEPORT_OTHER)
@@ -38,7 +39,7 @@ pub(super) fn borg_defend_aux_tele_away(st: &mut BorgState, p1: i32) -> i32 {
         borg_execute(&st.cmds, Command::UseTarget);
 
         /* Set our shooting flag */
-        st.fight_attack.successful_target = -1;
+        borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
         /* Value */
         return p2;

@@ -232,11 +232,11 @@ pub(super) fn dungeon_twitch_flee(st: &BorgState) -> Decision {
     Decision::default()
 }
 
-pub(super) fn dungeon_continue_digging(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_digging(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Important goals ***/
 
     /* Continue flowing towards good anti-summon grid */
-    if borg_flow_old(st, GOAL_DIGGING, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_DIGGING, rng) {
         return true;
     }
     false
@@ -364,9 +364,9 @@ pub(super) fn dungeon_wear_rings(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_continue_take_first(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_take_first(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_TAKE, rng) {
         return true;
     }
     false
@@ -407,7 +407,7 @@ pub(super) fn dungeon_dump_quiver(st: &BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_check_light(st: &mut BorgState) -> bool {
+pub(super) fn dungeon_check_light(st: &BorgState) -> bool {
     /* Check the light */
     if borg_check_light(st) {
         return true;
@@ -415,9 +415,9 @@ pub(super) fn dungeon_check_light(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_continue_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_recover(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing to a safe grid on which I may recover */
-    if borg_flow_old(st, GOAL_RECOVER, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_RECOVER, rng) {
         return true;
     }
     false

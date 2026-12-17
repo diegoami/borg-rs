@@ -9,7 +9,7 @@ use super::*;
 ///
 /// When no missile is chosen (every `borg_launch_bolt` finds no target)
 /// `b_k` stays -1 and nothing is used.
-pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
+pub fn borg_attack_aux_launch(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_launch_score(st, &mut sc);
     sc.end_performing(st);
@@ -31,7 +31,7 @@ pub fn borg_attack_aux_launch(st: &mut BorgState) -> i32 {
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -2;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-2));
 
     /* Value */
     b_n
@@ -121,7 +121,7 @@ pub(crate) fn borg_attack_aux_launch_score(st: &BorgState, sc: &mut FightScratch
 /// Attempt to rest on the grid to allow the monster to approach me
 /// (`borg_attack_aux_rest`). Make sure the monster does not have a ranged
 /// attack and that I am inclined to attack him.
-pub(super) fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_rest(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_rest_score(st, &mut sc);
     sc.end_performing(st);
@@ -135,7 +135,7 @@ pub(super) fn borg_attack_aux_rest(st: &mut BorgState) -> i32 {
     m.extend_from_slice(crate::knowledge::race_name(st.kills.kills[i as usize].r_idx));
     m.extend_from_slice(b"' to approach.");
     borg_note_bytes(&st.log, &m);
-    st.borg.goal.set_waiting(true);
+    borg_record(&st.cmds, Record::Goal(GoalChange::Waiting(true)));
 
     /* All done */
     1
@@ -260,7 +260,7 @@ pub(super) fn borg_attack_aux_rest_score(st: &BorgState, sc: &mut FightScratch) 
 /// it (`borg_attack` ignores the result of the real call; so did the
 /// munchkin attacks, removed with the mode in borg-rs#60).
 /// Rust returns `b_n`, as the c2rust translation did.
-pub(super) fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_object(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_object_score(st, &mut sc);
     sc.end_performing(st);
@@ -282,7 +282,7 @@ pub(super) fn borg_attack_aux_object(st: &mut BorgState) -> i32 {
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -2;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-2));
 
     /* Value */
     b_n

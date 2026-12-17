@@ -235,6 +235,10 @@ pub(crate) enum GoalChange {
     AimX(i32),
     /// [`BorgGoal::aim_y`]
     AimY(i32),
+    /// [`BorgGoal::aim`] (O20)
+    Aim(loc),
+    /// [`BorgGoal::set_waiting`] (O20)
+    Waiting(bool),
 }
 
 impl GoalChange {
@@ -248,6 +252,8 @@ impl GoalChange {
             GoalChange::ClearShop => goal.clear_shop(),
             GoalChange::AimX(x) => goal.aim_x(x),
             GoalChange::AimY(y) => goal.aim_y(y),
+            GoalChange::Aim(g) => goal.aim(g),
+            GoalChange::Waiting(on) => goal.set_waiting(on),
         }
     }
 }

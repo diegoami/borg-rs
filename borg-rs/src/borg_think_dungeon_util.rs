@@ -29,7 +29,8 @@ use crate::borg_flow::{borg_flow_old, AUTO_TEMP_MAX};
 use crate::borg_flow_misc::borg_flow_light;
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::borg_flow_take_scum;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_item, borg_activate_ring, borg_read_scroll, borg_use_staff, borg_use_things,
@@ -38,7 +39,6 @@ use crate::borg_item_use::{
 use crate::borg_item_wear::borg_wear_stuff;
 use crate::borg_light::{borg_light_beam, borg_maintain_light, BorgNeed};
 use crate::borg_magic::{borg_spell, borg_spell_legal, borg_spell_okay, borg_spell_okay_fail};
-use crate::borg_messages_react::borg_react;
 use crate::borg_prepared::{borg_must_return_to_town, borg_restock};
 use crate::borg_projection::{borg_los, borg_target};
 use crate::borg_store_sell::borg_count_sell;
@@ -116,7 +116,7 @@ fn dd(i: usize) -> (i32, i32) {
 }
 
 /// money Scumming is a type of town scumming for money
-pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_money_scum(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut divisor: i64 = 2;
 
     /* Just a quick check to make sure we are supposed to do this */
@@ -129,7 +129,7 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
     borg_note(&st.log, &format!("# Waiting for towns people to breed.  I need {need}..."));
 
     /* I'm not in a store */
-    st.borg.in_shop = false;
+    borg_record(&st.cmds, Record::InShop(false));
 
     /* Rest for 9 months */
     let turns = if st.borg.tr(BI_CLEVEL) >= 35 {
@@ -170,18 +170,18 @@ pub fn borg_money_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bo
         /* With no destination, keep the rest command already queued. */
         if count != 0 {
             let dir = dirs[rng.randint0(count as u32) as usize];
-            st.borg.goal.aim(loc {
+            borg_record(&st.cmds, Record::Goal(GoalChange::Aim(loc {
                 x: st.borg.c.x + dir.dx(),
                 y: st.borg.c.y + dir.dy(),
-            });
+            })));
             borg_execute(&st.cmds, Command::Escape);
             borg_execute(&st.cmds, Command::Move(dir));
         }
     }
 
     /* reset the clocks */
-    st.borg.antibounce_count = 1;
-    st.borg.time.level = 1;
+    borg_record(&st.cmds, Record::BounceSet(1));
+    borg_record(&st.cmds, Record::LevelClock(1));
 
     /* Done */
     true
@@ -359,8 +359,8 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                         || borg_spell(st, LIGHT_ROOM)
                     {
                         borg_note(&st.log, "# Illuminating the region while dark.");
-                        borg_react(st, b"SELF:lite", b"SELF:lite");
-                        st.borg.time.call_light = st.borg.time.now;
+                        crate::borg_messages_react::react_after_check(st, b"SELF:lite", b"SELF:lite");
+                        borg_record(&st.cmds, Record::Stamp(crate::borg_execute::Stamp::CallLight, st.borg.time.now));
 
                         return true;
                     }
@@ -377,7 +377,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
                 && borg_spell(st, CREATE_DARKNESS)
             {
                 borg_note(&st.log, "# Darkening the region that is lit.");
-                st.borg.time.call_light = st.borg.time.now;
+                borg_record(&st.cmds, Record::Stamp(crate::borg_execute::Stamp::CallLight, st.borg.time.now));
                 return true;
             }
         }

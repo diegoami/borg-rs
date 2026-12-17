@@ -220,7 +220,7 @@ pub(super) fn melee_score(st: &BorgState, k: i32, at: loc, mut d: i32) -> Option
 
 /// Simulate/Apply the optimal result of making a physical attack
 /// (`borg_attack_aux_thrust`).
-pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_thrust(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_thrust_score(st, &mut sc);
     sc.end_performing(st);
@@ -230,10 +230,11 @@ pub(super) fn borg_attack_aux_thrust(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.work.get().temp_at(b_i as usize);
-    st.borg.goal.aim_x(tx);
-    st.borg.goal.aim_y(ty);
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimX(tx)));
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimY(ty)));
 
-    let g = st.borg.goal.g;
+    /* The grid the goal now aims at (a record, O20) */
+    let g = loc { x: tx, y: ty };
     let kill = st.kills.kills[usize::from(grid(&st.cave, g).kill)];
 
     /* Note */

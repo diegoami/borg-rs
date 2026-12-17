@@ -8,7 +8,7 @@ use super::*;
 
 /// This will simulate and cast the mass genocide spell
 /// (`borg_defend_aux_mass_genocide`).
-pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_mass_genocide(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (p2, ))) = borg_defend_aux_mass_genocide_score(st, p1) else {
         return 0;
     };
@@ -38,8 +38,8 @@ pub(super) fn borg_defend_aux_mass_genocide(st: &mut BorgState, p1: i32) -> i32 
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
 
         /* Value */
@@ -150,7 +150,7 @@ pub(super) fn borg_defend_aux_mass_genocide_score(st: &BorgState, p1: i32) -> Op
 ///    and they must be dealt with. The first option may be called at any
 ///    time.  While the 2nd option is only called when the borg is in
 ///    relatively good health.
-pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_genocide(st: &BorgState, p1: i32) -> i32 {
     let mut notes = Notes::default();
     let scored = borg_defend_aux_genocide_score(st, p1, &mut notes);
     notes.flush_all(st);
@@ -209,8 +209,8 @@ pub(super) fn borg_defend_aux_genocide(st: &mut BorgState, p1: i32) -> i32 {
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
     }
 
@@ -489,7 +489,7 @@ pub(super) fn borg_defend_aux_genocide_score(st: &BorgState, mut p1: i32, notes:
 /// when they get too numerous (`borg_defend_aux_genocide_nasties`). The
 /// acceptable numbers are `borg_nasties_limit[]`; the list is
 /// `borg_nasties[7] = "ZAVULWD"`.
-pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i32 {
+pub(super) fn borg_defend_aux_genocide_nasties(st: &BorgState, p1: i32) -> i32 {
     let Some((_, (b_i, ))) = borg_defend_aux_genocide_nasties_score(st, p1) else {
         return 0;
     };
@@ -512,7 +512,7 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
         borg_execute(&st.cmds, Command::MonsterSymbol(keycode_t::from(st.kills.nasties[b])));
 
         /* set the count to not do it again */
-        st.kills.nasties_count[b] = 0;
+        borg_record(&st.cmds, Record::NastiesBanished(b));
 
         /* Remove this race from the borg_kill */
         for i in 1..i32::from(st.kills.nxt) {
@@ -524,8 +524,8 @@ pub(super) fn borg_defend_aux_genocide_nasties(st: &mut BorgState, p1: i32) -> i
                 continue;
             }
 
-            /* remove this monster */
-            borg_delete_kill(st, i);
+            /* remove this monster (after the check, O20) */
+            crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, i);
         }
 
         return 10;
@@ -595,16 +595,11 @@ pub(super) fn banish_note(st: &BorgState, kill_idx: crate::borg_types::KillIdx, 
     borg_note_bytes(&st.log, &m);
 }
 
-/// Remove Evil guys within LOS.  The Priest Spell
-/// (`borg_defend_aux_banishment`).
-pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
-    let Some((value, (using_artifact, ))) = borg_defend_aux_banishment_score(st, p1) else {
-        return 0;
-    };
-
-    /* The donor's second pass scanned the monsters again, noting each one
-     * in view and deleting the booted ones, then cast. Its sums only fed
-     * the value it returned, which the caller ignores. */
+/// The second pass of `borg_defend_aux_banishment`: note each monster in
+/// view, and forget each booted one at once, as the donor did. The next
+/// monster's note reads the grid the forgetting cleared, and its danger
+/// reads the monsters on the grids around it (#564 review).
+pub(super) fn boot_evil(st: &mut BorgState) {
     for i in 1..i32::from(st.kills.nxt) {
         /* Monster */
         let kill = st.kills.kills[i as usize];
@@ -654,6 +649,23 @@ pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
         banish_note(st, crate::borg_types::KillIdx(i as u16), true, "Booted.");
         borg_delete_kill(st, i);
     }
+}
+
+/// Remove Evil guys within LOS.  The Priest Spell
+/// (`borg_defend_aux_banishment`).
+pub(super) fn borg_defend_aux_banishment(st: &mut BorgState, p1: i32) -> i32 {
+    let Some((value, (using_artifact, ))) = borg_defend_aux_banishment_score(st, p1) else {
+        return 0;
+    };
+
+    /* The donor's second pass scanned the monsters again, noting each one
+     * in view and deleting the booted ones, then cast. Its sums only fed
+     * the value it returned, which the caller ignores. Each booted monster
+     * is forgotten at once, as the donor did: the next monster's note reads
+     * the cleared grid, and its danger reads the monsters on the grids
+     * around it (#564 review: a record would leave a booted monster
+     * blocking a corridor in that danger). */
+    boot_evil(st);
 
     /* attempt the banish */
     if using_artifact && borg_activate_item(st, st.act.loskill) {
@@ -794,4 +806,66 @@ pub(super) fn borg_defend_aux_banishment_score(st: &BorgState, mut p1: i32) -> O
         return Some((p1 - p2, (using_artifact, )));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A corridor east of the Borg, walled on both sides: an evil cave
+    /// spider beside the Borg, and an evil fast dog behind it, which can
+    /// reach the Borg only through the spider's grid.
+    fn corridor() -> BorgState {
+        let evil = |k: &mut crate::knowledge::Knowledge| {
+            let f = (crate::headers::list_mon_race_flags_h::RF_EVIL - 1) as usize;
+            for r in [1, 2] {
+                k.races[r].flags[f / 8] |= 1 << (f % 8);
+            }
+        };
+        let mut st = crate::test_state::warrior_in_a_room_knowing(evil, |_| {});
+        let c = st.borg.c;
+        for dx in 1..=2 {
+            for dy in [-1, 1] {
+                st.cave.grid_mut(loc { x: c.x + dx, y: c.y + dy }).feat = crate::headers::list_terrain_h::FEAT_GRANITE as u8;
+            }
+        }
+        let mut monster = |i: usize, r: u16, at: loc, speed: u8| {
+            let k = &mut st.kills.kills[i];
+            *k = crate::borg_flow_kill::BorgKill { r_idx: crate::borg_types::RaceIdx(r), pos: at, speed: speed, awake: true, ..crate::borg_flow_kill::BorgKill::BLANK };
+            st.cave.grid_mut(at).kill = i as u8;
+        };
+        monster(1, 2, loc { x: c.x + 1, y: c.y }, 120);
+        monster(2, 1, loc { x: c.x + 2, y: c.y }, 130);
+        st.kills.cnt = 2;
+        st.kills.nxt = 3;
+        st
+    }
+
+    /// Banish Evil forgets each booted monster at once, as the donor did
+    /// (#564 review): the spider's forgetting is noted before the dog's
+    /// notes, and the dog's "Booted." danger is the one with the spider
+    /// gone, which differs from the one with the spider blocking.
+    #[test]
+    fn banish_evil_forgets_a_booted_monster_before_the_next_note() {
+        let blocked = danger_one_here(&corridor(), 2, true);
+        assert!(crate::knowledge::race_flag_has(crate::borg_types::RaceIdx(2), crate::headers::list_mon_race_flags_h::RF_EVIL));
+        let open = {
+            let mut st = corridor();
+            crate::borg_flow_kill::borg_delete_kill(&mut st, 1);
+            danger_one_here(&st, 2, true)
+        };
+        assert_ne!(open, blocked, "the corridor must make the dog's danger depend on the spider");
+
+        let mut st = corridor();
+        let before = st.log.pending().len();
+        boot_evil(&mut st);
+        let notes = st.log.pending()[before..].to_vec();
+        let at = |prefix: &str| notes.iter().position(|n| n.starts_with(prefix)).unwrap_or_else(|| panic!("no {prefix:?} in {notes:?}"));
+        let forgot_spider = at("# Forgetting a monster 'cave spider'");
+        let dog_first = notes.iter().position(|n| n.contains("Grip")).expect("the dog is noted");
+        assert!(forgot_spider < dog_first, "{notes:?}");
+        let dog_booted = notes.iter().position(|n| n.contains("Grip") && n.ends_with("Booted.")).expect("the dog is booted");
+        assert!(notes[dog_booted].ends_with(&format!("danger {open}. Booted.")), "{notes:?}");
+        assert_eq!(st.kills.cnt, 0);
+    }
 }

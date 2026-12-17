@@ -106,19 +106,12 @@ fn cut_comma(buf: &[u8]) -> (&[u8], bool) {
 impl MsgState {
     /// Queue `text` (the tail of `borg_react`). When there is no room,
     /// queues nothing and returns the note to show.
-    fn push(&mut self, text: &[u8]) -> Result<(), &'static str> {
+    pub(crate) fn push(&mut self, text: &[u8]) -> Result<(), &'static str> {
         // Extract length of parsed message
         let len = text.len() as i32;
 
         // Verify space
-        if i32::from(self.num) + 1 > i32::from(self.max) {
-            return Err("too many messages");
-        }
-
-        // Verify space
-        if i32::from(self.len) + len + 1 > i32::from(self.siz) {
-            return Err("too much messages");
-        }
+        self.room(text)?;
 
         let num = self.num as usize;
         let off = self.len as usize;
@@ -140,6 +133,49 @@ impl MsgState {
         self.num += 1;
 
         Ok(())
+    }
+
+    /// Whether `text` fits (`borg_react`'s two space checks), and if not,
+    /// the note to show.
+    fn room(&self, text: &[u8]) -> Result<(), &'static str> {
+        let len = text.len() as i32;
+
+        // Verify space
+        if i32::from(self.num) + 1 > i32::from(self.max) {
+            return Err("too many messages");
+        }
+
+        // Verify space
+        if i32::from(self.len) + len + 1 > i32::from(self.siz) {
+            return Err("too much messages");
+        }
+        Ok(())
+    }
+}
+
+/// `borg_react` from a decision (Track O3, O21c): the notes now, and the
+/// message queued by the executor after the check
+/// (`Record::SelfMessage`). The room is checked now, so a full queue notes
+/// what it noted at the same place; nothing pushes a message between the
+/// decision and the executor.
+pub fn react_after_check(st: &BorgState, msg: &[u8], buf: &[u8]) {
+    if st.borg.dont_react || st.borg.tr(BI_ISPARALYZED) != 0 {
+        borg_note(&st.log, "# Ignoring messages.");
+        return;
+    }
+
+    // Note actual message
+    if st.cfg(BORG_VERBOSE) != 0 {
+        let mut note = b"> Reacting Msg (".to_vec();
+        note.extend_from_slice(msg);
+        note.push(b')');
+        borg_note_bytes(&st.log, &note);
+    }
+
+    let (text, _) = cut_comma(buf);
+    match st.msgs.room(text) {
+        Ok(()) => crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::SelfMessage(text.to_vec())),
+        Err(note) => borg_note(&st.log, note),
     }
 }
 
@@ -413,6 +449,29 @@ mod tests {
         let mut st = BorgState { msgs: m, ..BorgState::default() };
         borg_clear_reactions(&mut st);
         assert_eq!((st.msgs.num, st.msgs.len), (0, 0));
+    }
+
+    #[test]
+    fn a_decisions_self_message_is_queued_after_the_check() {
+        use crate::borg_execute::{apply_records, borg_record, Record, Stamp};
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.msgs = queue(32, 2);
+        react_after_check(&st, b"SELF:lite", b"SELF:lite");
+        borg_record(&st.cmds, Record::Stamp(Stamp::DetectDoors, 77));
+        assert_eq!(st.msgs.num, 0, "nothing is queued before the executor runs");
+        apply_records(&mut st);
+        assert_eq!((st.msgs.num, &st.msgs.buf[..10]), (1, &b"SELF:lite\0"[..]));
+        assert_eq!(st.borg.time.detect_doors, 77);
+        /* a full queue: the note now, and nothing for the executor */
+        st.msgs.num = 2;
+        let before = st.log.pending().len();
+        react_after_check(&st, b"SELF:obj", b"SELF:obj");
+        assert_eq!(st.log.pending()[before..], ["too many messages".to_string()]);
+        apply_records(&mut st);
+        assert_eq!(st.msgs.num, 2);
+        /* nothing was recorded: the executor notes nothing more (#561
+         * review) */
+        assert_eq!(st.log.pending().len(), before + 1);
     }
 
     #[test]

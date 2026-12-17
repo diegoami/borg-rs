@@ -46,6 +46,16 @@ pub(crate) fn warrior_in_a_room() -> BorgState {
 /// [`warrior_in_a_room`] with the game's live values changed by `change`
 /// (the depth, a timed effect) before the Borg reads them.
 pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::GameView)) -> BorgState {
+    warrior_in_a_room_knowing(|_| {}, change)
+}
+
+/// [`warrior_in_a_room_with`], with the test's knowledge table changed by
+/// `learn` before it is installed (a race's flags, for example). The table
+/// is installed once per test thread, so the first room of a test decides.
+pub(crate) fn warrior_in_a_room_knowing(
+    learn: impl FnOnce(&mut crate::knowledge::Knowledge),
+    change: impl FnOnce(&mut crate::game_view::GameView),
+) -> BorgState {
     let mut k = crate::knowledge::for_tests_table();
     let feats = crate::headers::cave_h::FEAT_MAX as usize;
     k.feat_shop = vec![false; feats];
@@ -102,6 +112,7 @@ pub(crate) fn warrior_in_a_room_with(change: impl FnOnce(&mut crate::game_view::
         att_multiply: 5,
         ..Default::default()
     }];
+    learn(&mut k);
     crate::knowledge::install(k);
     let mut st = BorgState::default();
     // The settings at their defaults (borg.txt read nothing)

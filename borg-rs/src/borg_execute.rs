@@ -414,6 +414,86 @@ pub enum Record {
     /// The panel was shifted to find an offscreen monster
     /// (`borg.need_shift_panel = false`, O19)
     PanelFound,
+    /// A fight's repeated score wrote back its target streaks
+    /// (`successful_target`, `target_closest`, O20)
+    FightTargets { successful: i32, closest: i32 },
+    /// An attack set its shooting flag (`successful_target = n`, O20)
+    SuccessfulTarget(i32),
+    /// A fight left this target list in `borg_temp_*` (O20)
+    TempList(Vec<(i32, i32)>),
+    /// The Borg targeted this location (`target_loc`, O20)
+    TargetLoc(crate::headers::z_type_h::loc),
+    /// The Borg left (or entered) a store (`borg.in_shop`, O20)
+    InShop(bool),
+    /// The anti-bounce count starts again (`borg.antibounce_count = n`,
+    /// O20)
+    BounceSet(i16),
+    /// The level clock starts again (`borg.time.level = t`, O20)
+    LevelClock(crate::borg::BorgTime),
+    /// A purchase to remember: the item's pval, tval and sval and the shop
+    /// (`bought_item_*`, O20)
+    Bought(crate::borg_store_buy::Deal),
+    /// A sale to remember (`sold_item_*`, O20)
+    Sold(crate::borg_store_buy::Deal),
+    /// A purchase this big ends money scumming
+    /// (`BORG_MONEY_SCUM_AMOUNT = 0`, O20)
+    MoneyScumOff,
+    /// A banishment removed this monster: forget it (`borg_delete_kill`
+    /// after its note, which the decision wrote at the call, O20)
+    ForgetKill(i32),
+    /// The nasties of this kind were banished: count them again from zero
+    /// (`borg_nasties_count[b] = 0`, O20)
+    NastiesBanished(usize),
+    /// The direction to give if the game asks for one, and that it is
+    /// expected (`borg_queue_direction`, O21)
+    QueueDirection(crate::borg_types::Dir),
+    /// An Orb of Draining reached this object (`take->orbed = true`, O21)
+    Orbed(usize),
+    /// A step disarmed (or disabled) the trap on this grid
+    /// (`ag->trap = false`, O21)
+    TrapGone(crate::headers::z_type_h::loc),
+    /// A step dug or melted: the vein list is built again
+    /// (`track_vein.num = 0`, O21)
+    VeinsForgotten,
+    /// A step opened or melted a door: the closed-door list is built again
+    /// (`track_closed.num = 0`, O21)
+    ClosedDoorsForgotten,
+    /// The step used the alter command (`borg.need_alter = false`, O21)
+    AlterUsed,
+    /// The step walked into a monster (`borg.no_alter = false`, O21)
+    NoAlterUsed,
+    /// A breeder-level door was closed here: track it (`track_door`, O21);
+    /// the decision noted it and checked it is new and there is room
+    TrackDoor(crate::headers::z_type_h::loc),
+    /// A continued flow walked onto (or found gone) this object: forget it
+    /// (`borg_delete_take` after its note, which the decision wrote at the
+    /// call, O21)
+    ForgetTake(i32),
+    /// A continued flow gave up on its anti-summon grid while standing on
+    /// it: wait there a while (`borg.time.antisummon = borg_t`, O21)
+    Antisummon(crate::borg::BorgTime),
+    /// A "SELF:" message for the update phase to react to next turn, after
+    /// a light or detection (`borg_react`'s queue, O21); the decision
+    /// noted it and checked there is room
+    SelfMessage(Vec<u8>),
+    /// A light or detection was used at this game turn (`borg.time.*`,
+    /// O21)
+    Stamp(Stamp, crate::borg::BorgTime),
+    /// A wall detection: trust the map again (`BORG_IGNORE_MAP` cleared on
+    /// every grid, O21)
+    MapTrusted,
+}
+
+/// Which time stamp a [`Record::Stamp`] writes (`borg.time.*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    CallLight,
+    WizardLight,
+    DetectTraps,
+    DetectDoors,
+    DetectWalls,
+    DetectEvil,
+    DetectObj,
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -439,6 +519,19 @@ enum Entry {
 pub struct CommandLog(std::cell::RefCell<std::collections::VecDeque<Entry>>);
 
 impl CommandLog {
+    /// Where the next entry will go: a mark for [`CommandLog::record_at`].
+    pub(crate) fn mark(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    /// Hand a record to the executor at a mark taken earlier, before the
+    /// entries recorded since: a write the donor made before them, known
+    /// only once they are recorded (Track O3, the #564 review: a continued
+    /// flow's aim, before its step's records).
+    pub(crate) fn record_at(&self, mark: usize, record: Record) {
+        self.0.borrow_mut().insert(mark, Entry::Record(record));
+    }
+
     /// The commands recorded and not yet queued as keys, in order (for
     /// tests: what a decision told the game).
     #[cfg(test)]
@@ -485,6 +578,63 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::LastQuaff(turn) => st.item_use.when_last_quaff = turn,
         Record::ShiftedPanel(turn) => st.borg.when_shift_panel = turn,
         Record::PanelFound => st.borg.need_shift_panel = false,
+        Record::FightTargets { successful, closest } => {
+            st.fight_attack.successful_target = successful;
+            st.fight_attack.target_closest = closest;
+        }
+        Record::SuccessfulTarget(n) => st.fight_attack.successful_target = n,
+        Record::TempList(list) => {
+            let w = st.work.get_mut();
+            w.temp_n = 0;
+            for (y, x) in list {
+                w.temp_push(crate::headers::z_type_h::loc { y: y, x: x });
+            }
+        }
+        Record::TargetLoc(t) => st.projection.target_loc = t,
+        Record::InShop(on) => st.borg.in_shop = on,
+        Record::BounceSet(n) => st.borg.antibounce_count = n,
+        Record::LevelClock(t) => st.borg.time.level = t,
+        Record::Bought(deal) => crate::borg_store_buy::remember_bought(&mut st.buy, deal),
+        Record::Sold(deal) => crate::borg_store_sell::remember_sold(&mut st.store_sell, deal),
+        Record::MoneyScumOff => {
+            st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize] = 0
+        }
+        Record::ForgetKill(i) => crate::borg_flow_kill::forget_kill(&mut st.borg, &mut st.cave, &mut st.kills, &mut st.work, i),
+        Record::NastiesBanished(b) => st.kills.nasties_count[b] = 0,
+        Record::QueueDirection(dir) => crate::borg_io::queue_direction(&mut st.io, dir),
+        Record::Orbed(t) => st.takes.takes[t].orbed = true,
+        Record::TrapGone(g) => st.cave.grid_mut(g).trap = false,
+        Record::VeinsForgotten => st.flow_misc.track_vein.num = 0,
+        Record::ClosedDoorsForgotten => st.flow.track_closed.num = 0,
+        Record::AlterUsed => st.borg.status.need_alter = false,
+        Record::NoAlterUsed => st.borg.status.no_alter = false,
+        Record::ForgetTake(i) => crate::borg_flow_take::forget_take(&mut st.cave, &mut st.takes, &mut st.borg, i),
+        Record::Antisummon(t) => st.borg.time.antisummon = t,
+        Record::SelfMessage(text) => {
+            if let Err(note) = st.msgs.push(&text) {
+                crate::borg_io::borg_note(&st.log, note);
+            }
+        }
+        Record::Stamp(which, t) => {
+            let time = &mut st.borg.time;
+            *match which {
+                Stamp::CallLight => &mut time.call_light,
+                Stamp::WizardLight => &mut time.wizard_light,
+                Stamp::DetectTraps => &mut time.detect_traps,
+                Stamp::DetectDoors => &mut time.detect_doors,
+                Stamp::DetectWalls => &mut time.detect_walls,
+                Stamp::DetectEvil => &mut time.detect_evil,
+                Stamp::DetectObj => &mut time.detect_obj,
+            } = t;
+        }
+        Record::MapTrusted => crate::borg_light::trust_map(&mut st.cave),
+        Record::TrackDoor(g) => {
+            let t = &mut st.flow.track_door;
+            let i = t.num as usize;
+            t.num += 1;
+            t.x[i] = g.x;
+            t.y[i] = g.y;
+        }
     }
 }
 
@@ -594,6 +744,126 @@ mod tests {
         borg_record(&st.cmds, Record::TrackGlyph(later));
         apply_records(&mut st);
         assert_eq!((st.glyph.track.num, st.glyph.track.x.clone(), st.glyph.track.y.clone()), (1, vec![7], vec![3]));
+    }
+
+    /// The O20 fight records write what the donor's attack and defence
+    /// performs wrote, in order, when the executor applies them.
+    #[test]
+    fn the_fight_records_write_the_donors_assignments() {
+        use crate::borg_goal::GoalChange;
+        use crate::headers::z_type_h::loc;
+        let mut st = BorgState::default();
+        st.borg.goal.set_waiting(true);
+        let at = loc { x: 12, y: 4 };
+        for r in [
+            Record::FightTargets { successful: 3, closest: 1 },
+            Record::TempList(vec![(2, 5), (6, 9)]),
+            Record::Goal(GoalChange::Waiting(false)),
+            Record::Goal(GoalChange::Aim(at)),
+            Record::TargetLoc(at),
+            Record::SuccessfulTarget(-1),
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert_eq!(st.fight_attack.successful_target, 0, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert_eq!((st.fight_attack.successful_target, st.fight_attack.target_closest), (-1, 1));
+        assert_eq!(st.work.get().temp_n, 2);
+        assert_eq!((st.work.get().temp_at(0), st.work.get().temp_at(1)), ((2, 5), (6, 9)));
+        assert!(!st.borg.goal.waiting);
+        assert_eq!((st.borg.goal.g.x, st.borg.goal.g.y), (12, 4));
+        assert_eq!((st.projection.target_loc.x, st.projection.target_loc.y), (12, 4));
+    }
+
+    /// The O20 store records write what the donor's purchase, sale and
+    /// money scum wrote, when the executor applies them.
+    #[test]
+    fn the_store_records_write_the_donors_assignments() {
+        use crate::borg_store_buy::Deal;
+        let mut st = BorgState::default();
+        st.core.cfg = crate::borg_init::BORG_SETTINGS.iter().map(|s| s.default_value).collect();
+        st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize] = 500;
+        st.borg.in_shop = true;
+        st.borg.antibounce_count = 7;
+        st.buy.bought_item_nxt = 9;
+        let deal = Deal { pval: 1, tval: 2, sval: 3, store: 4 };
+        for r in [
+            Record::Bought(deal),
+            Record::Sold(deal),
+            Record::InShop(false),
+            Record::BounceSet(1),
+            Record::LevelClock(1),
+            Record::MoneyScumOff,
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert!(st.borg.in_shop, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert!(!st.borg.in_shop);
+        assert_eq!((st.borg.antibounce_count, st.borg.time.level), (1, 1));
+        assert_eq!(st.core.cfg[crate::borg_headers::borg_h::BORG_MONEY_SCUM_AMOUNT as usize], 0);
+        /* the bought list wraps at 9, as the donor's did */
+        assert_eq!((st.buy.bought_item_nxt, st.buy.bought_item_tval[0], st.buy.bought_item_store[0]), (1, 2, 4));
+        assert_eq!((st.store_sell.sold_item_nxt, st.store_sell.sold_item_sval[0], st.store_sell.sold_item_pval[0]), (1, 3, 1));
+    }
+
+    #[test]
+    fn a_steps_records_write_the_donors_assignments() {
+        use crate::headers::z_type_h::loc;
+        let mut st = crate::test_state::warrior_in_a_room();
+        let g = loc { x: 3, y: 4 };
+        st.cave.grid_mut(g).trap = true;
+        st.flow.track_door.init(4);
+        st.flow.track_closed.init(4);
+        st.flow.track_closed.num = 2;
+        st.flow_misc.track_vein.init(4);
+        st.flow_misc.track_vein.num = 3;
+        st.borg.status.need_alter = true;
+        st.borg.status.no_alter = true;
+        st.takes.takes = vec![Default::default(); 4];
+        for r in [
+            Record::QueueDirection(crate::borg_types::Dir(6)),
+            Record::Orbed(2),
+            Record::TrapGone(g),
+            Record::VeinsForgotten,
+            Record::ClosedDoorsForgotten,
+            Record::AlterUsed,
+            Record::NoAlterUsed,
+            Record::TrackDoor(g),
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert!(st.cave.grid(g).trap, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert!(st.io.confirm_target);
+        assert_eq!(crate::borg_io::borg_get_queued_direction(&mut st), crate::borg_types::Dir(6).key());
+        assert!(st.takes.takes[2].orbed && !st.takes.takes[1].orbed);
+        assert!(!st.cave.grid(g).trap);
+        assert_eq!((st.flow_misc.track_vein.num, st.flow.track_closed.num), (0, 0));
+        assert!(!st.borg.status.need_alter && !st.borg.status.no_alter);
+        assert_eq!((st.flow.track_door.num, st.flow.track_door.x[0], st.flow.track_door.y[0]), (1, 3, 4));
+    }
+
+    #[test]
+    fn a_banishments_records_forget_the_monster_after_the_check() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+        st.kills.kills[2].r_idx = crate::borg_types::RaceIdx(1);
+        st.kills.kills[2].pos = crate::headers::z_type_h::loc { x: 3, y: 4 };
+        st.kills.cnt = 1;
+        st.kills.nasties_count = [5; 7];
+        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, 2);
+        /* an already wiped kill is neither noted nor forgotten again */
+        crate::borg_flow_kill::forget_after_check(&st.log, &st.cmds, &st.kills, 1);
+        borg_record(&st.cmds, Record::NastiesBanished(3));
+        assert_eq!(st.cmds.0.borrow().len(), 2);
+        assert_eq!(st.kills.cnt, 1, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert_eq!(st.kills.kills[2].r_idx, crate::borg_types::RaceIdx(0));
+        assert_eq!(st.kills.cnt, 0);
+        assert_eq!(st.kills.nasties_count[3], 0);
+        assert_eq!(st.kills.nasties_count[2], 5);
+        assert!(st.work.get().wipe, "the danger is recalculated");
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {

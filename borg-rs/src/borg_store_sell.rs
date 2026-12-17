@@ -27,7 +27,8 @@ use crate::borg_danger::Me;
 use crate::borg_buy_strategy::{reserve410_unmet_as, retain_reserve410_item_as};
 use crate::borg_home_power::borg_power_home_as;
 use crate::borg_inventory::borg_item_worth_id_as;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::borg_note_bytes;
 use crate::borg_item::inven_wield;
 use crate::borg_item_analyze::borg_ego_has_random_power;
@@ -1151,15 +1152,15 @@ fn borg_think_shop_sell_useless_in(st: &mut BorgState, tr: &mut crate::borg_trai
 }
 
 /// Sell items to the current shop, if desired
-pub fn borg_think_shop_sell(st: &mut BorgState) -> bool {
+pub fn borg_think_shop_sell(st: &BorgState) -> bool {
     sell_selected(st, false)
 }
 
-pub fn sell_one_selected(st: &mut BorgState) -> bool {
+pub fn sell_one_selected(st: &BorgState) -> bool {
     sell_selected(st, true)
 }
 
-fn sell_selected(st: &mut BorgState, one: bool) -> bool {
+fn sell_selected(st: &BorgState, one: bool) -> bool {
     // Sell something if requested
     if let (true, Some(slot)) = (st.borg.goal.shop_raw() == st.think.shop_num, st.borg.goal.item.0) {
         let idx = slot.0 as usize;
@@ -1199,42 +1200,44 @@ fn sell_selected(st: &mut BorgState, one: bool) -> bool {
         // Mark our last item sold
         let item = st.items.items[idx];
         let shop = i32::from(st.borg.goal.shop_raw());
-        let s = &mut st.store_sell;
-        if s.sold_item_nxt >= 9 {
-            s.sold_item_nxt = 0;
-        }
-        let nxt = s.sold_item_nxt as usize;
-        s.sold_item_pval[nxt] = i32::from(item.pval);
-        s.sold_item_tval[nxt] = i32::from(item.tval);
-        s.sold_item_sval[nxt] = i32::from(item.sval);
-        s.sold_item_store[nxt] = shop;
-        if cfg!(feature = "vanilla-angband") {
-            s.sold_item_num = s.sold_item_nxt;
-        }
-        s.sold_item_nxt += 1;
-        if !cfg!(feature = "vanilla-angband") && s.sold_item_num < s.sold_item_nxt {
-            s.sold_item_num = s.sold_item_nxt;
-        }
+        borg_record(&st.cmds, Record::Sold(crate::borg_store_buy::Deal::of(&item, shop)));
 
         // The purchase is complete
-        st.borg.goal.choose_item(None);
-        st.borg.goal.copy_item_into_ware();
-        st.borg.goal.copy_ware_into_shop();
+        borg_record(&st.cmds, Record::Goal(GoalChange::ClearShop));
 
         // Increment our anti-bounce count to avoid loops
-        st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1);
+        borg_record(&st.cmds, Record::Bounce);
 
         // I'm not in a store
         borg_execute(&st.cmds, Command::Escape);
         borg_execute(&st.cmds, Command::Escape);
         borg_execute(&st.cmds, Command::Escape);
-        st.borg.in_shop = false;
+        borg_record(&st.cmds, Record::InShop(false));
         // Success
         return true;
     }
 
     // Nope
     false
+}
+
+/// Write a sale into `sold_item_*` (the executor, O20).
+pub(crate) fn remember_sold(s: &mut StoreSellState, deal: crate::borg_store_buy::Deal) {
+    if s.sold_item_nxt >= 9 {
+        s.sold_item_nxt = 0;
+    }
+    let nxt = s.sold_item_nxt as usize;
+    s.sold_item_pval[nxt] = deal.pval;
+    s.sold_item_tval[nxt] = deal.tval;
+    s.sold_item_sval[nxt] = deal.sval;
+    s.sold_item_store[nxt] = deal.store;
+    if cfg!(feature = "vanilla-angband") {
+        s.sold_item_num = s.sold_item_nxt;
+    }
+    s.sold_item_nxt += 1;
+    if !cfg!(feature = "vanilla-angband") && s.sold_item_num < s.sold_item_nxt {
+        s.sold_item_num = s.sold_item_nxt;
+    }
 }
 
 /// `gold_greed` reading the Borg's own records from `me` (Track O, O4).
