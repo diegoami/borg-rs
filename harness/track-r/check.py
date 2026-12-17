@@ -88,7 +88,13 @@ ENTRIES = (
     "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
+    "equipment_closeout",
 )
+# Entries added after the frozen shadow reference. That build writes the check
+# and switch receipts without them, so only the full arm can carry them: the
+# full arm must report each one and reach it. Empty the set when the
+# reference moves to a build that has them.
+POST_REFERENCE_ENTRIES = frozenset({"equipment_closeout"})
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",
@@ -293,10 +299,14 @@ def receipt(path, mode):
         if type(callbacks) is not int or callbacks != 0:
             raise ValueError(f"{path}: full route must attest to zero legacy policy callbacks")
     entries = row["entries"]
-    if not isinstance(entries, dict) or set(entries) != set(ENTRIES):
-        raise ValueError(f"{path}: expected receipt entries {', '.join(ENTRIES)}")
+    expected = [entry for entry in ENTRIES if mode == "full" or entry not in POST_REFERENCE_ENTRIES]
+    if not isinstance(entries, dict) or set(entries) != set(expected):
+        raise ValueError(f"{path}: expected receipt entries {', '.join(expected)}")
     counts = {}
     for entry in ENTRIES:
+        if entry not in entries:
+            counts[entry] = 0  # added after the frozen reference; not required of this arm
+            continue
         audit = entries[entry]
         calls, mismatches = audit["calls"], audit["mismatches"]
         if type(calls) is not int or type(mismatches) is not int or not 0 <= mismatches <= calls:
@@ -1123,6 +1133,8 @@ def comparison(paths, builds, diff, output, outcomes, planned_cells, required_en
         failures.append(f"examined {len(examined)} distinct cells, expected {planned_cells}")
     for arm, counts in coverage.items():
         for entry in required_entries:
+            if arm != "full" and entry in POST_REFERENCE_ENTRIES:
+                continue
             if not counts[entry]:
                 failures.append(f"{arm}: {entry} has no coverage")
         for effect in required_effects:
