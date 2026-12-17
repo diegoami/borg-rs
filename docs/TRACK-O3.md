@@ -539,11 +539,12 @@ are named `fn_ref_state` exceptions (330, 39 excepted).
 
 ## O21c: a light or detection records its self-message
 
-**What moved.** A light, darkness, wizard light or detection queues a
-"SELF:" message (`borg_react`) so that the update phase reacts to it on the
-next turn, when the game has shown whether it worked; it also stamps the
-time it was used, and a wall detection trusts the game's map again. All of
-it is recorded now:
+**What moved.** A room illumination or a detection queues a "SELF:"
+message (`borg_react`) so that the update phase reacts to it on the next
+turn, when the game has shown whether it worked. A light, darkness, wizard
+light or detection stamps the time it was used (darkness and wizard light
+only stamp), and a wall detection trusts the game's map again. All of it
+is recorded now (#561 review):
 
 | Record | The donor's write |
 | --- | --- |
@@ -553,8 +554,11 @@ it is recorded now:
 
 `react_after_check` is `borg_react` for a decision: it writes the notes
 ("# Ignoring messages.", the verbose "> Reacting Msg (...)") at the call,
-and checks the queue's room at the call, so a full queue notes "too many
-messages" where it did and records nothing. Nothing pushes a message
+and checks the queue's room at the call: a queue with no free entry notes
+"too many messages", one without the bytes for the text notes "too much
+messages", where `borg_react` did, and no self-message is recorded; the
+action's stamps and, for a wall detection, the map's trust are still
+recorded. Nothing pushes a message
 between the decision and the executor: the game's messages are read in the
 update phase. `borg_react` itself stays for the message parser.
 
@@ -580,3 +584,28 @@ the call and queues nothing.
 | `fn_ref_state` | 330 | 334 |
 | Decision functions in `mut-functions.md` | 275 | 270 |
 | Raw `&mut` functions | 469 | 464 |
+
+## O21 closed: what stays, and why
+
+O21 ends with O21c (#561) and this note, on the owner's decision; the
+#561 review's two nits are fixed here (the O21c wording above; the
+full-queue test asserts that the executor notes nothing more).
+
+After O17 to O21, the decision functions still on `&mut BorgState` are held
+by these groups (the compiler names each one's blockers when every
+decision function is flipped to `&BorgState` at once):
+
+| Group | Functions it holds (estimate) | Why it stays |
+| --- | --- | --- |
+| The flow core: building a map, committing it and taking its first step | about 50 (the `borg_flow_*` flows and the checks that start them) | The flow's work is lent only from `&mut BorgState` (`with_work`, O17); the commit writes the flow and the goal, and the step reads them in the same call; when a step is not taken, the same check may read the goal's kind again. Moving them is a design step of its own: lend the work from `&BorgState`, and let a flow that ends its check return its commit and step as records (as `flow_continue` does, O21b) |
+| Preparedness queries | about 18 | `borg_prepared` and `borg_restock` write `ready_morgoth`, the reason buffer and the home counts as they answer; the caution reads `ready_morgoth` after them in the same check |
+| Update calls inside a decision | the trials, `borg_notice`, `borg_power`, the think's own steps | the decision reads what the update wrote |
+| Written, then read in the same check | the caution's goals and stairs, the escape's pretended full mana, `digging`, the store copies | read back, as O11 and O13b allow |
+
+## Track O3 result
+
+| Measure | Start of O3 (main `7a64e0aa`) | End of O3 |
+| --- | --- | --- |
+| `fn_mut_state` | 473 | 349 |
+| Decision functions in `mut-functions.md` | 418 | 270 |
+| Raw `&mut` functions | 614 | 464 |

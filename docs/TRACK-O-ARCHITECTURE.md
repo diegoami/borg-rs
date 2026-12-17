@@ -138,9 +138,10 @@ command log), `log` (the note log) and others.
   `borg_flow_old`, which writes it at once (`Step`). A check that only
   continues its flow and ends (`dungeon_continue_*`) records all of it
   instead (`flow_continue`), so it only reads the state.
-  A light or detection queues its "SELF:" message for the update phase
-  (`borg_react`) through the executor (`react_after_check`,
-  `Record::SelfMessage`), with its time stamps (`Record::Stamp`).
+  A room illumination or detection queues its "SELF:" message for the
+  update phase (`borg_react`) through the executor (`react_after_check`,
+  `Record::SelfMessage`); lights, darkness, wizard light and detections
+  record their time stamps (`Record::Stamp`).
 
 ### 2.3 The engine boundary: game view, knowledge, generator, screen
 
