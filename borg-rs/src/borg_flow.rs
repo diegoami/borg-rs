@@ -21,6 +21,7 @@
 
 use crate::borg_danger::Means;
 use crate::borg_types::Dir;
+use std::cell::{Ref, RefCell};
 use std::ffi::CStr;
 
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
@@ -176,43 +177,28 @@ impl Default for FlowWork {
     }
 }
 
-/// Where the state keeps the [`FlowWork`]: empty while [`with_work`] lends
-/// it, so a read of it through the state during the loan panics instead of
-/// reading a stale copy.
-pub struct WorkSlot(Option<FlowWork>);
-
-impl Default for WorkSlot {
-    fn default() -> Self {
-        WorkSlot(Some(FlowWork::default()))
-    }
-}
+/// Scratch storage. Reading through the slot during an exclusive loan
+/// panics, so a builder must use the work it was lent.
+#[derive(Default)]
+pub struct WorkSlot(RefCell<FlowWork>);
 
 impl WorkSlot {
     /// The flow's work, when it is not lent.
-    pub fn get(&self) -> &FlowWork {
-        self.0.as_ref().expect("the flow work is lent (with_work)")
+    pub fn get(&self) -> Ref<'_, FlowWork> {
+        self.0.try_borrow().expect("the flow work is lent (with_work)")
     }
 
     /// The flow's work, mutably, when it is not lent.
     pub fn get_mut(&mut self) -> &mut FlowWork {
-        self.0.as_mut().expect("the flow work is lent (with_work)")
+        self.0.get_mut()
     }
 }
 
-/// Lend the flow's work to `f` beside a shared borrow of the state, and put
-/// it back (Track O3, O17). Nothing else happens between, so the work holds
-/// what `f` left in it, as the donor's globals did.
-///
-/// If `f` panics the work is not put back. That cannot hide the first
-/// fault: the Borg's own builds abort on a panic (`panic = "abort"`;
-/// `cargo test` unwinds), so the
-/// Borg stops with `f`'s own message before anything reads the slot again
-/// (#551 review, N3).
-pub fn with_work<R>(st: &mut BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {
-    let mut w = st.work.0.take().expect("the flow work is lent (with_work)");
-    let r = f(st, &mut w);
-    st.work.0 = Some(w);
-    r
+/// Lend the flow's scratch work exclusively while the builder reads the
+/// state. Later loans see the work as the builder left it.
+pub fn with_work<R>(st: &BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {
+    let mut work = st.work.0.try_borrow_mut().expect("the flow work is already borrowed");
+    f(st, &mut work)
 }
 
 /// One flow's cost map and queue (`borg_data_cost`, `borg_flow_x/y`,
@@ -866,29 +852,27 @@ pub fn borg_flow_commit(st: &mut BorgState, map: &FlowMap, who: &CStr, why: i32)
 
 /// `borg_flow_commit(who, why)` with `who` possibly `NULL` (no note).
 pub fn flow_commit(st: &mut BorgState, map: &FlowMap, who: Option<&[u8]>, why: i32) -> bool {
-    /* Cost of current grid */
-    let cost = i32::from(map.cost_at(st.borg.c));
+    if !note_flow_commit(&st.log, map.cost_at(st.borg.c), who) {
+        return false;
+    }
 
-    /* Verify the total "cost" */
+    copy_data(&mut st.flow.data_flow, &map.data.borrow().cost);
+    st.borg.goal.flow(why as i16);
+    true
+}
+
+/// A reachable flow logs its commit before the first step is attempted.
+fn note_flow_commit(log: &crate::borg_io::NoteLog, cost: u8, who: Option<&[u8]>) -> bool {
     if cost >= 250 {
         return false;
     }
 
-    /* Message */
     if let Some(who) = who {
         let mut msg = b"# Flowing toward ".to_vec();
         msg.extend_from_slice(who);
         msg.extend_from_slice(format!(" at cost {cost}").as_bytes());
-        borg_note_bytes(&st.log, &msg);
+        borg_note_bytes(log, &msg);
     }
-
-    /* Obtain the "flow" information */
-    copy_data(&mut st.flow.data_flow, &map.data.borrow().cost);
-
-    /* Save the goal type */
-    st.borg.goal.flow(why as i16);
-
-    /* Success */
     true
 }
 
@@ -943,6 +927,9 @@ pub fn borg_free_flow(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::borg_flow_misc::GOAL_RECOVER;
+
+    const RECOVERY_KIND: i16 = GOAL_RECOVER as i16;
 
     /// What continuing a flow left, for [`continue_both_ways`].
     #[derive(Debug, PartialEq)]
@@ -1070,6 +1057,95 @@ mod tests {
             Record::QueueDirection(crate::borg_types::Dir(6)),
             Record::TrapGone(east),
         ]);
+    }
+
+    #[test]
+    fn an_unreachable_recovery_flow_leaves_the_previous_flow_in_place() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.goal.flow(GOAL_DARK as i16);
+        let previous_costs = st.flow.data_flow.clone();
+        let map = with_work(&st, |st, work| borg_flow_clear(&st.flow, work));
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(!flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        assert!(st.cmds.records().is_empty());
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(st.log.pending().len(), before);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.borg.goal.type_0, GOAL_DARK as i16);
+        assert!(st.flow.data_flow == previous_costs);
+    }
+
+    #[test]
+    fn a_recovery_flow_records_the_commit_before_its_first_step() {
+        use crate::borg_goal::GoalChange;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.goal.flow(GOAL_DARK as i16);
+        let previous_cost = st.flow.data_flow[30][50];
+        let east = loc { x: 51, y: 30 };
+        let mut map = with_work(&st, |st, work| borg_flow_clear(&st.flow, work));
+        map.set_cost(st.borg.c, 2);
+        map.set_cost(east, 1);
+        st.cave.grid_mut(east).trap = true;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        assert_eq!(st.borg.goal.type_0, GOAL_DARK as i16);
+        assert_eq!(st.flow.data_flow[30][50], previous_cost);
+        assert!(st.cave.grid(east).trap);
+        let records = st.cmds.records();
+        assert!(matches!(&records[0], Record::FlowCommit { costs, kind: RECOVERY_KIND } if costs[30][50] == 2 && costs[30][51] == 1));
+        assert_eq!(records[1..], [
+            Record::Goal(GoalChange::Aim(east)),
+            Record::QueueDirection(Dir(6)),
+            Record::TrapGone(east),
+        ]);
+        assert_eq!(st.cmds.recorded(), [Command::Disarm]);
+        assert_eq!(&st.log.pending()[before..], ["# Flowing toward Recover Grid at cost 2", "# Disarming a trap"]);
+
+        map.set_cost(east, 250);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.flow.data_flow[30][51], 1);
+        assert_eq!(st.borg.goal.type_0, RECOVERY_KIND);
+        assert_eq!(st.borg.goal.g, east);
+        assert!(!st.cave.grid(east).trap);
+    }
+
+    #[test]
+    fn a_recovery_flow_keeps_its_committed_map_when_the_step_fails() {
+        use crate::borg_goal::GoalChange;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.goal.flow(GOAL_DARK as i16);
+        st.borg.trait_[BI_DIG as usize] = 0;
+        let east = loc { x: 51, y: 30 };
+        let mut map = with_work(&st, |st, work| borg_flow_clear(&st.flow, work));
+        map.set_cost(st.borg.c, 2);
+        map.set_cost(east, 1);
+        st.cave.grid_mut(east).feat = FEAT_GRANITE as u8;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(!flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        let records = st.cmds.records();
+        assert!(matches!(&records[0], Record::FlowCommit { kind: RECOVERY_KIND, .. }));
+        // A recovery step considers digging and forgets the goal when it
+        // cannot dig. A dark step skips that check and only forgets on exit.
+        assert_eq!(records[1..], [
+            Record::Goal(GoalChange::Aim(east)),
+            Record::Goal(GoalChange::Forget),
+            Record::Goal(GoalChange::Forget),
+        ]);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(&st.log.pending()[before..], ["# Flowing toward Recover Grid at cost 2"]);
+
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.flow.data_flow[30][51], 1);
+        assert_eq!(st.borg.goal.g, east);
+        assert_eq!(st.borg.goal.type_0, 0);
     }
 
     #[test]

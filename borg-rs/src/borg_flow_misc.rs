@@ -59,7 +59,7 @@ const GOAL_TAKE: i32 = 2;
 const GOAL_MISC: i32 = 3;
 const GOAL_XTRA: i32 = 5;
 const GOAL_VAULT: i32 = 8;
-const GOAL_RECOVER: i32 = 9;
+pub(crate) const GOAL_RECOVER: i32 = 9;
 
 /// `BORG_GLOW` (borg-cave.h grid info bit).
 const BORG_GLOW: u16 = 0x02;

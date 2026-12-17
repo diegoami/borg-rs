@@ -258,7 +258,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "check_light", run: Run::Reads(dungeon_check_light) },
     Check { name: "continue_recover", run: Run::ReadsDraws(dungeon_continue_recover) },
     Check { name: "recover", run: Run::Draws(dungeon_recover) },
-    Check { name: "flow_recover", run: Run::Draws(dungeon_flow_recover) },
+    Check { name: "flow_recover", run: Run::ReadsDraws(dungeon_flow_recover) },
     Check { name: "perma_spell", run: Run::Reads(dungeon_perma_spell) },
     Check { name: "stair_hug", run: Run::Draws(dungeon_stair_hug) },
     Check { name: "broke_in_town", run: Run::Draws(dungeon_broke_in_town) },
@@ -362,6 +362,28 @@ mod engine_free_tests {
     #[test]
     fn the_think_is_a_function_of_the_state_and_the_seed() {
         assert_eq!(think(12345), think(12345));
+    }
+
+    #[test]
+    fn the_recovery_check_commits_its_flow_before_the_next_check() {
+        use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_FOOD};
+        use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_LESS};
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_CURHP as usize] = 10;
+        st.borg.trait_[BI_FOOD as usize] = 3;
+        st.cave.grid_mut(loc { x: 56, y: 30 }).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(loc { x: 57, y: 30 }).feat = FEAT_LESS as u8;
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "flow_recover").unwrap();
+        assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!(i32::from(st.borg.goal.type_0), crate::borg_flow_misc::GOAL_RECOVER);
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][57]), (7, 0));
+        assert!(matches!(st.cmds.recorded().as_slice(), [Command::Move(_)]));
+        assert!(st.cmds.records().is_empty());
     }
 
     /// The check of the table that acts on `st`, as `borg_think_dungeon`

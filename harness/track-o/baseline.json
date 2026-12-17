@@ -476,6 +476,26 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "flow_start",
+        "reason": "Recovery flow: logs the commit, snapshots the candidate costs, selects and attempts the first step, and records the result for a check that returns immediately"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "attempt_flow_step",
+        "reason": "Shared by new and continued flows: calls borg_play_step and computes the anti-summon mark from the attempted step and the flow's effective goal"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "record_flow_step",
+        "reason": "Shared by new and continued flows: records the step's aim, forgotten object and goal, and anti-summon mark, while noting a forgotten object at the call site"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_flow_recover",
+        "reason": "The check returns immediately after attempting the recovery flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_flow_dark.rs",
         "fn": "*_map",
         "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
@@ -714,8 +734,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 349,
-    "fn_ref_state": 332,
+    "fn_mut_state": 347,
+    "fn_ref_state": 334,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

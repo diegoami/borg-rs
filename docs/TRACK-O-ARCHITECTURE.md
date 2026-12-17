@@ -97,13 +97,13 @@ command log), `log` (the note log) and others.
   CI fails if they are out of date.
 - **Notes need no write access.** `borg_note(&st.log, …)` appends to a note
   sink through a shared reference, so logging no longer forces `&mut`.
-- **The flow's work is lent, not shared (Track O3, O17).** The buffers and
+- **The flow's work is lent exclusively (Track O3, O17).** The buffers and
   caches a flow is built with (the danger caches of the grids a flow has
   looked at, the latest flow map, the queue's first entry, the temporary grid
   list) are a `FlowWork` (`borg_flow.rs`, `st.work`). A function that builds a
-  flow takes `&BorgState` and `&mut FlowWork`; a caller holding `&mut
-  BorgState` lends the work with `with_work`, and a read of `st.work` during
-  the loan panics. A flow decision is split into its map
+  flow takes `&BorgState` and `&mut FlowWork`; `with_work` lends the work
+  from `&BorgState` through the scratch slot's `RefCell`, and a read of
+  `st.work` during the loan panics. A flow decision is split into its map
   (`borg_flow_vein_map`, ..., on `&BorgState` and the work) and its commit.
 - **An action's goal change is a record (Track O3, O18).** Using an item
   clears the shop goals, and a retreat or back-away step aims the goal at
@@ -139,6 +139,13 @@ command log), `log` (the note log) and others.
   `borg_flow_old`, which writes it at once (`Step`). A check that only
   continues its flow and ends (`dungeon_continue_*`) records all of it
   instead (`flow_continue`), so it only reads the state.
+- **Starting a recovery flow.** `dungeon_flow_recover` returns immediately
+  after attempting the first step. `flow_start` selects that step from the
+  candidate costs and goal kind, and records an owned cost snapshot and
+  the goal kind ahead of the step's records. An unreachable map is rejected
+  before the commit. If the commit succeeds and the step fails, the
+  executor still installs the map and then clears the goal in donor order.
+  The flow and step notes are emitted during the check.
   A room illumination or detection queues its "SELF:" message for the
   update phase (`borg_react`) through the executor (`react_after_check`,
   `Record::SelfMessage`); lights, darkness, wizard light and detections
