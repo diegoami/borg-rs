@@ -296,18 +296,20 @@ pub(super) fn step_closed_door(st: &BorgState, dir: Dir, rng: &mut dyn crate::rn
 
 /// What a step changed that its caller writes at once (Track O3, O21).
 ///
-/// A step's other writes are records, written after the check. These three
-/// are read again in the same check when the step is not taken:
-/// `borg_flow_old` reads the goal's kind for its anti-summon mark, later
-/// flows read the goal's grid, and the object list. So `borg_flow_old`
-/// writes them as the donor's step did, before it reads anything else.
+/// A step's other writes are records, written after the check. When the
+/// step is not taken, these three are read again: in the same check,
+/// `borg_flow_old` reads the goal's kind for its anti-summon mark and the
+/// brave check reads the object list (`take_select`); in a later check of
+/// the same think, the twitchy flow reads the goal's grid (#559 review, N1).
+/// So `borg_flow_old` writes them as the donor's step did, before it reads
+/// anything else; for the grid a record would also do (`flow_continue`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Step {
     /// The step was taken (`borg_play_step` returned true)
     pub(super) taken: bool,
     /// The grid the goal was aimed at (`goal.g`)
     pub(super) aimed: Option<loc>,
-    /// The goal was forgotten (`borg_goal_forget`)
+    /// The goal was forgotten (`borg.goal.type = 0`, `BorgGoal::forget`)
     pub(super) forgot: bool,
     /// The object stepped onto, or gone, to forget (`borg_delete_take`)
     pub(super) forget_take: Option<i32>,
@@ -572,41 +574,27 @@ pub(super) fn borg_play_step(st: &BorgState, at2: loc, rng: &mut dyn crate::rng:
 ///
 /// If it works, return true, otherwise, cancel the goal and return false.
 pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    /* Continue */
-    if i32::from(st.borg.goal.type_0) != why {
+    let Some(go) = continue_flow(st, why, rng) else {
         /* Nothing to do */
         return false;
+    };
+
+    /* What the donor's step wrote before it returned (`Step`) */
+    if let Some(g) = go.step.aimed {
+        st.borg.goal.aim(g);
     }
-
-    let b_i = select_step(&st.borg, &st.flow, st.work.get(), rng);
-
-    /* Try it */
-    if b_i >= 0 {
-        /* Access the location */
-        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
-        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
-
-        /* Attempt motion */
-        let step = borg_play_step(st, loc { y: y, x: x }, rng);
-
-        /* What the donor's step wrote before it returned (`Step`) */
-        if let Some(g) = step.aimed {
-            st.borg.goal.aim(g);
-        }
-        if let Some(i) = step.forget_take {
-            borg_flow_take::borg_delete_take(st, i);
-        }
-        if step.forgot {
-            st.borg.goal.forget();
-        }
-        if step.taken {
-            return true;
-        }
+    if let Some(i) = go.step.forget_take {
+        borg_flow_take::borg_delete_take(st, i);
+    }
+    if go.step.forgot {
+        st.borg.goal.forget();
+    }
+    if go.step.taken {
+        return true;
     }
 
     /* Mark a timestamp to wait on a anti-summon spot for a few turns */
-    let (fy, fx) = st.work.get().first();
-    if i32::from(st.borg.goal.type_0) == GOAL_DIGGING && st.borg.c.y == fy && st.borg.c.x == fx {
+    if go.antisummon {
         st.borg.time.antisummon = st.borg.time.now;
     }
 
@@ -615,6 +603,91 @@ pub fn borg_flow_old(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Dra
 
     /* Nothing to do */
     false
+}
+
+/// `borg_flow_old` for a check that ends when it returns (Track O3, O21b):
+/// the `dungeon_continue_*` checks. It writes nothing: the step's changes,
+/// the anti-summon mark and the cancelled goal are records, in the donor's
+/// order, and the forgotten object is noted at once. The next check reads
+/// them after the executor wrote them; nothing in this check reads them.
+pub fn flow_continue(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(go) = continue_flow(st, why, rng) else {
+        /* Nothing to do */
+        return false;
+    };
+    let goal = |change| borg_record(&st.cmds, Record::Goal(change));
+    if let Some(g) = go.step.aimed {
+        goal(crate::borg_goal::GoalChange::Aim(g));
+    }
+    if let Some(i) = go.step.forget_take {
+        if borg_flow_take::note_forgetting_take(&st.log, st.cfg(crate::borg_headers::borg_h::BORG_VERBOSE) != 0, &st.takes, i) {
+            borg_record(&st.cmds, Record::ForgetTake(i));
+        }
+    }
+    if go.step.forgot {
+        goal(crate::borg_goal::GoalChange::Forget);
+    }
+    if go.step.taken {
+        return true;
+    }
+    if go.antisummon {
+        borg_record(&st.cmds, Record::Antisummon(st.borg.time.now));
+    }
+    goal(crate::borg_goal::GoalChange::Forget);
+    false
+}
+
+/// What continuing a flow changes (Track O3, O21b): the step's own changes
+/// and whether a step not taken marks the anti-summon spot. `None` where the
+/// donor's `borg_flow_old` returned false at once (another flow's goal).
+pub(super) struct Continued {
+    step: Step,
+    antisummon: bool,
+}
+
+/// The decision of `borg_flow_old`, on the state as it was: which step to
+/// take, and (when none is taken) whether the Borg stands on the anti-summon
+/// grid it was digging to, with the goal's kind as the step's own writes
+/// left it.
+fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Option<Continued> {
+    /* Continue */
+    if i32::from(st.borg.goal.type_0) != why {
+        return None;
+    }
+
+    let b_i = select_step(&st.borg, &st.flow, st.work.get(), rng);
+
+    /* Try it */
+    let mut step = Step::new(false, None);
+    if b_i >= 0 {
+        /* Access the location */
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
+
+        /* Attempt motion */
+        step = borg_play_step(st, loc { y: y, x: x }, rng);
+    }
+    if step.taken {
+        return Some(Continued { step: step, antisummon: false });
+    }
+
+    /* The goal's kind after the step: forgetting the object wipes a take
+     * goal (`borg_delete_take`, when the object is not already wiped), and
+     * the step may have forgotten the goal. Only the second can change the
+     * anti-summon answer below: a take goal is never a digging goal; the
+     * first is kept so `kind` is the donor's (#560 review, N1). */
+    let mut kind = i32::from(st.borg.goal.type_0);
+    if let Some(i) = step.forget_take {
+        if st.takes.takes[i as usize].kidx != crate::borg_types::KindIdx(0) && kind == i32::from(borg_flow_take::GOAL_TAKE) {
+            kind = 0;
+        }
+    }
+    if step.forgot {
+        kind = 0;
+    }
+    let (fy, fx) = st.work.get().first();
+    let antisummon = kind == GOAL_DIGGING && st.borg.c.y == fy && st.borg.c.x == fx;
+    Some(Continued { step: step, antisummon: antisummon })
 }
 
 /// The "Look around" part of `borg_flow_old()`: the direction index

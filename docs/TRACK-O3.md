@@ -447,9 +447,11 @@ change:
 | `InShop(false)` | `borg.in_shop = false` | a plain step |
 
 **What the step returns.** A step that is not taken leaves the check going
-on, and the same check reads three of its writes again: `borg_flow_old`
-reads the goal's kind for its anti-summon mark, later flows read the goal's
-grid (the spastic flow starts from it), and the object list. So the step
+on, and three of its writes are read again: in the same check,
+`borg_flow_old` reads the goal's kind for its anti-summon mark and the
+brave check reads the object list (`take_select`); in a later check of the
+same think, the twitchy flow (`borg_twitchy`) starts from the goal's grid,
+which a record would also have served (#559 review, N1). So the step
 returns them (`Step`: the grid it aimed at, whether it forgot the goal, the
 object to forget), and `borg_flow_old`, still `&mut`, writes them as soon
 as the step returns, taken or not, in the donor's order. The object's
@@ -474,3 +476,63 @@ returns and forgets the goal when no step is taken.
 | `fn_ref_state` | 326 | 330 |
 | Decision functions in `mut-functions.md` | 293 | 289 |
 | Raw `&mut` functions | 488 | 483 |
+
+## O21b: a continued flow records its step
+
+**What moved.** Fourteen checks of the dungeon think only continue the flow
+they committed earlier and end (`dungeon_continue_*`: take, kill, vault,
+misc, dark, xtra, bore, digging, recover). They called `borg_flow_old`,
+which takes a step down the flow and, when no step is taken, marks the
+anti-summon spot and cancels the goal, all at once. They call
+`flow_continue` now, which records all of it, in the donor's order:
+
+| Record | The donor's write |
+| --- | --- |
+| `Goal(Aim(g))`, `Goal(Forget)` | the step's aim and a forgotten goal (`Step`), and the cancelled goal |
+| `ForgetTake(i)` | `borg_delete_take` after its note, which is written at the call |
+| `Antisummon(t)` | `borg.time.antisummon = borg_t` on the anti-summon grid |
+| the step's own records (O21a) | the door track, the trap, `in_shop`, ... |
+
+`borg_flow_old` and `flow_continue` share their decision
+(`continue_flow`, on `&BorgState`): which step to take, and, when none is
+taken, whether the Borg stands on the grid it dug to, with the goal's kind
+as the step left it (a forgotten object wipes a take goal, and a step that
+cannot dig forgets the goal). `borg_flow_old` stays `&mut` and applies the
+decision at once, for the callers that go on in the same check: the
+brave check reads the object list after a failed flow (#559 review), and
+a flow commits and steps in one call.
+
+`borg_delete_take` is split like `borg_delete_kill` (O20c): its note
+(`note_forgetting_take`) and the forgetting (`forget_take`, which takes the
+grid, the object list and the Borg).
+
+**What reads them before the executor.** Nothing: each of the fourteen
+checks returns what `flow_continue` returns, and the table writes the
+records before the next check (`Run::call`). The checks are
+`Run::ReadsDraws` now. A test (`a_continued_flow_records_what_borg_flow_old_writes`)
+runs both forms on the same state and compares the answer, the goal's kind
+and grid, the anti-summon time, `in_shop`, the object list, the Borg's notes
+and the commands after the executor, for five cases: another flow's goal;
+no step at all on the anti-summon grid (the mark is set); a step into a
+wall the Borg cannot dig, on that grid (the step forgets the goal, so the
+mark is not set); a step onto the floor; and a step onto an object (both
+notes in order, the take goal wiped, the object forgotten). The cases
+follow the #560 review (S1, N2); the wall case fails if the goal's kind is
+read before the step.
+
+**Review nits of #559.** The `Step` comment, this file's O21a section and
+the architecture document now say which reads are in the same check (the
+goal's kind, the object list) and which in a later one (the goal's grid,
+read by `borg_twitchy`); the `Step` field no longer names a
+`borg_goal_forget` that does not exist.
+
+**Result.** The fourteen checks were already excepted from `fn_mut_state`
+as a think's checks, so it stays at 353; they and the two new functions
+are named `fn_ref_state` exceptions (330, 39 excepted).
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 353 | 353 |
+| `fn_ref_state` (after exceptions) | 330 | 330 |
+| Decision functions in `mut-functions.md` | 289 | 275 |
+| Raw `&mut` functions | 483 | 469 |

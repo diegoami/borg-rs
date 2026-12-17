@@ -112,9 +112,9 @@ pub(super) fn dungeon_morgoth_glyph(st: &mut BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_continue_take_near(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_take_near(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_TAKE, rng) {
         return true;
     }
     false
@@ -135,9 +135,9 @@ pub(super) fn dungeon_vein_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::
     false
 }
 
-pub(super) fn dungeon_continue_kill_near(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_kill_near(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing towards (the hopefully close) monsters */
-    if borg_flow_old(st, GOAL_KILL, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_KILL, rng) {
         return true;
     }
     false
@@ -151,9 +151,9 @@ pub(super) fn dungeon_kill_near_20(st: &mut BorgState, rng: &mut dyn crate::rng:
     false
 }
 
-pub(super) fn dungeon_continue_take_mid(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_take_mid(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_TAKE, rng) {
         return true;
     }
     false
@@ -174,17 +174,17 @@ pub(super) fn dungeon_vein_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::
     false
 }
 
-pub(super) fn dungeon_continue_kill(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_kill(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing towards monsters */
-    if borg_flow_old(st, GOAL_KILL, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_KILL, rng) {
         return true;
     }
     false
 }
 
-pub(super) fn dungeon_continue_vault_first(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_vault_first(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue towards a vault */
-    if borg_flow_old(st, GOAL_VAULT, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_VAULT, rng) {
         return true;
     }
     false
@@ -259,11 +259,11 @@ pub(super) fn dungeon_drop_slow(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_continue_take_far(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_take_far(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Flow towards objects ***/
 
     /* Continue flowing towards objects */
-    if borg_flow_old(st, GOAL_TAKE, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_TAKE, rng) {
         return true;
     }
     false
@@ -363,42 +363,42 @@ pub(super) fn dungeon_power_dive(st: &mut BorgState, rng: &mut dyn crate::rng::D
     false
 }
 
-pub(super) fn dungeon_continue_misc(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_misc(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /*** Exploration ***/
 
     /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_MISC, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_MISC, rng) {
         return true;
     }
     false
 }
 
-pub(super) fn dungeon_continue_dark(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_dark(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_DARK, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_DARK, rng) {
         return true;
     }
     false
 }
 
-pub(super) fn dungeon_continue_xtra(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_xtra(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_XTRA, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_XTRA, rng) {
         return true;
     }
     false
 }
 
-pub(super) fn dungeon_continue_bore(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_continue_bore(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Continue flowing (see below) */
-    if borg_flow_old(st, GOAL_BORE, rng) {
+    if crate::borg_flow::flow_continue(st, GOAL_BORE, rng) {
         return true;
     }
     false
 }
 
-pub(super) fn dungeon_continue_vault(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_old(st, GOAL_VAULT, rng) {
+pub(super) fn dungeon_continue_vault(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    if crate::borg_flow::flow_continue(st, GOAL_VAULT, rng) {
         return true;
     }
     false

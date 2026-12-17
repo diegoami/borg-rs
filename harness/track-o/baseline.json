@@ -529,6 +529,21 @@
         "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
         "fn": "dungeon_dump_quiver",
         "reason": "O19: a check of the dungeon think that now only reads (the quiver dump's anti-bounce count is an executor record); the check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_continue_*",
+        "reason": "O21b: a check of the dungeon think that only continues its flow and ends (`dungeon_continue_*`): it calls `flow_continue`, which records the step's changes, the anti-summon mark and the cancelled goal instead of writing them (the forgotten object is noted at the call). The check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_continue_*",
+        "reason": "O21b: a check of the dungeon think that only continues its flow and ends (`dungeon_continue_*`): it calls `flow_continue`, which records the step's changes, the anti-summon mark and the cancelled goal instead of writing them (the forgotten object is noted at the call). The check was excepted from fn_mut_state as one of a think's checks (O2, `dungeon_*`), so its move does not lower fn_mut_state and the trade cannot cover it"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "*continue*",
+        "reason": "O21b: `borg_flow_old`'s decision on the state as it was (`continue_flow`) and its recording form for checks that end when it returns (`flow_continue`): new functions, not ones that stopped writing, so the trade with fn_mut_state does not cover them; `borg_flow_old` stays `&mut` and applies the same decision at once for callers that go on"
       }
     ],
     "keypress": [
