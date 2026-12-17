@@ -2853,7 +2853,7 @@ pub(crate) fn defensive_panel_direction(
     )
 }
 
-pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::Set {
+pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
     decide(Entry::RacialTraits, || input.traits())
 }
 
@@ -2926,4 +2926,19 @@ pub(crate) fn trip_learning_gate(input: trip_policy::LearningGate) -> bool {
 
 pub(crate) fn town_admission(input: town_ware::Admission) -> bool {
     decide(Entry::TownAdmission, || input.matches())
+}
+
+#[cfg(test)]
+mod entry_order {
+    use super::ENTRIES;
+
+    /// `CALLS` is indexed by an entry's discriminant, so `ENTRIES` must list the
+    /// variants in declaration order. A swapped pair would credit one entry's
+    /// calls to another in the receipt.
+    #[test]
+    fn entries_are_listed_in_declaration_order() {
+        for (position, entry) in ENTRIES.iter().enumerate() {
+            assert_eq!(*entry as usize, position, "{}", entry.name());
+        }
+    }
 }

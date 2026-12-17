@@ -777,7 +777,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
         /* The race's flags, vulnerabilities, immunities, resistances,
          * protections and sustains. The rules are typed policy; the adapter
          * reads and writes in the donor's order. */
-        use crate::track_r::racial_traits::{Flags, Racial, Resistance, Trait, ORDER};
+        use crate::track_r::racial_traits::{Flags, Racial, Resistance, ORDER};
         let racial = crate::track_r::racial_traits(Racial {
             flags: Flags {
                 slow_digest: of_has(&f, OF_SLOW_DIGEST),
@@ -819,49 +819,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
         });
         for which in ORDER {
             if racial.contains(which) {
-                t[match which {
-                    Trait::SlowDigest => BI_SDIG,
-                    Trait::Feather => BI_FEATH,
-                    Trait::Regen => BI_REG,
-                    Trait::Telepathy => BI_ESP,
-                    Trait::SeeInvis => BI_SINV,
-                    Trait::FreeAct => BI_FRACT,
-                    Trait::HoldLife => BI_HLIFE,
-                    Trait::Impact => BI_W_IMPACT,
-                    Trait::Aggravate => BI_CRSAGRV,
-                    Trait::Afraid => BI_CRSFEAR,
-                    Trait::DrainExp => BI_CRSDRAIN_XP,
-                    Trait::FireVulnerable => BI_CRSFVULN,
-                    Trait::AcidVulnerable => BI_CRSAVULN,
-                    Trait::ColdVulnerable => BI_CRSCVULN,
-                    Trait::ElecVulnerable => BI_CRSEVULN,
-                    Trait::FireImmune => BI_IFIRE,
-                    Trait::AcidImmune => BI_IACID,
-                    Trait::ColdImmune => BI_ICOLD,
-                    Trait::ElecImmune => BI_IELEC,
-                    Trait::ResistAcid => BI_RACID,
-                    Trait::ResistElec => BI_RELEC,
-                    Trait::ResistFire => BI_RFIRE,
-                    Trait::ResistCold => BI_RCOLD,
-                    Trait::ResistPois => BI_RPOIS,
-                    Trait::ResistLight => BI_RLITE,
-                    Trait::ResistDark => BI_RDARK,
-                    Trait::ResistSound => BI_RSND,
-                    Trait::ResistShard => BI_RSHRD,
-                    Trait::ResistNexus => BI_RNXUS,
-                    Trait::ResistNether => BI_RNTHR,
-                    Trait::ResistChaos => BI_RKAOS,
-                    Trait::ResistDisen => BI_RDIS,
-                    Trait::ProtectFear => BI_RFEAR,
-                    Trait::ProtectBlind => BI_RBLIND,
-                    Trait::ProtectConf => BI_RCONF,
-                    Trait::ProtectStun => BI_PSTUN,
-                    Trait::SustainStr => BI_SSTR,
-                    Trait::SustainInt => BI_SINT,
-                    Trait::SustainWis => BI_SWIS,
-                    Trait::SustainDex => BI_SDEX,
-                    Trait::SustainCon => BI_SCON,
-                }] = 1;
+                t[which.index()] = 1;
             }
         }
 

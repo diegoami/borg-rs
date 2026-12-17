@@ -2,6 +2,7 @@
 //! sustains that start the equipment notice (R10.1).
 
 use super::PATCHED_V17;
+use crate::borg_headers::borg_trait_h::*;
 
 /// The object flags the race grants, as the notice reads them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,7 +49,7 @@ pub(crate) struct Resistance {
 
 /// A trait the race can switch on. The adapter maps each to its trait index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Trait {
+pub(crate) enum RacialTrait {
     SlowDigest,
     Feather,
     Regen,
@@ -92,49 +93,99 @@ pub(crate) enum Trait {
     SustainCon,
 }
 
-/// The traits in the order the notice switches them on.
-pub(crate) const ORDER: [Trait; 41] = [
-    Trait::SlowDigest,
-    Trait::Feather,
-    Trait::Regen,
-    Trait::Telepathy,
-    Trait::SeeInvis,
-    Trait::FreeAct,
-    Trait::HoldLife,
-    Trait::Impact,
-    Trait::Aggravate,
-    Trait::Afraid,
-    Trait::DrainExp,
-    Trait::FireVulnerable,
-    Trait::AcidVulnerable,
-    Trait::ColdVulnerable,
-    Trait::ElecVulnerable,
-    Trait::FireImmune,
-    Trait::AcidImmune,
-    Trait::ColdImmune,
-    Trait::ElecImmune,
-    Trait::ResistAcid,
-    Trait::ResistElec,
-    Trait::ResistFire,
-    Trait::ResistCold,
-    Trait::ResistPois,
-    Trait::ResistLight,
-    Trait::ResistDark,
-    Trait::ResistSound,
-    Trait::ResistShard,
-    Trait::ResistNexus,
-    Trait::ResistNether,
-    Trait::ResistChaos,
-    Trait::ResistDisen,
-    Trait::ProtectFear,
-    Trait::ProtectBlind,
-    Trait::ProtectConf,
-    Trait::ProtectStun,
-    Trait::SustainStr,
-    Trait::SustainInt,
-    Trait::SustainWis,
-    Trait::SustainDex,
-    Trait::SustainCon,
+impl RacialTrait {
+    /// The trait index this switches on. The table is the donor's, pair by pair.
+    pub(crate) const fn index(self) -> u32 {
+        match self {
+            Self::SlowDigest => BI_SDIG,
+            Self::Feather => BI_FEATH,
+            Self::Regen => BI_REG,
+            Self::Telepathy => BI_ESP,
+            Self::SeeInvis => BI_SINV,
+            Self::FreeAct => BI_FRACT,
+            Self::HoldLife => BI_HLIFE,
+            Self::Impact => BI_W_IMPACT,
+            Self::Aggravate => BI_CRSAGRV,
+            Self::Afraid => BI_CRSFEAR,
+            Self::DrainExp => BI_CRSDRAIN_XP,
+            Self::FireVulnerable => BI_CRSFVULN,
+            Self::AcidVulnerable => BI_CRSAVULN,
+            Self::ColdVulnerable => BI_CRSCVULN,
+            Self::ElecVulnerable => BI_CRSEVULN,
+            Self::FireImmune => BI_IFIRE,
+            Self::AcidImmune => BI_IACID,
+            Self::ColdImmune => BI_ICOLD,
+            Self::ElecImmune => BI_IELEC,
+            Self::ResistAcid => BI_RACID,
+            Self::ResistElec => BI_RELEC,
+            Self::ResistFire => BI_RFIRE,
+            Self::ResistCold => BI_RCOLD,
+            Self::ResistPois => BI_RPOIS,
+            Self::ResistLight => BI_RLITE,
+            Self::ResistDark => BI_RDARK,
+            Self::ResistSound => BI_RSND,
+            Self::ResistShard => BI_RSHRD,
+            Self::ResistNexus => BI_RNXUS,
+            Self::ResistNether => BI_RNTHR,
+            Self::ResistChaos => BI_RKAOS,
+            Self::ResistDisen => BI_RDIS,
+            Self::ProtectFear => BI_RFEAR,
+            Self::ProtectBlind => BI_RBLIND,
+            Self::ProtectConf => BI_RCONF,
+            Self::ProtectStun => BI_PSTUN,
+            Self::SustainStr => BI_SSTR,
+            Self::SustainInt => BI_SINT,
+            Self::SustainWis => BI_SWIS,
+            Self::SustainDex => BI_SDEX,
+            Self::SustainCon => BI_SCON,
+        }
+    }
+}
+
+/// The traits in the order the notice switches them on. The variants are
+/// declared in this order, so a variant's discriminant is its position.
+pub(crate) const ORDER: [RacialTrait; 41] = [
+    RacialTrait::SlowDigest,
+    RacialTrait::Feather,
+    RacialTrait::Regen,
+    RacialTrait::Telepathy,
+    RacialTrait::SeeInvis,
+    RacialTrait::FreeAct,
+    RacialTrait::HoldLife,
+    RacialTrait::Impact,
+    RacialTrait::Aggravate,
+    RacialTrait::Afraid,
+    RacialTrait::DrainExp,
+    RacialTrait::FireVulnerable,
+    RacialTrait::AcidVulnerable,
+    RacialTrait::ColdVulnerable,
+    RacialTrait::ElecVulnerable,
+    RacialTrait::FireImmune,
+    RacialTrait::AcidImmune,
+    RacialTrait::ColdImmune,
+    RacialTrait::ElecImmune,
+    RacialTrait::ResistAcid,
+    RacialTrait::ResistElec,
+    RacialTrait::ResistFire,
+    RacialTrait::ResistCold,
+    RacialTrait::ResistPois,
+    RacialTrait::ResistLight,
+    RacialTrait::ResistDark,
+    RacialTrait::ResistSound,
+    RacialTrait::ResistShard,
+    RacialTrait::ResistNexus,
+    RacialTrait::ResistNether,
+    RacialTrait::ResistChaos,
+    RacialTrait::ResistDisen,
+    RacialTrait::ProtectFear,
+    RacialTrait::ProtectBlind,
+    RacialTrait::ProtectConf,
+    RacialTrait::ProtectStun,
+    RacialTrait::SustainStr,
+    RacialTrait::SustainInt,
+    RacialTrait::SustainWis,
+    RacialTrait::SustainDex,
+    RacialTrait::SustainCon,
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -143,24 +194,24 @@ pub(crate) struct Racial {
     pub(crate) resist: Resistance,
 }
 
-/// The traits the race switches on, indexed like [`ORDER`].
+/// The traits the race switches on, indexed by [`RacialTrait`] discriminant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Set([bool; ORDER.len()]);
+pub(crate) struct ActiveTraits([bool; ORDER.len()]);
 
-impl Set {
-    pub(crate) fn contains(self, which: Trait) -> bool {
-        self.0[ORDER.iter().position(|&t| t == which).expect("trait is in ORDER")]
+impl ActiveTraits {
+    pub(crate) fn contains(self, which: RacialTrait) -> bool {
+        self.0[which as usize]
     }
 }
 
 impl Racial {
-    pub(crate) fn traits(self) -> Set {
+    pub(crate) fn traits(self) -> ActiveTraits {
         let (f, r) = (self.flags, self.resist);
         // Patched-v17 reads the race's acid resistance from acid. The donor
         // reads it from fire, so a race resistant to fire only shows a
         // resistance to acid there (C bug 48).
         let acid_source = if PATCHED_V17 { r.acid } else { r.fire };
-        Set([
+        ActiveTraits([
             f.slow_digest,
             f.feather,
             f.regen,
@@ -214,6 +265,70 @@ mod tests {
         Racial { flags: Flags::default(), resist: Resistance::default() }
     }
 
+    /// The trait indexes of the removed block, in the order it wrote them. Taken
+    /// from the donor's source, not from `RacialTrait::index`.
+    const DONOR_INDEX: [u32; 41] = [
+        BI_SDIG,
+        BI_FEATH,
+        BI_REG,
+        BI_ESP,
+        BI_SINV,
+        BI_FRACT,
+        BI_HLIFE,
+        BI_W_IMPACT,
+        BI_CRSAGRV,
+        BI_CRSFEAR,
+        BI_CRSDRAIN_XP,
+        BI_CRSFVULN,
+        BI_CRSAVULN,
+        BI_CRSCVULN,
+        BI_CRSEVULN,
+        BI_IFIRE,
+        BI_IACID,
+        BI_ICOLD,
+        BI_IELEC,
+        BI_RACID,
+        BI_RELEC,
+        BI_RFIRE,
+        BI_RCOLD,
+        BI_RPOIS,
+        BI_RLITE,
+        BI_RDARK,
+        BI_RSND,
+        BI_RSHRD,
+        BI_RNXUS,
+        BI_RNTHR,
+        BI_RKAOS,
+        BI_RDIS,
+        BI_RFEAR,
+        BI_RBLIND,
+        BI_RCONF,
+        BI_PSTUN,
+        BI_SSTR,
+        BI_SINT,
+        BI_SWIS,
+        BI_SDEX,
+        BI_SCON,
+    ];
+
+    #[test]
+    fn the_variants_are_declared_in_order() {
+        for (position, which) in ORDER.iter().enumerate() {
+            assert_eq!(*which as usize, position, "{which:?}");
+        }
+    }
+
+    #[test]
+    fn every_trait_switches_on_the_donors_index() {
+        for (which, donor) in ORDER.iter().zip(DONOR_INDEX) {
+            assert_eq!(which.index(), donor, "{which:?}");
+        }
+        let mut seen = DONOR_INDEX.to_vec();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), ORDER.len(), "the donor writes 41 distinct indexes");
+    }
+
     #[test]
     fn a_plain_race_switches_nothing_on() {
         assert!(ORDER.iter().all(|&t| !none().traits().contains(t)));
@@ -223,110 +338,110 @@ mod tests {
     fn vulnerable_at_minus_one_immune_at_three_resistant_above_zero() {
         let mut r = none();
         r.resist.cold = -1;
-        assert!(r.traits().contains(Trait::ColdVulnerable));
-        assert!(!r.traits().contains(Trait::ResistCold) && !r.traits().contains(Trait::ColdImmune));
+        assert!(r.traits().contains(RacialTrait::ColdVulnerable));
+        assert!(!r.traits().contains(RacialTrait::ResistCold) && !r.traits().contains(RacialTrait::ColdImmune));
         r.resist.cold = 1;
-        assert!(r.traits().contains(Trait::ResistCold));
-        assert!(!r.traits().contains(Trait::ColdImmune) && !r.traits().contains(Trait::ColdVulnerable));
+        assert!(r.traits().contains(RacialTrait::ResistCold));
+        assert!(!r.traits().contains(RacialTrait::ColdImmune) && !r.traits().contains(RacialTrait::ColdVulnerable));
         r.resist.cold = 3;
-        assert!(r.traits().contains(Trait::ResistCold) && r.traits().contains(Trait::ColdImmune));
+        assert!(r.traits().contains(RacialTrait::ResistCold) && r.traits().contains(RacialTrait::ColdImmune));
         r.resist.cold = -2;
-        assert!(!r.traits().contains(Trait::ColdVulnerable), "only exactly -1 is vulnerable");
+        assert!(!r.traits().contains(RacialTrait::ColdVulnerable), "only exactly -1 is vulnerable");
         r.resist.cold = 2;
-        assert!(!r.traits().contains(Trait::ColdImmune), "only exactly 3 is immune");
+        assert!(!r.traits().contains(RacialTrait::ColdImmune), "only exactly 3 is immune");
     }
 
     #[test]
     fn the_acid_resistance_source_follows_the_profile() {
         let mut fire_only = none();
         fire_only.resist.fire = 1;
-        assert_eq!(fire_only.traits().contains(Trait::ResistAcid), !PATCHED_V17);
+        assert_eq!(fire_only.traits().contains(RacialTrait::ResistAcid), !PATCHED_V17);
         let mut acid_only = none();
         acid_only.resist.acid = 1;
-        assert_eq!(acid_only.traits().contains(Trait::ResistAcid), PATCHED_V17);
+        assert_eq!(acid_only.traits().contains(RacialTrait::ResistAcid), PATCHED_V17);
     }
 
     #[test]
     fn flags_map_one_to_one() {
         let mut r = none();
         r.flags = Flags { feather: true, afraid: true, sust_con: true, ..Flags::default() };
-        let on: Vec<Trait> = ORDER.iter().copied().filter(|&t| r.traits().contains(t)).collect();
-        assert_eq!(on, [Trait::Feather, Trait::Afraid, Trait::SustainCon]);
+        let on: Vec<RacialTrait> = ORDER.iter().copied().filter(|&t| r.traits().contains(t)).collect();
+        assert_eq!(on, [RacialTrait::Feather, RacialTrait::Afraid, RacialTrait::SustainCon]);
     }
 
     /// The block as it was written before R10.1, on plain booleans.
-    fn original(f: Flags, r: Resistance) -> Vec<Trait> {
+    fn original(f: Flags, r: Resistance) -> Vec<RacialTrait> {
         let mut on = Vec::new();
         for (flag, which) in [
-            (f.slow_digest, Trait::SlowDigest),
-            (f.feather, Trait::Feather),
-            (f.regen, Trait::Regen),
-            (f.telepathy, Trait::Telepathy),
-            (f.see_invis, Trait::SeeInvis),
-            (f.free_act, Trait::FreeAct),
-            (f.hold_life, Trait::HoldLife),
-            (f.impact, Trait::Impact),
-            (f.aggravate, Trait::Aggravate),
-            (f.afraid, Trait::Afraid),
-            (f.drain_exp, Trait::DrainExp),
+            (f.slow_digest, RacialTrait::SlowDigest),
+            (f.feather, RacialTrait::Feather),
+            (f.regen, RacialTrait::Regen),
+            (f.telepathy, RacialTrait::Telepathy),
+            (f.see_invis, RacialTrait::SeeInvis),
+            (f.free_act, RacialTrait::FreeAct),
+            (f.hold_life, RacialTrait::HoldLife),
+            (f.impact, RacialTrait::Impact),
+            (f.aggravate, RacialTrait::Aggravate),
+            (f.afraid, RacialTrait::Afraid),
+            (f.drain_exp, RacialTrait::DrainExp),
         ] {
             if flag {
                 on.push(which);
             }
         }
         if r.fire == -1 {
-            on.push(Trait::FireVulnerable);
+            on.push(RacialTrait::FireVulnerable);
         }
         if r.acid == -1 {
-            on.push(Trait::AcidVulnerable);
+            on.push(RacialTrait::AcidVulnerable);
         }
         if r.cold == -1 {
-            on.push(Trait::ColdVulnerable);
+            on.push(RacialTrait::ColdVulnerable);
         }
         if r.elec == -1 {
-            on.push(Trait::ElecVulnerable);
+            on.push(RacialTrait::ElecVulnerable);
         }
         if r.fire == 3 {
-            on.push(Trait::FireImmune);
+            on.push(RacialTrait::FireImmune);
         }
         if r.acid == 3 {
-            on.push(Trait::AcidImmune);
+            on.push(RacialTrait::AcidImmune);
         }
         if r.cold == 3 {
-            on.push(Trait::ColdImmune);
+            on.push(RacialTrait::ColdImmune);
         }
         if r.elec == 3 {
-            on.push(Trait::ElecImmune);
+            on.push(RacialTrait::ElecImmune);
         }
         for (level, which) in [
-            (if PATCHED_V17 { r.acid } else { r.fire }, Trait::ResistAcid),
-            (r.elec, Trait::ResistElec),
-            (r.fire, Trait::ResistFire),
-            (r.cold, Trait::ResistCold),
-            (r.pois, Trait::ResistPois),
-            (r.light, Trait::ResistLight),
-            (r.dark, Trait::ResistDark),
-            (r.sound, Trait::ResistSound),
-            (r.shard, Trait::ResistShard),
-            (r.nexus, Trait::ResistNexus),
-            (r.nether, Trait::ResistNether),
-            (r.chaos, Trait::ResistChaos),
-            (r.disen, Trait::ResistDisen),
+            (if PATCHED_V17 { r.acid } else { r.fire }, RacialTrait::ResistAcid),
+            (r.elec, RacialTrait::ResistElec),
+            (r.fire, RacialTrait::ResistFire),
+            (r.cold, RacialTrait::ResistCold),
+            (r.pois, RacialTrait::ResistPois),
+            (r.light, RacialTrait::ResistLight),
+            (r.dark, RacialTrait::ResistDark),
+            (r.sound, RacialTrait::ResistSound),
+            (r.shard, RacialTrait::ResistShard),
+            (r.nexus, RacialTrait::ResistNexus),
+            (r.nether, RacialTrait::ResistNether),
+            (r.chaos, RacialTrait::ResistChaos),
+            (r.disen, RacialTrait::ResistDisen),
         ] {
             if level > 0 {
                 on.push(which);
             }
         }
         for (flag, which) in [
-            (f.prot_fear, Trait::ProtectFear),
-            (f.prot_blind, Trait::ProtectBlind),
-            (f.prot_conf, Trait::ProtectConf),
-            (f.prot_stun, Trait::ProtectStun),
-            (f.sust_str, Trait::SustainStr),
-            (f.sust_int, Trait::SustainInt),
-            (f.sust_wis, Trait::SustainWis),
-            (f.sust_dex, Trait::SustainDex),
-            (f.sust_con, Trait::SustainCon),
+            (f.prot_fear, RacialTrait::ProtectFear),
+            (f.prot_blind, RacialTrait::ProtectBlind),
+            (f.prot_conf, RacialTrait::ProtectConf),
+            (f.prot_stun, RacialTrait::ProtectStun),
+            (f.sust_str, RacialTrait::SustainStr),
+            (f.sust_int, RacialTrait::SustainInt),
+            (f.sust_wis, RacialTrait::SustainWis),
+            (f.sust_dex, RacialTrait::SustainDex),
+            (f.sust_con, RacialTrait::SustainCon),
         ] {
             if flag {
                 on.push(which);
@@ -385,10 +500,10 @@ mod tests {
                 disen: level(),
             };
             let racial = Racial { flags, resist };
-            let new: Vec<Trait> = ORDER.iter().copied().filter(|&t| racial.traits().contains(t)).collect();
+            let new: Vec<RacialTrait> = ORDER.iter().copied().filter(|&t| racial.traits().contains(t)).collect();
             let mut old = original(flags, resist);
             // The old code never set a trait twice, so its order is the write order.
-            let position = |t: &Trait| ORDER.iter().position(|o| o == t).unwrap();
+            let position = |t: &RacialTrait| ORDER.iter().position(|o| o == t).unwrap();
             assert!(old.windows(2).all(|w| position(&w[0]) < position(&w[1])), "old order = ORDER");
             old.dedup();
             assert_eq!(new, old, "{racial:?}");
