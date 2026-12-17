@@ -71,6 +71,7 @@ use crate::headers::player_h::{
     STAT_MAX,
 };
 use crate::engine;
+use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
 use crate::state::BorgState;
 
 const CLASS_NECROMANCER: i32 = 4;
@@ -113,30 +114,6 @@ const BORG_ADJ_MAG_MANA: [i32; 38] = [
     225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 800, 800, 800, 800,
 ];
 
-/// `borg_adj_dex_ta`
-const BORG_ADJ_DEX_TA: [i32; 38] = [
-    -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 7, 8, 9, 9,
-    10, 11, 12, 13, 14, 15, 15, 15,
-];
-
-/// Stat Table (STR) -- bonus to dam (`borg_adj_str_td`)
-pub const BORG_ADJ_STR_TD: [i32; 38] = [
-    -2, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 6, 7, 8, 9, 10,
-    11, 12, 13, 14, 15, 16, 18, 20,
-];
-
-/// Stat Table (DEX) -- bonus to hit (`borg_adj_dex_th`)
-pub const BORG_ADJ_DEX_TH: [i32; 38] = [
-    -3, -2, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 7, 8, 9, 9,
-    10, 11, 12, 13, 14, 15, 15, 15,
-];
-
-/// Stat Table (STR) -- bonus to hit (`borg_adj_str_th`)
-const BORG_ADJ_STR_TH: [i32; 38] = [
-    -3, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9,
-    10, 11, 12, 13, 14, 15, 15, 15,
-];
-
 /// `borg_adj_dex_blow`
 const BORG_ADJ_DEX_BLOW: [i32; 38] = [
     0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 9, 9,
@@ -175,12 +152,6 @@ const BORG_ADJ_INT_DIS: [i32; 38] = [
 const BORG_ADJ_INT_DEV: [i32; 38] = [
     0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
     10, 10, 11, 11, 12, 13,
-];
-
-/// `borg_adj_str_dig`
-const BORG_ADJ_STR_DIG: [i32; 38] = [
-    0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60,
-    65, 70, 75, 80, 85, 90, 95, 100, 100, 100,
 ];
 
 /// `borg_adj_wis_sav`
@@ -515,6 +486,15 @@ pub fn trait_name(i: usize) -> &'static [u8] {
 /// `borg.trait` indexed by the `BI_*` constants.
 struct Traits<'a>(&'a mut [i32]);
 
+impl Traits<'_> {
+    fn apply_write(&mut self, write: Write) {
+        match write {
+            Write::Set(index, value) => self[index] = value,
+            Write::Add(index, value) => self[index] += value,
+        }
+    }
+}
+
 impl Index<u32> for Traits<'_> {
     type Output = i32;
     fn index(&self, i: u32) -> &i32 {
@@ -692,21 +672,32 @@ fn borg_notice_ammo(st: &mut BorgState, slot: i32) {
     } /* Ammo Power > 3 */
 }
 
-/// don't give credit for perm-cursed non-artifacts (`cursed_nonartifact`)
-fn cursed_nonartifact(item: &borg_item) -> bool {
-    if item.iqty == 0 {
-        return false;
-    }
+fn notice_main_weapon(
+    st: &mut BorgState,
+    wield: i32,
+    hold: i32,
+    calc_blows: impl FnOnce(&BorgState, &borg_item) -> i32,
+) -> borg_item {
+    use crate::track_r::main_weapon::MainWeapon;
 
-    if item.art_idx != 0 {
-        return false;
+    let (weapon, weapon_traits) = {
+        let BorgState { borg, items, .. } = &mut *st;
+        let item = &mut items.items[wield as usize];
+        let mut t = Traits(&mut borg.trait_);
+        let out = crate::track_r::main_weapon(MainWeapon::from_item(item, hold));
+        out.reset_item(item);
+        for write in out.writes() {
+            t.apply_write(write);
+        }
+        (*item, out)
+    };
+    if let Some(writes) = weapon_traits.held_writes(|| calc_blows(st, &weapon)) {
+        let mut t = tr(st);
+        for write in writes {
+            t.apply_write(write);
+        }
     }
-
-    if item.uncursable {
-        return false;
-    }
-
-    item.cursed
+    weapon
 }
 
 /// The skill of the race plus the class (`rb_ptr->r_skills[s] +
@@ -1284,31 +1275,20 @@ fn borg_notice_equipment(st: &mut BorgState) {
         t[BI_FAIL2] = BORG_ADJ_MAG_FAIL[ind];
     }
 
-    let hold;
-    {
+    let hold = {
+        use crate::track_r::stat_modifiers::StatModifiers;
+
         let mut t = tr(st);
-
-        /* Bloating slows the player down (a little) */
-        if t[BI_ISGORGED] != 0 {
-            t[BI_SPEED] -= 10;
-        }
-
-        /* Actual Modifier Bonuses */
-        t[BI_ARMOR] += BORG_ADJ_DEX_TA[t[BI_DEX_INDEX] as usize];
-        t[BI_TODAM] += BORG_ADJ_STR_TD[t[BI_STR_INDEX] as usize];
-        t[BI_TOHIT] += BORG_ADJ_DEX_TH[t[BI_DEX_INDEX] as usize];
-        t[BI_TOHIT] += BORG_ADJ_STR_TH[t[BI_STR_INDEX] as usize];
-
-        /* Obtain the "hold" value */
-        hold = engine::adj_str_hold(t[BI_STR_INDEX] as usize);
-
-        /* digging */
-        t[BI_DIG] += BORG_ADJ_STR_DIG[t[BI_STR_INDEX] as usize];
-    }
+        crate::track_r::stat_modifiers(
+            StatModifiers::from_values(|index| t[index]),
+            |write| t.apply_write(write),
+            engine::adj_str_hold,
+        )
+    };
 
     /* Examine the "current bow" */
     {
-        use crate::track_r::bow_shots::{Bow, Write};
+        use crate::track_r::bow_shots::Bow;
 
         let BorgState { borg, items, item_val, .. } = &mut *st;
         let item = &mut items.items[(wield + 1) as usize];
@@ -1333,58 +1313,11 @@ fn borg_notice_equipment(st: &mut BorgState) {
             || engine::player_has(PF_FAST_SHOT),
         );
         for write in out.writes() {
-            match write {
-                Write::Set(index, value) => t[index] = value,
-                Write::Add(index, value) => t[index] += value,
-            }
+            t.apply_write(write);
         }
     }
 
-    /* Examine the "main weapon" */
-    let weapon = {
-        let BorgState { borg, items, .. } = &mut *st;
-        let item = &mut items.items[wield as usize];
-        let mut t = Traits(&mut borg.trait_);
-
-        /* attacking with bare hands */
-        if item.iqty == 0 || cursed_nonartifact(item) {
-            item.ds = 0;
-            item.dd = 0;
-            item.to_d = 0;
-            item.to_h = 0;
-            item.weight = 0;
-            item.ident = true;
-        }
-
-        /* Real values */
-        t[BI_WTOHIT] = i32::from(item.to_h);
-        t[BI_WTODAM] = i32::from(item.to_d);
-        t[BI_WID] = i32::from(item.ident);
-        t[BI_WDD] = i32::from(item.dd);
-        t[BI_WDS] = i32::from(item.ds);
-
-        let w10 = i32::from(item.weight) / 10;
-
-        /* It is hard to hold a heavy weapon */
-        if hold < w10 {
-            t[BI_HEAVYWEPON] = 1;
-
-            /* Hard to wield a heavy weapon */
-            t[BI_TOHIT] += 2 * (hold - w10);
-        }
-        *item
-    };
-
-    /* Normal weapons */
-    if weapon.iqty != 0 && hold >= i32::from(weapon.weight) / 10 {
-        /* calculate the number of blows */
-        let blows = borg_calc_blows(st, &weapon);
-        let mut t = tr(st);
-        t[BI_BLOWS] = blows;
-
-        /* Boost digging skill by weapon weight */
-        t[BI_DIG] += i32::from(weapon.weight) / 10;
-    }
+    let weapon = notice_main_weapon(st, wield, hold, borg_calc_blows);
 
     {
         use crate::track_r::equipment_closeout::{ClassSkills, Closeout, StatBonuses, Traits};
@@ -2749,6 +2682,276 @@ pub fn borg_trait_free(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::cell::{Cell, RefCell};
+
+    use crate::borg_item::blank_item;
+    use crate::track_r::stat_modifiers::StatModifiers;
+
+    // Copied from borg_trait.rs at donor a49552e2.
+    const BORG_ADJ_DEX_TA: [i32; 38] = [
+        -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 7, 8, 9, 9,
+        10, 11, 12, 13, 14, 15, 15, 15,
+    ];
+
+    const BORG_ADJ_STR_TD: [i32; 38] = [
+        -2, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 6, 7, 8, 9, 10,
+        11, 12, 13, 14, 15, 16, 18, 20,
+    ];
+
+    const BORG_ADJ_DEX_TH: [i32; 38] = [
+        -3, -2, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 7, 8, 9, 9,
+        10, 11, 12, 13, 14, 15, 15, 15,
+    ];
+
+    const BORG_ADJ_STR_TH: [i32; 38] = [
+        -3, -2, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        10, 11, 12, 13, 14, 15, 15, 15,
+    ];
+
+    const BORG_ADJ_STR_DIG: [i32; 38] = [
+        0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60,
+        65, 70, 75, 80, 85, 90, 95, 100, 100, 100,
+    ];
+
+    // Copied from adj_str_hold in the donor's angband/src/player-calcs.c.
+    const HOLD: [i32; 38] = [
+        4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 80, 80, 80, 80, 90, 90, 90, 90, 90, 100, 100, 100,
+    ];
+
+    // The donor block with the engine lookup injected.
+    fn donor_stat_modifiers(mut t: Traits<'_>, strength_hold: impl FnOnce(usize) -> i32) -> i32 {
+        /* Bloating slows the player down (a little) */
+        if t[BI_ISGORGED] != 0 {
+            t[BI_SPEED] -= 10;
+        }
+
+        /* Actual Modifier Bonuses */
+        t[BI_ARMOR] += BORG_ADJ_DEX_TA[t[BI_DEX_INDEX] as usize];
+        t[BI_TODAM] += BORG_ADJ_STR_TD[t[BI_STR_INDEX] as usize];
+        t[BI_TOHIT] += BORG_ADJ_DEX_TH[t[BI_DEX_INDEX] as usize];
+        t[BI_TOHIT] += BORG_ADJ_STR_TH[t[BI_STR_INDEX] as usize];
+
+        /* Obtain the "hold" value */
+        let hold = strength_hold(t[BI_STR_INDEX] as usize);
+
+        /* digging */
+        t[BI_DIG] += BORG_ADJ_STR_DIG[t[BI_STR_INDEX] as usize];
+        hold
+    }
+
+    // The donor's main-weapon block with the blows read injected.
+    fn donor_main_weapon(
+        st: &mut BorgState,
+        wield: i32,
+        hold: i32,
+        calc_blows: impl FnOnce(&BorgState, &borg_item) -> i32,
+    ) -> borg_item {
+        let weapon = {
+            let BorgState { borg, items, .. } = &mut *st;
+            let item = &mut items.items[wield as usize];
+            let mut t = Traits(&mut borg.trait_);
+
+            /* attacking with bare hands */
+            if item.iqty == 0 || donor_cursed_nonartifact(item) {
+                item.ds = 0;
+                item.dd = 0;
+                item.to_d = 0;
+                item.to_h = 0;
+                item.weight = 0;
+                item.ident = true;
+            }
+
+            /* Real values */
+            t[BI_WTOHIT] = i32::from(item.to_h);
+            t[BI_WTODAM] = i32::from(item.to_d);
+            t[BI_WID] = i32::from(item.ident);
+            t[BI_WDD] = i32::from(item.dd);
+            t[BI_WDS] = i32::from(item.ds);
+
+            let w10 = i32::from(item.weight) / 10;
+
+            /* It is hard to hold a heavy weapon */
+            if hold < w10 {
+                t[BI_HEAVYWEPON] = 1;
+
+                /* Hard to wield a heavy weapon */
+                t[BI_TOHIT] += 2 * (hold - w10);
+            }
+            *item
+        };
+
+        /* Normal weapons */
+        if weapon.iqty != 0 && hold >= i32::from(weapon.weight) / 10 {
+            /* calculate the number of blows */
+            let blows = calc_blows(st, &weapon);
+            let mut t = tr(st);
+            t[BI_BLOWS] = blows;
+
+            /* Boost digging skill by weapon weight */
+            t[BI_DIG] += i32::from(weapon.weight) / 10;
+        }
+        weapon
+    }
+
+    fn donor_cursed_nonartifact(item: &borg_item) -> bool {
+        if item.iqty == 0 {
+            return false;
+        }
+
+        if item.art_idx != 0 {
+            return false;
+        }
+
+        if item.uncursable {
+            return false;
+        }
+
+        item.cursed
+    }
+
+    fn next_value(seed: &mut u64, modulus: u64) -> i32 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        (*seed % modulus) as i32
+    }
+
+    #[test]
+    fn stat_modifiers_match_the_donor_on_30000_inputs() {
+        let mut seed = 0x9e3779b97f4a7c15;
+        for case in 0..30_000 {
+            let mut initial = [0; BI_MAX as usize];
+            for value in &mut initial {
+                *value = next_value(&mut seed, 2001) - 1000;
+            }
+            initial[BI_ISGORGED as usize] = next_value(&mut seed, 3) - 1;
+            initial[BI_DEX_INDEX as usize] = next_value(&mut seed, 38);
+            initial[BI_STR_INDEX as usize] = next_value(&mut seed, 38);
+
+            let mut expected = initial;
+            let expected_read = Cell::new(None);
+            let expected_hold = donor_stat_modifiers(Traits(&mut expected), |index| {
+                assert!(expected_read.replace(Some(index)).is_none());
+                HOLD[index]
+            });
+
+            let mut actual = initial;
+            let actual_read = Cell::new(None);
+            let mut traits = Traits(&mut actual);
+            let actual_hold = crate::track_r::stat_modifiers(
+                StatModifiers::from_values(|index| traits[index]),
+                |write| traits.apply_write(write),
+                |index| {
+                    assert!(actual_read.replace(Some(index)).is_none());
+                    HOLD[index]
+                },
+            );
+            assert_eq!(actual_hold, expected_hold, "case {case}");
+            assert_eq!(actual_read.get(), expected_read.get(), "case {case}");
+            assert_eq!(actual, expected, "case {case}");
+        }
+    }
+
+    #[test]
+    fn stat_modifiers_bind_the_donor_traits_and_write_around_the_hold_read() {
+        #[derive(Debug, PartialEq, Eq)]
+        enum Event {
+            Write(Write),
+            Hold(usize),
+        }
+
+        let events = RefCell::new(Vec::new());
+        let hold = crate::track_r::stat_modifiers(
+            StatModifiers::from_values(|index| match index {
+                BI_ISGORGED => -7,
+                BI_DEX_INDEX => 15,
+                BI_STR_INDEX => 24,
+                _ => panic!("unexpected trait read {index}"),
+            }),
+            |write| events.borrow_mut().push(Event::Write(write)),
+            |index| {
+                events.borrow_mut().push(Event::Hold(index));
+                71
+            },
+        );
+
+        assert_eq!(hold, 71);
+        assert_eq!(
+            events.into_inner(),
+            [
+                Event::Write(Write::Add(BI_SPEED, -10)),
+                Event::Write(Write::Add(BI_ARMOR, 2)),
+                Event::Write(Write::Add(BI_TODAM, 5)),
+                Event::Write(Write::Add(BI_TOHIT, 3)),
+                Event::Write(Write::Add(BI_TOHIT, 4)),
+                Event::Hold(24),
+                Event::Write(Write::Add(BI_DIG, 45)),
+            ],
+        );
+    }
+
+    #[test]
+    fn main_weapon_matches_the_donor_on_30000_inputs() {
+        let mut seed = 0xc13fa9a902a6328f;
+        let mut expected = BorgState::default();
+        let mut actual = BorgState::default();
+        expected.items.items = vec![blank_item(); 4];
+        actual.items.items = expected.items.items.clone();
+        expected.borg.trait_ = vec![0; BI_MAX as usize];
+        actual.borg.trait_ = expected.borg.trait_.clone();
+        let wield = 2;
+
+        for case in 0..30_000 {
+            let mut initial = [0; BI_MAX as usize];
+            for value in &mut initial {
+                *value = next_value(&mut seed, 2001) - 1000;
+            }
+            let mut item = blank_item();
+            item.iqty = next_value(&mut seed, 4) as u8;
+            item.weight = (next_value(&mut seed, 1200) - 100) as i16;
+            item.dd = next_value(&mut seed, 14) as u8;
+            item.ds = next_value(&mut seed, 21) as u8;
+            item.to_h = (next_value(&mut seed, 201) - 100) as i16;
+            item.to_d = (next_value(&mut seed, 201) - 100) as i16;
+            item.ident = next_value(&mut seed, 2) != 0;
+            item.art_idx = next_value(&mut seed, 3) as u8;
+            item.uncursable = next_value(&mut seed, 2) != 0;
+            item.cursed = next_value(&mut seed, 2) != 0;
+            item.sval = next_value(&mut seed, 255) as u8;
+            item.modifiers[0] = 17;
+            item.flags[0] = 31;
+            // Sample on both sides of and exactly at the weight threshold.
+            let hold = i32::from(item.weight) / 10 + next_value(&mut seed, 5) - 2;
+            let initial_blows = next_value(&mut seed, 12);
+
+            expected.borg.trait_.clone_from_slice(&initial);
+            actual.borg.trait_.clone_from_slice(&initial);
+            expected.items.items[wield as usize] = item;
+            actual.items.items[wield as usize] = item;
+
+            let expected_read = Cell::new(None);
+            let actual_read = Cell::new(None);
+            let observe = |observation: &Cell<_>, st: &BorgState, weapon: &borg_item| {
+                let snapshot = (
+                    std::array::from_fn::<_, { BI_MAX as usize }, _>(|index| st.borg.trait_[index]),
+                    *weapon,
+                );
+                assert!(observation.replace(Some(snapshot)).is_none());
+                initial_blows
+            };
+            let expected_weapon = donor_main_weapon(&mut expected, wield, hold, |st, weapon| {
+                observe(&expected_read, st, weapon)
+            });
+            let actual_weapon = notice_main_weapon(&mut actual, wield, hold, |st, weapon| {
+                observe(&actual_read, st, weapon)
+            });
+            assert!(actual_read.get() == expected_read.get(), "blows read in case {case}");
+            assert!(actual_weapon == expected_weapon, "returned weapon in case {case}");
+            assert!(actual.items.items == expected.items.items, "equipment in case {case}");
+            assert_eq!(actual.borg.trait_, expected.borg.trait_, "traits in case {case}");
+        }
+    }
 
     #[test]
     fn prefix_pref_matches_the_enum() {

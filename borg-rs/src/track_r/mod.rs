@@ -119,6 +119,9 @@ pub(crate) mod buying_strategy;
 pub(crate) mod equipment_closeout;
 pub(crate) mod racial_traits;
 pub(crate) mod bow_shots;
+pub(crate) mod equipment_traits;
+pub(crate) mod stat_modifiers;
+pub(crate) mod main_weapon;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -468,6 +471,8 @@ enum Entry {
     EquipmentCloseout,
     RacialTraits,
     BowShots,
+    StatModifiers,
+    MainWeapon,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -817,6 +822,8 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentCloseout,
     Entry::RacialTraits,
     Entry::BowShots,
+    Entry::StatModifiers,
+    Entry::MainWeapon,
 ];
 
 impl Entry {
@@ -1168,6 +1175,8 @@ impl Entry {
             Self::EquipmentCloseout => "equipment_closeout",
             Self::RacialTraits => "racial_traits",
             Self::BowShots => "bow_shots",
+            Self::StatModifiers => "stat_modifiers",
+            Self::MainWeapon => "main_weapon",
         }
     }
 }
@@ -2859,6 +2868,18 @@ pub(crate) fn defensive_panel_direction(
 
 pub(crate) fn bow_shots(input: bow_shots::Bow, has_fast_shot: impl FnOnce() -> bool) -> bow_shots::BowTraits {
     decide(Entry::BowShots, || input.apply(has_fast_shot))
+}
+
+pub(crate) fn stat_modifiers(
+    input: stat_modifiers::StatModifiers,
+    write: impl FnMut(equipment_traits::Write),
+    strength_hold: impl FnOnce(usize) -> i32,
+) -> i32 {
+    decide(Entry::StatModifiers, || input.apply(write, strength_hold))
+}
+
+pub(crate) fn main_weapon(input: main_weapon::MainWeapon) -> main_weapon::WeaponTraits {
+    decide(Entry::MainWeapon, || input.apply())
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
