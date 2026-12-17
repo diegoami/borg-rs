@@ -414,6 +414,15 @@ pub enum Record {
     /// The panel was shifted to find an offscreen monster
     /// (`borg.need_shift_panel = false`, O19)
     PanelFound,
+    /// A fight's repeated score wrote back its target streaks
+    /// (`successful_target`, `target_closest`, O20)
+    FightTargets { successful: i32, closest: i32 },
+    /// An attack set its shooting flag (`successful_target = n`, O20)
+    SuccessfulTarget(i32),
+    /// A fight left this target list in `borg_temp_*` (O20)
+    TempList(Vec<(i32, i32)>),
+    /// The Borg targeted this location (`target_loc`, O20)
+    TargetLoc(crate::headers::z_type_h::loc),
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -485,6 +494,19 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::LastQuaff(turn) => st.item_use.when_last_quaff = turn,
         Record::ShiftedPanel(turn) => st.borg.when_shift_panel = turn,
         Record::PanelFound => st.borg.need_shift_panel = false,
+        Record::FightTargets { successful, closest } => {
+            st.fight_attack.successful_target = successful;
+            st.fight_attack.target_closest = closest;
+        }
+        Record::SuccessfulTarget(n) => st.fight_attack.successful_target = n,
+        Record::TempList(list) => {
+            let w = st.work.get_mut();
+            w.temp_n = 0;
+            for (y, x) in list {
+                w.temp_push(crate::headers::z_type_h::loc { y: y, x: x });
+            }
+        }
+        Record::TargetLoc(t) => st.projection.target_loc = t,
     }
 }
 
@@ -594,6 +616,35 @@ mod tests {
         borg_record(&st.cmds, Record::TrackGlyph(later));
         apply_records(&mut st);
         assert_eq!((st.glyph.track.num, st.glyph.track.x.clone(), st.glyph.track.y.clone()), (1, vec![7], vec![3]));
+    }
+
+    /// The O20 fight records write what the donor's attack and defence
+    /// performs wrote, in order, when the executor applies them.
+    #[test]
+    fn the_fight_records_write_the_donors_assignments() {
+        use crate::borg_goal::GoalChange;
+        use crate::headers::z_type_h::loc;
+        let mut st = BorgState::default();
+        st.borg.goal.set_waiting(true);
+        let at = loc { x: 12, y: 4 };
+        for r in [
+            Record::FightTargets { successful: 3, closest: 1 },
+            Record::TempList(vec![(2, 5), (6, 9)]),
+            Record::Goal(GoalChange::Waiting(false)),
+            Record::Goal(GoalChange::Aim(at)),
+            Record::TargetLoc(at),
+            Record::SuccessfulTarget(-1),
+        ] {
+            borg_record(&st.cmds, r);
+        }
+        assert_eq!(st.fight_attack.successful_target, 0, "nothing is written before the executor runs");
+        apply_records(&mut st);
+        assert_eq!((st.fight_attack.successful_target, st.fight_attack.target_closest), (-1, 1));
+        assert_eq!(st.work.get().temp_n, 2);
+        assert_eq!((st.work.get().temp_at(0), st.work.get().temp_at(1)), ((2, 5), (6, 9)));
+        assert!(!st.borg.goal.waiting);
+        assert_eq!((st.borg.goal.g.x, st.borg.goal.g.y), (12, 4));
+        assert_eq!((st.projection.target_loc.x, st.projection.target_loc.y), (12, 4));
     }
 
     fn keys(s: &[u8]) -> Vec<keycode_t> {

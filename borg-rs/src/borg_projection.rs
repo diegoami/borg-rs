@@ -667,7 +667,7 @@ pub fn borg_distance(at: loc, at2: loc) -> i32 {
 /// "Direction?" prompt.
 ///
 /// Warning -- This will only work for locations on the current panel
-pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
+pub fn borg_target(st: &BorgState, t: loc, require_monster: bool) -> bool {
     let kill_idx = st.cave.grid(t).kill;
 
     /* Log */
@@ -691,8 +691,7 @@ pub fn borg_target(st: &mut BorgState, t: loc, require_monster: bool) -> bool {
     /* Carry these variables to be used on reporting spell
      * pathway
      */
-    st.projection.target_loc.y = t.y;
-    st.projection.target_loc.x = t.x;
+    crate::borg_execute::borg_record(&st.cmds, crate::borg_execute::Record::TargetLoc(t));
 
     /* Success */
     true

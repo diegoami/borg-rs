@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-530 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 334, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
+504 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 308, engine boundary: 21, executor and key queue: 16, set-up: 57, update: 62.
 
 ## ^Z commands
 
@@ -73,53 +73,28 @@ signature does.
 | borg_cave_view.rs | `borg_forget_view` | `st.cave`, `st.view.view_n` |  |  |
 | borg_cave_view.rs | `scan_ray` | `st.cave` |  | `borg_cave_view_hack` |
 | borg_cave_view.rs | `scan_strip` |  |  | `borg_update_view_aux` |
-| borg_escape.rs | `borg_dimension_door` |  |  | `borg_target` |
-| borg_escape.rs | `borg_escape` | `st.borg.goal`, `st.borg.times_twitch`, `st.borg.trait_` |  | `borg_dimension_door`, `phase_not_escape`, `reset_antisummon` |
+| borg_escape.rs | `borg_escape` | `st.borg.goal`, `st.borg.times_twitch`, `st.borg.trait_` |  | `phase_not_escape`, `reset_antisummon` |
 | borg_escape.rs | `phase_not_escape` | `st.borg.escapes` |  |  |
-| borg_fight_attack.rs | `FightScratch::end_performing` | `st.borg.goal`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.work` |  | `borg_target` |
 | borg_fight_attack.rs | `FightScratch::end_scoring` | `st.borg.goal`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.work` |  |  |
-| borg_fight_attack.rs | `attack_perform` |  |  | `FightScratch::end_scoring`, `borg_attack_aux_activation`, `borg_attack_aux_artifact_holcolleth`, `borg_attack_aux_bolt_unknown`, `borg_attack_aux_crush`, `borg_attack_aux_dragon`, `borg_attack_aux_launch`, `borg_attack_aux_leap_into_battle`, `borg_attack_aux_maim_foe`, `borg_attack_aux_object`, `borg_attack_aux_rest`, `borg_attack_aux_ring`, `borg_attack_aux_rod_bolt`, `borg_attack_aux_spell_bolt`, `borg_attack_aux_spell_bolt_reserve`, `borg_attack_aux_spell_dispel`, `borg_attack_aux_staff_dispel`, `borg_attack_aux_thrust`, `borg_attack_aux_trance`, `borg_attack_aux_vampire_strike`, `borg_attack_aux_wand_bolt`, `borg_attack_aux_whirlwind_attack` |
+| borg_fight_attack.rs | `attack_perform` |  |  | `FightScratch::end_scoring`, `borg_attack_aux_spell_bolt_reserve` |
 | borg_fight_attack.rs | `attack_score_mut` |  |  | `borg_attack_aux_spell_bolt_reserve_score` |
 | borg_fight_attack.rs | `borg_attack` | `st.cave`, `st.traits.attacking`, `st.work` |  | `FightScratch::end_scoring`, `attack_perform`, `attack_score_mut` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_activation` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_artifact_holcolleth` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_bolt_unknown` | `st.borg.trying_unknown`, `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_crush` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_dragon` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_launch` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_leap_into_battle` | `st.borg.goal`, `st.fight_attack.successful_target` |  | `FightScratch::end_performing`, `borg_target` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_maim_foe` | `st.borg.goal` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_object` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_missile.rs | `borg_attack_aux_rest` | `st.borg.goal` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_ring` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_rod_bolt` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve` | `st.borg.trait_`, `st.fight_attack.successful_target` |  | `FightScratch::end_performing`, `borg_attack_aux_spell_bolt_reserve_score`, `borg_queue_direction` |
+| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve` | `st.borg.trait_` |  | `borg_attack_aux_spell_bolt_reserve_score`, `borg_queue_direction` |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve_score` | `st.borg.trait_` |  |  |
-| borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_dispel` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_staff_dispel` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_melee.rs | `borg_attack_aux_thrust` | `st.borg.goal` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_trance` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_vampire_strike` |  |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_device.rs | `borg_attack_aux_wand_bolt` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
-| borg_fight_attack/borg_fight_attack_class.rs | `borg_attack_aux_whirlwind_attack` |  |  | `FightScratch::end_performing` |
-| borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_light_morgoth`, `borg_defend_aux_mass_genocide`, `borg_defend_aux_tele_away`, `borg_defend_aux_tele_away_morgoth` |
+| borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment`, `borg_defend_aux_banishment_morgoth`, `borg_defend_aux_genocide`, `borg_defend_aux_genocide_nasties`, `borg_defend_aux_mass_genocide` |
 | borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` |  | `FightScratch::end_scoring`, `borg_calculate_defense_effectiveness` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_banishment_morgoth` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_genocide` |  |  | `borg_delete_kill` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_genocide_nasties` | `st.kills.nasties_count` |  | `borg_delete_kill` |
-| borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_light_morgoth` |  |  | `borg_target` |
 | borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_mass_genocide` |  |  | `borg_delete_kill` |
-| borg_fight_defend/borg_fight_defend_escape.rs | `borg_defend_aux_tele_away` | `st.fight_attack.successful_target`, `st.work` |  | `FightScratch::end_performing` |
-| borg_fight_defend/borg_fight_defend_morgoth.rs | `borg_defend_aux_tele_away_morgoth` | `st.fight_attack.successful_target` |  | `FightScratch::end_performing` |
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
 | borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_play_step` |
-| borg_flow/borg_flow_step.rs | `borg_play_step` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.cave`, `st.flow_misc.track_vein` |  | `borg_queue_direction`, `borg_target`, `close_breeder_door`, `step_closed_door`, `step_take` |
+| borg_flow/borg_flow_step.rs | `borg_play_step` | `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.cave`, `st.flow_misc.track_vein` |  | `borg_queue_direction`, `close_breeder_door`, `step_closed_door`, `step_take` |
 | borg_flow/borg_flow_step.rs | `close_breeder_door` | `st.borg.goal`, `st.flow.track_door` |  | `borg_queue_direction` |
 | borg_flow.rs | `flow_commit` | `st.borg.goal`, `st.flow.data_flow` |  |  |
 | borg_flow/borg_flow_step.rs | `step_closed_door` | `st.borg.status`, `st.flow.track_closed` |  | `borg_queue_direction` |
-| borg_flow/borg_flow_step.rs | `step_take` | `st.takes.takes` |  | `borg_delete_take`, `borg_queue_direction`, `borg_target` |
+| borg_flow/borg_flow_step.rs | `step_take` | `st.takes.takes` |  | `borg_delete_take`, `borg_queue_direction` |
 | borg_flow.rs | `with_work` | `st.work.0` |  |  |
 | borg_flow_dark.rs | `borg_flow_dark` |  |  | `borg_flow_dark_1`, `borg_flow_dark_2`, `borg_flow_dark_3`, `borg_flow_dark_4`, `borg_flow_dark_5` |
 | borg_flow_dark.rs | `borg_flow_dark_1` |  |  | `commit_and_step`, `with_work` |
@@ -213,7 +188,6 @@ signature does.
 | borg_prepared.rs | `borg_restock_c` |  |  | `borg_restock`, `reason_c` |
 | borg_prepared.rs | `reason_c` |  |  | `write_buffer` |
 | borg_prepared.rs | `write_buffer` | `st.prepared.buffer` |  |  |
-| borg_projection.rs | `borg_target` | `st.projection.target_loc` |  |  |
 | borg_projection.rs | `borg_target_unknown_wall` | `st.cave` |  |  |
 | borg_recover.rs | `borg_recover` | `st.borg.antibounce_count`, `st.borg.in_shop`, `st.borg.need_see_invis` |  | `borg_check_light_only` |
 | borg_reincarnate.rs | `borg_force_reincarnate` |  |  | `borg_reincarnate_start` |
@@ -341,8 +315,8 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  | `borg_dimension_door` |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  |  |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vault` | `(in a check or command table: the table's signature)` |  | `borg_excavate_vault`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_far_250` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
@@ -354,7 +328,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_stuff` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_with_digger` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon.rs | `prepared_null` |  |  | `borg_prepared_buf` |
-| borg_think_dungeon_util.rs | `borg_excavate_vault` | `st.cave`, `st.flow_misc.track_vein`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.work` |  | `borg_target` |
+| borg_think_dungeon_util.rs | `borg_excavate_vault` | `st.cave`, `st.flow_misc.track_vein`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.work` |  |  |
 | borg_think_dungeon_util.rs | `borg_leave_level` | `st.borg.goal`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_count_sell`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_must_return_to_town`, `consult`, `leave_town`, `prepared` |
 | borg_think_dungeon_util.rs | `borg_money_scum` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.time` |  |  |
 | borg_think_dungeon_util.rs | `borg_think_dungeon_light` | `st.borg.time`, `st.cave` |  | `borg_flow_light`, `borg_flow_old`, `borg_flow_stair_less`, `borg_react`, `borg_wear_stuff` |
@@ -427,7 +401,7 @@ signature does.
 |---|---|---|---|---|
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress`, `write_record` |
 | borg_execute.rs | `apply_records` |  |  | `write_record` |
-| borg_execute.rs | `write_record` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics` |  |  |
+| borg_execute.rs | `write_record` | `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics`, `st.projection.target_loc`, `st.work` |  |  |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
 | borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |

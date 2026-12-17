@@ -7,7 +7,7 @@ use crate::borg_danger::Means;
 use super::*;
 
 /// trying the Whirlwind Attack spell (`borg_attack_aux_whirlwind_attack`)
-pub(super) fn borg_attack_aux_whirlwind_attack(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_whirlwind_attack(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_whirlwind_attack_score(st, &mut sc);
     sc.end_performing(st);
@@ -75,7 +75,7 @@ pub(super) fn borg_attack_aux_whirlwind_attack_score(st: &BorgState, _sc: &mut F
 }
 
 /// trying the Leap into Battle spell (`borg_attack_aux_leap_into_battle`)
-pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_leap_into_battle(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_leap_into_battle_score(st, &mut sc);
     sc.end_performing(st);
@@ -85,10 +85,11 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.work.get().temp_at(b_i as usize);
-    st.borg.goal.aim_x(tx);
-    st.borg.goal.aim_y(ty);
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimX(tx)));
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimY(ty)));
 
-    let g = st.borg.goal.g;
+    /* The grid the goal now aims at (a record, O20) */
+    let g = loc { x: tx, y: ty };
     let kill = st.kills.kills[usize::from(grid(&st.cave, g).kill)];
 
     /* Note */
@@ -118,7 +119,7 @@ pub(super) fn borg_attack_aux_leap_into_battle(st: &mut BorgState) -> i32 {
     borg_execute(&st.cmds, Command::UseTarget);
 
     /* Set our shooting flag */
-    st.fight_attack.successful_target = -1;
+    borg_record(&st.cmds, Record::SuccessfulTarget(-1));
 
     /* Success */
     b_d
@@ -207,7 +208,7 @@ pub(super) fn borg_attack_aux_leap_into_battle_score(st: &BorgState, sc: &mut Fi
 ///
 /// A real call returns `d`, the score of the *last* target looked at (or
 /// -1, or the damage of a skipped one), not the best one's `b_d`, as C.
-pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_maim_foe(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_maim_foe_score(st, &mut sc);
     sc.end_performing(st);
@@ -217,11 +218,12 @@ pub(super) fn borg_attack_aux_maim_foe(st: &mut BorgState) -> i32 {
 
     /* Save the location */
     let (ty, tx) = st.work.get().temp_at(b_i as usize);
-    st.borg.goal.aim_x(tx);
-    st.borg.goal.aim_y(ty);
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimX(tx)));
+    borg_record(&st.cmds, Record::Goal(GoalChange::AimY(ty)));
 
     /* Get a direction for attacking */
-    let g = st.borg.goal.g;
+    /* The grid the goal now aims at (a record, O20) */
+    let g = loc { x: tx, y: ty };
     let dir = borg_extract_dir(st.borg.c, g);
 
     /* (the donor checked the simulation again here; only the second pass
@@ -302,7 +304,7 @@ pub(super) fn borg_attack_aux_maim_foe_score(st: &BorgState, _sc: &mut FightScra
 }
 
 /// trying the Vampire Strike spell (`borg_attack_aux_vampire_strike`)
-pub(super) fn borg_attack_aux_vampire_strike(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_vampire_strike(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_vampire_strike_score(st, &mut sc);
     sc.end_performing(st);
@@ -463,7 +465,7 @@ pub(super) fn danger_with_flag(st: &BorgState, f: SpellFlag) -> (i32, i32) {
 
 /// trying the Crush spell (`borg_attack_aux_crush`): right now it is coded
 /// so that if a monster is partially crushed, it is still fully a danger
-pub(super) fn borg_attack_aux_crush(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_crush(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_crush_score(st, &mut sc);
     sc.end_performing(st);
@@ -529,7 +531,7 @@ pub(super) fn borg_attack_aux_crush_score(st: &BorgState, _sc: &mut FightScratch
 /// the save.  The artifact level may be lower and the borg will have
 /// the false impression that spell will work when in fact the monster
 /// may easily save against the attack.
-pub(super) fn borg_attack_aux_trance(st: &mut BorgState) -> i32 {
+pub(super) fn borg_attack_aux_trance(st: &BorgState) -> i32 {
     let mut sc = FightScratch::performing(st);
     let scored = borg_attack_aux_trance_score(st, &mut sc);
     sc.end_performing(st);

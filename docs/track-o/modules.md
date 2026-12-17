@@ -101,19 +101,18 @@ part's mutable borrow.
 ## borg_escape.rs
 
 - owns: nothing
-- writes: `st.borg.escapes`, `st.borg.goal`, `st.borg.time`, `st.borg.times_twitch`, `st.borg.trait_` (4 functions take the state mutably)
+- writes: `st.borg.escapes`, `st.borg.goal`, `st.borg.time`, `st.borg.times_twitch`, `st.borg.trait_` (3 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.prepared`, `st.update`
 - records: `st.cmds`, `st.log`
 - views: `Means`
-- lends the state to: `borg_projection.rs`
 - game: game view, knowledge table
 - takes: the generator
 
 ## borg_execute.rs
 
 - owns: `st.cmds`
-- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics` (3 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.glyph`, `st.item_use`, `st.magic`
+- writes: `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.item_use.when_last_quaff`, `st.magic.magics`, `st.projection.target_loc`, `st.work` (3 functions take the state mutably)
+- reads: `st.borg`, `st.cmds`, `st.fight_attack`, `st.glyph`, `st.item_use`, `st.magic`, `st.projection`
 - records: `st.cmds`
 - lends the state to: `borg_io.rs`
 - game: engine (1 uses)
@@ -121,22 +120,22 @@ part's mutable borrow.
 ## borg_fight_attack.rs
 
 - owns: `st.fight_attack`
-- writes: `st.borg.goal`, `st.borg.trait_`, `st.borg.trying_unknown`, `st.cave`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.traits.attacking`, `st.work` (27 functions take the state mutably)
+- writes: `st.borg.goal`, `st.borg.trait_`, `st.cave`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.traits.attacking`, `st.work` (6 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.fight_attack`, `st.game`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.magic`, `st.takes`, `st.traits`, `st.update`
 - records: `st.cmds`, `st.log`, `st.work (the flow work)`
 - views: `Me`, `Means`
-- lends the state to: `borg_io.rs`, `borg_projection.rs`
+- lends the state to: `borg_io.rs`
 - game: game view, knowledge table
 - takes: the generator
 
 ## borg_fight_defend.rs
 
 - owns: `st.fight_defend`
-- writes: `st.borg.resistance`, `st.fight_attack.successful_target`, `st.fight_defend.attempting_refresh_resist`, `st.kills.nasties_count`, `st.traits.attacking`, `st.work` (10 functions take the state mutably)
-- reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.fight_attack`, `st.fight_defend`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.projection`, `st.traits`
+- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.kills.nasties_count`, `st.traits.attacking` (7 functions take the state mutably)
+- reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.fight_defend`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.projection`, `st.traits`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
-- lends the state to: `borg_fight_attack.rs`, `borg_flow_kill.rs`, `borg_projection.rs`
+- lends the state to: `borg_fight_attack.rs`, `borg_flow_kill.rs`
 - game: game view, knowledge table
 - takes: the generator
 
@@ -156,7 +155,7 @@ part's mutable borrow.
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.flow`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`, `st.trait_swap`
 - records: `st.cmds`, `st.log`, `st.work (the flow work)`
 - views: `Means`
-- lends the state to: `borg_flow_glyph.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`, `borg_projection.rs`
+- lends the state to: `borg_flow_glyph.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`
 - game: game view, knowledge table
 - takes: the generator
 
@@ -467,8 +466,8 @@ part's mutable borrow.
 ## borg_projection.rs
 
 - owns: `st.projection`
-- writes: `st.cave`, `st.projection.target_loc` (2 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.danger`, `st.kills`, `st.log`, `st.projection`
+- writes: `st.cave` (1 functions take the state mutably)
+- reads: `st.borg`, `st.cmds`, `st.danger`, `st.kills`, `st.log`
 - records: `st.cmds`, `st.log`
 - views: `Me`
 - game: game view, knowledge table
@@ -538,7 +537,7 @@ part's mutable borrow.
 - writes: `st.borg.avoidance`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.status`, `st.borg.time`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.kills.cnt`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt`, `st.work` (87 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.flow_misc`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`
 - records: `st.cmds`, `st.log`
-- lends the state to: `borg_caution.rs`, `borg_escape.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs`, `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_kill.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`, `borg_item_wear.rs`, `borg_junk.rs`, `borg_light.rs`, `borg_prepared.rs`, `borg_recover.rs`, `borg_store_sell.rs`, `borg_think.rs`, `borg_think_dungeon_util.rs`, `borg_think_store.rs`, `borg_town_live.rs`, `borg_trait.rs`, `borg_trip.rs`, `engine.rs`
+- lends the state to: `borg_caution.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs`, `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_kill.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`, `borg_item_wear.rs`, `borg_junk.rs`, `borg_light.rs`, `borg_prepared.rs`, `borg_recover.rs`, `borg_store_sell.rs`, `borg_think.rs`, `borg_think_dungeon_util.rs`, `borg_think_store.rs`, `borg_town_live.rs`, `borg_trait.rs`, `borg_trip.rs`, `engine.rs`
 - game: game view, knowledge table
 - takes: the generator, the screen
 
@@ -549,7 +548,7 @@ part's mutable borrow.
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.prepared`, `st.stairs`, `st.think_dungeon`, `st.update`
 - records: `st.cmds`, `st.log`
 - views: `Means`
-- lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_item_wear.rs`, `borg_messages_react.rs`, `borg_prepared.rs`, `borg_projection.rs`, `borg_store_sell.rs`, `borg_trait.rs`, `borg_trip.rs`
+- lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_item_wear.rs`, `borg_messages_react.rs`, `borg_prepared.rs`, `borg_store_sell.rs`, `borg_trait.rs`, `borg_trip.rs`
 - game: game view, knowledge table
 - takes: the generator
 

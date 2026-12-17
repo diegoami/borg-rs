@@ -135,7 +135,8 @@ O13b's mechanism instead of returning a `Decision` from every caller:
   from the goal.
 - `borg_quaff_unknown`, `borg_read_unknown` and `borg_eat_unknown` record the
   goal change too. At this step they still set `trying_unknown`, so they
-  stayed `&mut`; O19 made that a record and they now take `&BorgState`.
+  stayed `&mut`; O19 made that a record and they now only read
+  (`borg_eat_unknown` takes the parts it reads).
 - The functions that took `&mut` only to call those: the buffs and resists
   (`borg_defend_aux_*`, `borg_perma_aux*`, `borg_perma_spell`), decursing,
   enchanting, recharging, `borg_use_things`, `borg_test_stuff`,
@@ -229,11 +230,13 @@ state, or are a decision's result. They move with O20:
 
   | write | where (Rust) | the donor |
   | --- | --- | --- |
-  | `trying_unknown = true` (the unknown wand, the unknown rod) | `borg_fight_attack/borg_fight_attack_device.rs` | `borg-fight-attack.c:2964`, `:3039` |
-  | `antibounce_count++` | `borg_store_buy.rs` (`purchase_done`) | `borg-store-buy.c:1202` |
-  | `antibounce_count++` | `borg_store_sell.rs` | `borg-store-sell.c:1145` |
-  | `needs_new_sea = true` | `borg_flow_glyph.rs` | `borg-flow-glyph.c:99` |
-  | `near.breeder = true` | `borg_think_dungeon/borg_think_dungeon_brave.rs` | `borg-think-dungeon.c:1210` |
+  | `trying_unknown = true` (the unknown wand, the unknown rod) | `borg_fight_attack/borg_fight_attack_device.rs:228`, `:235` (records since O20) | `borg-fight-attack.c:2964`, `:3039` |
+  | `antibounce_count++` | `borg_store_buy.rs:755` (`purchase_done`, `:748`) | `borg-store-buy.c:1202` |
+  | `antibounce_count++` | `borg_store_sell.rs:1225` | `borg-store-sell.c:1145` |
+  | `needs_new_sea = true` | `borg_flow_glyph.rs:131` | `borg-flow-glyph.c:99` |
+  | `near.breeder = true` | `borg_think_dungeon/borg_think_dungeon_brave.rs:284` | `borg-think-dungeon.c:1210` |
+
+  (Lines at O19's head, `3552edb1`.)
 
   The `TryingUnknown` row above covers the item uses only; the attack's
   unknown wand and rod are among these.
@@ -248,3 +251,67 @@ state, or are a decision's result. They move with O20:
 | Raw `&mut` functions | 549 | 530 |
 
 `dungeon_dump_quiver` is a named `fn_ref_state` exception, as O18's checks are.
+
+## O20a: the fight's writes are records
+
+**What moved.** The attack and defence performs repeat their score (the
+donor's second pass), then act. The score's write-back
+(`FightScratch::end_performing`) and the performs' own flags now go to the
+executor as records (`borg_execute.rs`), written after the check:
+
+| Record | The donor's write | Where |
+| --- | --- | --- |
+| `FightTargets { successful, closest }` | `successful_target`, `target_closest` written back after the repeated score | `end_performing` |
+| `SuccessfulTarget(n)` | `successful_target = -1` (or `-2` for missiles) | every perform that aims |
+| `TempList(list)` | the target list left in `borg_temp_*` | the Teleport Other defences (and their reset) |
+| `Goal(Waiting(on))`, `Goal(Aim(g))` | `goal.waiting`, `goal.g = g` | `end_performing`; the rest attack waits for a monster |
+| `Goal(AimX)`, `Goal(AimY)` | `goal.g` set to the grid attacked | the melee and class attacks |
+| `TargetLoc(t)` | `borg_target_loc = t` | `borg_target` |
+| `TryingUnknown` | `borg.trying_unknown = true` | the unknown wand and rod (re-review R2) |
+
+**What reads them before the executor.** Nothing in the check, except in
+two places, which now carry the value instead of reading it back:
+- the melee and class attacks aim the goal and read it back
+  (`goal.g`) to name the monster and pick the direction; they keep the grid
+  in a local, as O18's retreat does;
+- the Teleport Other defences log the spell's path from
+  `borg_target_loc` right after targeting. `end_performing` returns the
+  last location it targeted, and `borg_log_spellpath` takes it (falling
+  back to the recorded location when the repeated score targeted nothing).
+
+The performs read nothing else of these fields after `end_performing`:
+the item and spell uses they call (`borg_spell`, `borg_aim_wand`,
+`borg_zap_rod`, `borg_activate_item`, ...) do not read the goal, the
+targets or the target list. The fields' other readers are the message
+parser (the next turn), the flows (later checks) and the scores of the
+next fight.
+
+**What changed shape.** `borg_target`, `end_performing`, 20 attack
+performs (`borg_attack_aux_*`: rest, thrust, launch, object, the spell,
+staff and dispels, the rod, wand, ring, dragon, activation and unknown
+bolts, crush, trance, vampire strike, whirlwind, leap into battle, maim
+foe, Holcolleth), the two Teleport Other defences, the Morgoth light
+defence and `borg_dimension_door` take `&BorgState` (26 functions).
+
+**Not done here.**
+- `end_scoring` stays immediate: `borg_attack` and `borg_defend` score,
+  write back, then perform, and the perform's repeated score reads the
+  written-back `successful_target`. A record would apply after the
+  perform.
+- `borg_attack_aux_spell_bolt_reserve_score` raises the mana on the live
+  state to score (a named exception since O3), so it and its perform stay
+  `&mut`; `attack_perform` stays `&mut` because its best-of move scores
+  and writes back (`end_scoring`) before it performs.
+- The other direct writes of #539 (the store, the caution, the light and
+  detection marks, the flow commits) are O20's next slices; the store's
+  anti-bounce counts, the glyph flow's `needs_new_sea` and the breeder flag
+  sit in functions that write other state too.
+
+**Result.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `fn_mut_state` | 400 | 374 |
+| `fn_ref_state` | 287 | 313 |
+| Decision functions in `mut-functions.md` | 334 | 308 |
+| Raw `&mut` functions | 530 | 504 |

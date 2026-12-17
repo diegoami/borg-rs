@@ -30,7 +30,8 @@ use crate::borg_trait::TraitState;
 use crate::borg_flow_kill::borg_race_name;
 use crate::borg_flow_misc::borg_extract_dir;
 use crate::borg_inventory::{borg_slot, borg_wield_slot};
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
+use crate::borg_goal::GoalChange;
 use crate::borg_io::{borg_note, borg_note_bytes, borg_queue_direction, Notes};
 use crate::borg_item::{inven_wield, quiver_end, quiver_start};
 use crate::borg_item_id::borg_item_note_needs_id;
@@ -200,24 +201,33 @@ impl FightScratch {
     }
 
     /// Write back what the repeated score changed, then write its notes and
-    /// aim at its targets, in order, as the donor's second pass did.
-    pub(crate) fn end_performing(self, st: &mut BorgState) {
-        st.fight_attack.successful_target = self.successful_target;
-        st.fight_attack.target_closest = self.target_closest;
+    /// aim at its targets, in order, as the donor's second pass did. The
+    /// writes are records (Track O3, O20): the executor makes them after the
+    /// check, and nothing in the check reads them before. Returns the last
+    /// location targeted, which the Teleport Other defences log as the
+    /// donor read it back from `borg_target_loc`.
+    pub(crate) fn end_performing(self, st: &BorgState) -> Option<loc> {
+        borg_record(
+            &st.cmds,
+            Record::FightTargets { successful: self.successful_target, closest: self.target_closest },
+        );
+        let mut last = None;
         for event in self.events {
             match event {
                 FightEvent::Note(what) | FightEvent::NoteWhenPerforming(what) => borg_note_bytes(&st.log, &what),
-                FightEvent::TempList(list) => set_temp_list(st.work.get_mut(), &list),
-                FightEvent::ClearWaiting => st.borg.goal.set_waiting(false),
+                FightEvent::TempList(list) => borg_record(&st.cmds, Record::TempList(list)),
+                FightEvent::ClearWaiting => borg_record(&st.cmds, Record::Goal(GoalChange::Waiting(false))),
                 FightEvent::Target(g, require_monster) => {
                     /* Save the location */
-                    st.borg.goal.aim(g);
+                    borg_record(&st.cmds, Record::Goal(GoalChange::Aim(g)));
 
                     /* Target the location */
                     let _ = borg_target(st, g, require_monster);
+                    last = Some(g);
                 }
             }
         }
+        last
     }
 }
 
