@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-466 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 272, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+467 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 273, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -81,9 +81,10 @@ signature does.
 | borg_fight_attack.rs | `borg_attack` | `st.cave`, `st.traits.attacking`, `st.work` |  | `FightScratch::end_scoring`, `attack_perform`, `attack_score_mut` |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve` | `st.borg.trait_` |  | `borg_attack_aux_spell_bolt_reserve_score` |
 | borg_fight_attack/borg_fight_attack_spell.rs | `borg_attack_aux_spell_bolt_reserve_score` | `st.borg.trait_` |  |  |
+| borg_fight_defend/borg_fight_defend_genocide.rs | `boot_evil` |  |  | `borg_delete_kill` |
 | borg_fight_defend.rs | `borg_calculate_defense_effectiveness` |  |  | `borg_defend_aux_banishment` |
 | borg_fight_defend.rs | `borg_defend` | `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` |  | `FightScratch::end_scoring`, `borg_calculate_defense_effectiveness` |
-| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` |  |  | `borg_delete_kill` |
+| borg_fight_defend/borg_fight_defend_genocide.rs | `borg_defend_aux_banishment` |  |  | `boot_evil` |
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
 | borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_delete_take` |
 | borg_flow.rs | `flow_commit` | `st.borg.goal`, `st.flow.data_flow` |  |  |

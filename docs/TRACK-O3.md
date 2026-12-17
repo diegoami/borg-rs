@@ -365,6 +365,12 @@ breeder flag remain direct writes in functions that write other state.
 
 ## O20c: a banishment's forgotten monsters are records
 
+*Partly reverted.* This section describes O20c as #558 left it. Since the
+#564 review (#565), Banish Evil forgets each booted monster at once again,
+in `boot_evil`, and it and the defence dispatcher take `&mut BorgState`;
+the `forgotten` list below is gone. The other four removals are as
+described. See the correction further down and "The #564 review's fixes".
+
 **What moved.** Mass genocide, genocide, the genocide of nasties, banish
 evil and the Morgoth banishment forget the monsters they remove
 (`borg_delete_kill`). The forgetting writes the kill records, the grid,
@@ -381,7 +387,7 @@ executor forgets without a note (`forget_kill`). The notes keep the
 donor's order; `borg_delete_kill` itself is the note and `forget_kill`, as
 before, for the update code.
 
-**What reads them before the executor.** In the genocides and the Morgoth
+**What reads them before the executor (as #558 left it).** In the genocides and the Morgoth
 banishment, nothing: the monsters are forgotten after the cast, and the
 perform, `borg_defend`, and its callers (`borg_caution`, the brave think)
 return at once. Banish evil forgets each booted monster before it notes the
@@ -402,10 +408,10 @@ from the donor's (the reviewer measured 0 against 4), and so does
 `messages.log`. Banish Evil and the defence dispatcher are `&mut` again,
 with the donor's immediate `borg_delete_kill` and named exceptions; the
 other four removals forget after the cast and keep their records. A test
-(`a_booted_monster_no_longer_blocks_the_next_ones_danger`) shows the
+(`banish_evil_forgets_a_booted_monster_before_the_next_note`) shows the
 dependency.
 
-**What changed shape.** The five performs and
+**What changed shape (as #558 left it).** The five performs and
 `borg_calculate_defense_effectiveness` take `&BorgState`. The three
 `action_records` exceptions for them are removed. `forget_kill` takes the
 parts it writes. `borg_defend` stays `&mut`: its scoring writes back
@@ -425,7 +431,7 @@ decision function still on `&mut BorgState` (every one flipped to
 | Store and home copies | `ware_mut`, `home_ware`, `restore_ware`, `slot` | the store trials change the copies and read them back |
 | Records the update code also keeps | `borg_delete_take` (walked onto), `borg_count_death`, `borg_near_monster_type` | shared with the update path; next slice if the order allows |
 
-**Result.**
+**Result (as #558 left it).**
 
 | Measure | Before | After |
 | --- | --- | --- |
@@ -620,8 +626,8 @@ decision function is flipped to `&BorgState` at once):
 | Measure | Start of O3 (main `7a64e0aa`) | End of O3 |
 | --- | --- | --- |
 | `fn_mut_state` | 473 | 349 |
-| Decision functions in `mut-functions.md` | 418 | 272 |
-| Raw `&mut` functions | 614 | 466 |
+| Decision functions in `mut-functions.md` | 418 | 273 |
+| Raw `&mut` functions | 614 | 467 |
 
 ## The #564 review's fixes
 
@@ -642,4 +648,20 @@ The milestone review of #564 (GPT-6 via Codex) found:
   instead of the `*continue*` glob.
 
 `fn_mut_state` stays at 349 (Banish Evil and the dispatcher are named
-exceptions); decision functions 270 → 272, raw `&mut` 464 → 466.
+exceptions); `fn_ref_state` 334 → 332, decision functions 270 → 272, raw
+`&mut` 464 → 466.
+
+The re-review (GPT-6 via Codex, pass with nits) asked for two more things,
+done in a follow-up PR:
+
+- this file's O20c text is marked as #558's original result where Banish
+  Evil has since been reverted;
+- the corridor test drives Banish Evil itself. Its boot loop is
+  `boot_evil` now, and the test
+  (`banish_evil_forgets_a_booted_monster_before_the_next_note`) makes both
+  test races evil, boots them, and asserts that the spider's forgetting is
+  noted before the dog's notes and that the dog's "Booted." danger is the
+  one with the spider gone. With a deferred forgetting the dog's danger
+  reads 0 and the test fails. `boot_evil` is a named exception like
+  Banish Evil (`fn_mut_state` 349, decision functions 273, raw `&mut`
+  467).

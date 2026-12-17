@@ -130,7 +130,7 @@ part's mutable borrow.
 ## borg_fight_defend.rs
 
 - owns: `st.fight_defend`
-- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` (3 functions take the state mutably)
+- writes: `st.borg.resistance`, `st.fight_defend.attempting_refresh_resist`, `st.traits.attacking` (4 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.danger`, `st.fight_defend`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.projection`, `st.traits`
 - records: `st.cmds`, `st.log`
 - views: `Me`, `Means`
