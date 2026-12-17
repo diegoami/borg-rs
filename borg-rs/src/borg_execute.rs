@@ -472,6 +472,28 @@ pub enum Record {
     /// A continued flow gave up on its anti-summon grid while standing on
     /// it: wait there a while (`borg.time.antisummon = borg_t`, O21)
     Antisummon(crate::borg::BorgTime),
+    /// A "SELF:" message for the update phase to react to next turn, after
+    /// a light or detection (`borg_react`'s queue, O21); the decision
+    /// noted it and checked there is room
+    SelfMessage(Vec<u8>),
+    /// A light or detection was used at this game turn (`borg.time.*`,
+    /// O21)
+    Stamp(Stamp, crate::borg::BorgTime),
+    /// A wall detection: trust the map again (`BORG_IGNORE_MAP` cleared on
+    /// every grid, O21)
+    MapTrusted,
+}
+
+/// Which time stamp a [`Record::Stamp`] writes (`borg.time.*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    CallLight,
+    WizardLight,
+    DetectTraps,
+    DetectDoors,
+    DetectWalls,
+    DetectEvil,
+    DetectObj,
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -575,6 +597,24 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::NoAlterUsed => st.borg.status.no_alter = false,
         Record::ForgetTake(i) => crate::borg_flow_take::forget_take(&mut st.cave, &mut st.takes, &mut st.borg, i),
         Record::Antisummon(t) => st.borg.time.antisummon = t,
+        Record::SelfMessage(text) => {
+            if let Err(note) = st.msgs.push(&text) {
+                crate::borg_io::borg_note(&st.log, note);
+            }
+        }
+        Record::Stamp(which, t) => {
+            let time = &mut st.borg.time;
+            *match which {
+                Stamp::CallLight => &mut time.call_light,
+                Stamp::WizardLight => &mut time.wizard_light,
+                Stamp::DetectTraps => &mut time.detect_traps,
+                Stamp::DetectDoors => &mut time.detect_doors,
+                Stamp::DetectWalls => &mut time.detect_walls,
+                Stamp::DetectEvil => &mut time.detect_evil,
+                Stamp::DetectObj => &mut time.detect_obj,
+            } = t;
+        }
+        Record::MapTrusted => crate::borg_light::trust_map(&mut st.cave),
         Record::TrackDoor(g) => {
             let t = &mut st.flow.track_door;
             let i = t.num as usize;
