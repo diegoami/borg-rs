@@ -944,6 +944,48 @@ pub fn borg_free_flow(st: &mut BorgState) {
 mod tests {
     use super::*;
 
+    /// `flow_continue` and the executor leave the state, the commands and
+    /// the answer `borg_flow_old` leaves (Track O3, O21b).
+    fn continue_both_ways(why: i32, setup: impl Fn(&mut BorgState)) -> (bool, i16, (i32, i32), crate::borg::BorgTime, bool, Vec<crate::borg_execute::Command>) {
+        let run = |records: bool| {
+            let mut st = crate::test_state::warrior_in_a_room();
+            setup(&mut st);
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            let acted = if records { flow_continue(&st, why, &mut rng) } else { borg_flow_old(&mut st, why, &mut rng) };
+            /* the step's own records, and (continued) the rest */
+            crate::borg_execute::apply_records(&mut st);
+            let g = st.borg.goal.g;
+            (acted, st.borg.goal.type_0, (g.x, g.y), st.borg.time.antisummon, st.borg.in_shop, st.cmds.recorded())
+        };
+        let old = run(false);
+        assert_eq!(old, run(true));
+        old
+    }
+
+    #[test]
+    fn a_continued_flow_records_what_borg_flow_old_writes() {
+        /* another flow's goal: nothing happens */
+        assert!(!continue_both_ways(GOAL_DIGGING, |st| st.borg.goal.flow(GOAL_DARK as i16)).0);
+        /* no step down the flow, on the grid dug to: the anti-summon mark */
+        let (acted, kind, _, antisummon, ..) = continue_both_ways(GOAL_DIGGING, |st| {
+            st.borg.goal.flow(GOAL_DIGGING as i16);
+            st.borg.time.now = 123;
+            st.work.get_mut().queue_first = (30, 50);
+        });
+        assert_eq!((acted, kind, antisummon), (false, 0, 123));
+        /* a step down the flow onto the floor east */
+        let (acted, _, aimed, _, in_shop, cmds) = continue_both_ways(GOAL_DIGGING, |st| {
+            st.borg.goal.flow(GOAL_DIGGING as i16);
+            st.borg.in_shop = true;
+            for row in st.flow.data_flow.iter_mut() {
+                row.fill(9);
+            }
+            st.flow.data_flow[30][50] = 5;
+            st.flow.data_flow[30][51] = 1;
+        });
+        assert_eq!((acted, aimed, in_shop, cmds.len()), (true, (51, 30), false, 1));
+    }
+
     #[test]
     fn ddd_tables_match_c() {
         let c_x: [i16; 24] =

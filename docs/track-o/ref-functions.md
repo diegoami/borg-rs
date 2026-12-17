@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-353 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 39, could take its parts: 18, hands on the whole state: 267, reads more than 3 parts: 29.
+369 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 53, could take its parts: 18, hands on the whole state: 269, reads more than 3 parts: 29.
 
 ## checks of a table
 
@@ -24,6 +24,20 @@ borrow, a name defined in several places or called another way).
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_boredom` | `st.borg`, `st.log` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clear_trying_unknown` |  |  | table, unused |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_clock_wrap_escape` | `st.borg`, `st.cmds` |  | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_bore` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_dark` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_continue_digging` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_kill` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_kill_near` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_misc` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_continue_recover` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_take_far` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_continue_take_first` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_take_mid` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_take_near` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_vault` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_vault_first` |  | `flow_continue` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_continue_xtra` |  | `flow_continue` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_count_twitch_phase` |  |  | table, unused |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_count_twitch_teleport` |  |  | table, unused |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_destroy_floor` |  | `borg_destroy_floor` | table |
@@ -240,6 +254,8 @@ borrow, a name defined in several places or called another way).
 | borg_flow.rs | `borg_flow_enqueue_grid` | `st.borg` | `borg_danger` |  |
 | borg_flow.rs | `borg_flow_spread` | `st.borg`, `st.cave`, `st.game`, `st.stairs` | `borg_danger` |  |
 | borg_flow/borg_flow_step.rs | `borg_play_step` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.kills`, `st.log`, `st.takes` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_activate_item`, `borg_spell`, `borg_target`, `close_breeder_door`, `melt`, `step_closed_door`, `step_take` |  |
+| borg_flow/borg_flow_step.rs | `continue_flow` | `st.borg`, `st.flow`, `st.takes`, `st.work` | `borg_play_step` |  |
+| borg_flow/borg_flow_step.rs | `flow_continue` | `st.borg`, `st.cfg`, `st.cmds`, `st.log`, `st.takes` | `continue_flow` |  |
 | borg_flow/borg_flow_step.rs | `melt` | `st.act`, `st.item_val` | `borg_activate_item`, `borg_activate_ring`, `borg_spell` |  |
 | borg_flow/borg_flow_step.rs | `step_closed_door` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.log` | `borg_activate_item`, `borg_spell`, `melt` |  |
 | borg_flow/borg_flow_step.rs | `step_take` | `st.borg`, `st.cave`, `st.cmds`, `st.core`, `st.game`, `st.log`, `st.takes` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell`, `borg_target` |  |

@@ -465,6 +465,13 @@ pub enum Record {
     /// A breeder-level door was closed here: track it (`track_door`, O21);
     /// the decision noted it and checked it is new and there is room
     TrackDoor(crate::headers::z_type_h::loc),
+    /// A continued flow walked onto (or found gone) this object: forget it
+    /// (`borg_delete_take` after its note, which the decision wrote at the
+    /// call, O21)
+    ForgetTake(i32),
+    /// A continued flow gave up on its anti-summon grid while standing on
+    /// it: wait there a while (`borg.time.antisummon = borg_t`, O21)
+    Antisummon(crate::borg::BorgTime),
 }
 
 /// Hand a record of an action to the executor (Track O2, O13b).
@@ -566,6 +573,8 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::ClosedDoorsForgotten => st.flow.track_closed.num = 0,
         Record::AlterUsed => st.borg.status.need_alter = false,
         Record::NoAlterUsed => st.borg.status.no_alter = false,
+        Record::ForgetTake(i) => crate::borg_flow_take::forget_take(&mut st.cave, &mut st.takes, &mut st.borg, i),
+        Record::Antisummon(t) => st.borg.time.antisummon = t,
         Record::TrackDoor(g) => {
             let t = &mut st.flow.track_door;
             let i = t.num as usize;

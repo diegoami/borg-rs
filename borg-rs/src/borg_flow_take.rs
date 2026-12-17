@@ -93,22 +93,34 @@ fn note(log: &crate::borg_io::NoteLog, parts: &[&[u8]]) {
 
 /// Delete an old "object" record (`borg_delete_take`).
 pub fn borg_delete_take(st: &mut BorgState, i: i32) {
-    let take = st.takes.takes[i as usize];
+    /* Paranoia -- Already wiped */
+    if !note_forgetting_take(&st.log, st.cfg(BORG_VERBOSE) != 0, &st.takes, i) {
+        return;
+    }
+    forget_take(&mut st.cave, &mut st.takes, &mut st.borg, i);
+}
+
+/// The note of `borg_delete_take` (when verbose), if object `i` is not
+/// already wiped; says whether it is not (Track O3, O21b: a continued flow
+/// notes it at the call and hands the forgetting to the executor,
+/// `Record::ForgetTake`).
+pub(crate) fn note_forgetting_take(log: &crate::borg_io::NoteLog, verbose: bool, takes: &TakeState, i: i32) -> bool {
+    let take = takes.takes[i as usize];
 
     /* Paranoia -- Already wiped */
     if take.kidx == crate::borg_types::KindIdx(0) {
-        return;
+        return false;
     }
 
     /* Note */
-    if st.cfg(BORG_VERBOSE) != 0 {
+    if verbose {
         if take.kidx >= crate::borg_types::KindIdx(crate::knowledge::z_info().k_max) {
-            borg_io::borg_note(&st.log,
+            borg_io::borg_note(log,
                 &format!("# Forgetting an object at ({},{})", take.y, take.x),
             );
         } else {
             note(
-                &st.log,
+                log,
                 &[
                     b"# Forgetting an object '",
                     crate::knowledge::kind_name(take.kidx),
@@ -117,19 +129,31 @@ pub fn borg_delete_take(st: &mut BorgState, i: i32) {
             );
         }
     }
+    true
+}
+
+/// Forget object `i`: the rest of `borg_delete_take`, after its note. It
+/// takes the parts it writes: the grid, the object list and the goal.
+pub(crate) fn forget_take(cave: &mut crate::borg_cave::CaveState, takes: &mut TakeState, borg: &mut crate::borg::Borg, i: i32) {
+    let take = takes.takes[i as usize];
+
+    /* Paranoia -- Already wiped */
+    if take.kidx == crate::borg_types::KindIdx(0) {
+        return;
+    }
 
     /* Forget it */
-    st.cave.grid_mut(loc { x: i32::from(take.x), y: i32::from(take.y) }).take = 0;
+    cave.grid_mut(loc { x: i32::from(take.x), y: i32::from(take.y) }).take = 0;
 
     /* Kill the object */
-    st.takes.takes[i as usize] = BorgTake::default();
+    takes.takes[i as usize] = BorgTake::default();
 
     /* One less object */
-    st.takes.cnt = st.takes.cnt.wrapping_sub(1);
+    takes.cnt = takes.cnt.wrapping_sub(1);
 
     /* Wipe goals */
-    if st.borg.goal.type_0 == GOAL_TAKE {
-        st.borg.goal.forget();
+    if borg.goal.type_0 == GOAL_TAKE {
+        borg.goal.forget();
     }
 }
 
