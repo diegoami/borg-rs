@@ -1082,17 +1082,23 @@ mod tests {
         use crate::borg_goal::GoalChange;
 
         let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
         st.borg.goal.flow(GOAL_DARK as i16);
         let previous_cost = st.flow.data_flow[30][50];
         let east = loc { x: 51, y: 30 };
+        let west = loc { x: 49, y: 30 };
         let mut map = with_work(&st, |st, work| borg_flow_clear(&st.flow, work));
         map.set_cost(st.borg.c, 2);
         map.set_cost(east, 1);
+        map.set_cost(west, 1);
         st.cave.grid_mut(east).trap = true;
         let before = st.log.pending().len();
         let mut rng = crate::rng::QuickRng { value: 7 };
 
         assert!(flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        // The donor draws once for the second equal-cost town step.
+        // Seed 7 rolls 1 from randint0(2), keeping the east step.
+        assert_eq!(rng.value, 0xcc6c_5534);
         assert_eq!(st.borg.goal.type_0, GOAL_DARK as i16);
         assert_eq!(st.flow.data_flow[30][50], previous_cost);
         assert!(st.cave.grid(east).trap);
