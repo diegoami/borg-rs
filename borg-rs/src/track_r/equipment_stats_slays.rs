@@ -48,10 +48,7 @@ impl<'a> EquipmentStatsSlays<'a> {
         }
     }
 
-    pub(super) fn writes(
-        self,
-        mut trait_value: impl FnMut(u32) -> i32,
-    ) -> impl Iterator<Item = Write> {
+    pub(super) fn contribution(self, mut trait_value: impl FnMut(u32) -> i32) -> Contribution {
         let stats = STATS.map(|(modifier, index)| {
             let modifier = modifier as usize;
             let adjustment = i32::from(self.item.modifiers[modifier])
@@ -68,10 +65,26 @@ impl<'a> EquipmentStatsSlays<'a> {
             (self.item.slays[race as usize] >= 5).then_some(Write::Set(index, 1))
         });
 
-        stats
+        Contribution {
+            stats,
+            slays,
+            kills,
+        }
+    }
+}
+
+pub(crate) struct Contribution {
+    stats: [Write; 5],
+    slays: [Write; 8],
+    kills: [Option<Write>; 3],
+}
+
+impl Contribution {
+    pub(crate) fn writes(self) -> impl Iterator<Item = Write> {
+        self.stats
             .into_iter()
-            .chain(slays)
-            .chain(kills.into_iter().flatten())
+            .chain(self.slays)
+            .chain(self.kills.into_iter().flatten())
     }
 }
 
@@ -109,7 +122,7 @@ mod tests {
 
         let mut reads = Vec::new();
         let writes: Vec<_> = EquipmentStatsSlays::from_item(&item, &known)
-            .writes(|index| {
+            .contribution(|index| {
                 reads.push(index);
                 match index {
                     BI_WS_ANIMAL => 11,
@@ -119,6 +132,7 @@ mod tests {
                     _ => panic!("unexpected trait read {index}"),
                 }
             })
+            .writes()
             .collect();
 
         assert_eq!(

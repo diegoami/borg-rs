@@ -61,8 +61,10 @@ use crate::headers::list_object_modifiers_h::{
 use crate::headers::list_options_h::OPT_birth_percent_damage;
 use crate::headers::list_player_flags_h::{PF_BLESS_WEAPON, PF_BRAVERY_30, PF_FAST_SHOT};
 use crate::headers::list_player_timed_h::*;
+#[cfg(test)]
+use crate::headers::list_stats_h::{OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MOD_STR, OBJ_MOD_WIS};
 use crate::headers::list_stats_h::{
-    OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MOD_STR, OBJ_MOD_WIS, STAT_CON, STAT_DEX,
+    STAT_CON, STAT_DEX,
     STAT_INT, STAT_STR, STAT_WIS,
 };
 use crate::headers::list_tvals_h::*;
@@ -754,11 +756,11 @@ fn notice_equipped_item_stats(st: &mut BorgState, slot: i32, known_modifiers: &[
 
     let item = &st.items.items[slot as usize];
     let mut traits = Traits(&mut st.borg.trait_);
-    let writes = crate::track_r::equipment_stats_slays(
+    let contribution = crate::track_r::equipment_stats_slays(
         EquipmentStatsSlays::from_item(item, known_modifiers),
         |index| traits[index],
     );
-    for write in writes {
+    for write in contribution.writes() {
         traits.apply_write(write);
     }
     true

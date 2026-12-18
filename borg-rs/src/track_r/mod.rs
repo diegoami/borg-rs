@@ -2922,8 +2922,8 @@ pub(crate) fn equipment_item(
 pub(crate) fn equipment_stats_slays(
     input: equipment_stats_slays::EquipmentStatsSlays<'_>,
     trait_value: impl FnMut(u32) -> i32,
-) -> impl Iterator<Item = equipment_traits::Write> {
-    decide(Entry::EquipmentStatsSlays, || input.writes(trait_value))
+) -> equipment_stats_slays::Contribution {
+    decide(Entry::EquipmentStatsSlays, || input.contribution(trait_value))
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
