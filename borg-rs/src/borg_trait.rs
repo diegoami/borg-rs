@@ -784,20 +784,17 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
     }
 
-    /* track activations */
-    /* note this is done first so that it we can use this */
-    /* array in borg_equips_item */
+    // Publish activation counts before the scan calls borg_equips_item.
+    use crate::track_r::equipment_activations::EquipmentActivations;
     let wield = inven_wield();
     let total = wield + 12;
-    for i in wield..total {
-        let a = st.items.items[i as usize].activ_idx;
-        if a != 0 {
-            st.borg.activation[a as usize] += 1;
-        }
-    }
-
-    if st.borg.activation[st.act.staff_magi as usize] != 0 {
-        tr(st)[BI_ASTFMAGI] += 10;
+    let activations = EquipmentActivations::from_sources(
+        &st.items.items,
+        wield as usize..total as usize,
+        &st.act,
+    );
+    if let Some(write) = crate::track_r::equipment_activations(activations, &mut st.borg.activation) {
+        tr(st).apply_write(write);
     }
 
     /* Scan the usable inventory */

@@ -88,13 +88,17 @@ ENTRIES = (
     "stair_prep_order", "stair_prep_check", "stair_prep_failure", "stair_prep_spells", "stair_prep_rest",
     "magic_play_check", "magic_test_prompt",
     "decurse_eligibility", "decurse_methods", "decurse_target",
-    "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon", "equipment_speed",
+    "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
+    "equipment_speed", "equipment_activations",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
 # full arm must report each one and reach it. Empty the set when the
 # reference moves to a build that has them.
-POST_REFERENCE_ENTRIES = frozenset({"equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon", "equipment_speed"})
+POST_REFERENCE_ENTRIES = frozenset({
+    "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
+    "equipment_speed", "equipment_activations",
+})
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
     "minimum_late", "pack_encumbrance", "swap_value", "swap_preference", "swap_enchant",

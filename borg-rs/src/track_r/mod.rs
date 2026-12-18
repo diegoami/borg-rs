@@ -123,6 +123,7 @@ pub(crate) mod equipment_traits;
 pub(crate) mod stat_modifiers;
 pub(crate) mod main_weapon;
 pub(crate) mod equipment_speed;
+pub(crate) mod equipment_activations;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -475,6 +476,7 @@ enum Entry {
     StatModifiers,
     MainWeapon,
     EquipmentSpeed,
+    EquipmentActivations,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -827,6 +829,7 @@ const ENTRIES: &[Entry] = &[
     Entry::StatModifiers,
     Entry::MainWeapon,
     Entry::EquipmentSpeed,
+    Entry::EquipmentActivations,
 ];
 
 impl Entry {
@@ -1181,6 +1184,7 @@ impl Entry {
             Self::StatModifiers => "stat_modifiers",
             Self::MainWeapon => "main_weapon",
             Self::EquipmentSpeed => "equipment_speed",
+            Self::EquipmentActivations => "equipment_activations",
         }
     }
 }
@@ -2891,6 +2895,13 @@ pub(crate) fn equipment_speed(
     timed: impl FnMut(u32) -> i16,
 ) -> Option<equipment_traits::Write> {
     decide(Entry::EquipmentSpeed, || equipment_speed::write(PATCHED_V17, snapshot, timed))
+}
+
+pub(crate) fn equipment_activations(
+    input: equipment_activations::EquipmentActivations<'_>,
+    counts: &mut [i32],
+) -> Option<equipment_traits::Write> {
+    decide(Entry::EquipmentActivations, || input.apply(counts))
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
