@@ -128,11 +128,8 @@ pub(super) fn dungeon_take_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::
     false
 }
 
-pub(super) fn dungeon_vein_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, true, 5, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_near_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, true, 5, rng)
 }
 
 pub(super) fn dungeon_continue_kill_near(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -167,11 +164,8 @@ pub(super) fn dungeon_take_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::
     false
 }
 
-pub(super) fn dungeon_vein_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, false, 10, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_mid_10(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, false, 10, rng)
 }
 
 pub(super) fn dungeon_continue_kill(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -277,11 +271,8 @@ pub(super) fn dungeon_take_far_250(st: &mut BorgState, rng: &mut dyn crate::rng:
     false
 }
 
-pub(super) fn dungeon_vein_far_250(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, true, 250, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_far_250(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, true, 250, rng)
 }
 
 pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -455,11 +446,8 @@ pub(super) fn dungeon_take_old(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
     false
 }
 
-pub(super) fn dungeon_vein_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, false, 250, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, false, 250, rng)
 }
 
 pub(super) fn dungeon_dark_close(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

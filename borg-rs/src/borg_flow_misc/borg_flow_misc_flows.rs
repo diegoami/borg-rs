@@ -149,6 +149,14 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     commit_and_step(st, &map, c"vein", GOAL_TAKE, rng)
 }
 
+/// Start a vein flow as the final attempt in a dungeon check.
+pub(crate) fn flow_vein_at_check_end(st: &BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_vein_map(st, w, viewable, nearness)) else {
+        return false;
+    };
+    crate::borg_flow::flow_start(st, &map, c"vein", GOAL_TAKE, rng)
+}
+
 /// The map of [`borg_flow_vein`] (Track O3, O17): `None` where the donor
 /// returned false before its commit.
 fn borg_flow_vein_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool, nearness: i32) -> Option<crate::borg_flow::FlowMap> {

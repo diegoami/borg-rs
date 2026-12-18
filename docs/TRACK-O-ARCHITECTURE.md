@@ -139,13 +139,16 @@ command log), `log` (the note log) and others.
   `borg_flow_old`, which writes it at once (`Step`). A check that only
   continues its flow and ends (`dungeon_continue_*`) records all of it
   instead (`flow_continue`), so it only reads the state.
-- **Starting a recovery flow.** `dungeon_flow_recover` returns immediately
-  after attempting the first step. `flow_start` selects that step from the
+- **Starting a flow at the end of a check.** The recovery check and the four
+  standalone vein checks return immediately after attempting the first step.
+  `flow_start` selects that step from the
   candidate costs and goal kind, and records an owned cost snapshot and
   the goal kind ahead of the step's records. An unreachable map is rejected
   before the commit. If the commit succeeds and the step fails, the
   executor still installs the map and then clears the goal in donor order.
-  The flow and step notes are emitted during the check.
+  The flow and step notes are emitted during the check. The vault and brave
+  checks use the immediate vein path because they can continue after a failed
+  step.
   A room illumination or detection queues its "SELF:" message for the
   update phase (`borg_react`) through the executor (`react_after_check`,
   `Record::SelfMessage`); lights, darkness, wizard light and detections
