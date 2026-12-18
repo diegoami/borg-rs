@@ -3,6 +3,7 @@
 //! per turn. The module also holds which item field, trait and trait index
 //! each value uses, so the tests can check them against the donor.
 
+use super::equipment_traits::{heavy_penalty, Write};
 use crate::borg_headers::borg_trait_h::*;
 use crate::borg_item::BorgItem;
 use crate::borg_item_val::ItemValState;
@@ -102,13 +103,6 @@ impl Bow {
     }
 }
 
-/// A write to the trait array.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Write {
-    Set(u32, i32),
-    Add(u32, i32),
-}
-
 /// What the section decided. An `Option` is written only when it is `Some`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BowTraits {
@@ -157,24 +151,20 @@ impl Bow {
     pub(crate) fn apply(self, has_fast_shot: impl FnOnce() -> bool) -> BowTraits {
         let item = self.item;
         let weight10 = item.weight / 10;
-        let held = item.present && self.hold >= weight10;
+        let heavy_penalty = heavy_penalty(self.hold, weight10);
+        let held = item.present && heavy_penalty.is_none();
         let mut out = BowTraits {
             bonus_to_hit: item.to_hit,
             bonus_to_dam: item.to_dam,
             identified: i32::from(item.identified),
             sling: i32::from(item.sval == self.launchers.sling),
             artifact: item.artifact,
-            heavy_penalty: None,
+            heavy_penalty,
             ammo_type: None,
             ammo_power: None,
             fast_shots: false,
             shots: self.shots_before,
         };
-
-        /* It is hard to hold a heavy bow */
-        if self.hold < weight10 {
-            out.heavy_penalty = Some(2 * (self.hold - weight10));
-        }
 
         /* Compute "extra shots" if needed */
         if held {
