@@ -125,6 +125,7 @@ pub(crate) mod main_weapon;
 pub(crate) mod equipment_speed;
 pub(crate) mod equipment_activations;
 pub(crate) mod equipment_item;
+pub(crate) mod equipment_stats_slays;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -479,6 +480,7 @@ enum Entry {
     EquipmentSpeed,
     EquipmentActivations,
     EquipmentItem,
+    EquipmentStatsSlays,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -833,6 +835,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentSpeed,
     Entry::EquipmentActivations,
     Entry::EquipmentItem,
+    Entry::EquipmentStatsSlays,
 ];
 
 impl Entry {
@@ -1189,6 +1192,7 @@ impl Entry {
             Self::EquipmentSpeed => "equipment_speed",
             Self::EquipmentActivations => "equipment_activations",
             Self::EquipmentItem => "equipment_item",
+            Self::EquipmentStatsSlays => "equipment_stats_slays",
         }
     }
 }
@@ -2913,6 +2917,13 @@ pub(crate) fn equipment_item(
     trait_value: impl FnMut(u32) -> i32,
 ) -> equipment_item::SlotNotice {
     decide(Entry::EquipmentItem, || input.apply(trait_value))
+}
+
+pub(crate) fn equipment_stats_slays(
+    input: equipment_stats_slays::EquipmentStatsSlays<'_>,
+    trait_value: impl FnMut(u32) -> i32,
+) -> impl Iterator<Item = equipment_traits::Write> {
+    decide(Entry::EquipmentStatsSlays, || input.writes(trait_value))
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {

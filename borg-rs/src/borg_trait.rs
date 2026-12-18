@@ -49,6 +49,7 @@ use crate::headers::list_elements_h::{
     ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
     ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
 };
+#[cfg(test)]
 use crate::headers::list_mon_race_flags_h::{
     RF_ANIMAL, RF_DEMON, RF_DRAGON, RF_EVIL, RF_GIANT, RF_ORC, RF_TROLL, RF_UNDEAD,
 };
@@ -744,6 +745,25 @@ fn notice_equipped_item(st: &mut BorgState, slot: i32) -> bool {
     scan_modifiers
 }
 
+fn notice_equipped_item_stats(st: &mut BorgState, slot: i32, known_modifiers: &[i16; 16]) -> bool {
+    use crate::track_r::equipment_stats_slays::EquipmentStatsSlays;
+
+    if !notice_equipped_item(st, slot) {
+        return false;
+    }
+
+    let item = &st.items.items[slot as usize];
+    let mut traits = Traits(&mut st.borg.trait_);
+    let writes = crate::track_r::equipment_stats_slays(
+        EquipmentStatsSlays::from_item(item, known_modifiers),
+        |index| traits[index],
+    );
+    for write in writes {
+        traits.apply_write(write);
+    }
+    true
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -823,7 +843,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
     /* Scan the usable inventory */
     let class = t(st, BI_CLASS);
     for i in wield..total {
-        if !notice_equipped_item(st, i) {
+        if !notice_equipped_item_stats(st, i, &p.obj_k_modifiers) {
             continue;
         }
         let BorgState { borg, items, .. } = &mut *st;
@@ -831,38 +851,6 @@ fn borg_notice_equipment(st: &mut BorgState) {
         let mut t = Traits(&mut borg.trait_);
 
         let m = |k: u32| i32::from(item.modifiers[k as usize]);
-        let known = |k: u32| i32::from(p.obj_k_modifiers[k as usize]);
-
-        /* Affect stats */
-        t[BI_ASTR] += m(OBJ_MOD_STR) * known(OBJ_MOD_STR);
-        t[BI_AINT] += m(OBJ_MOD_INT) * known(OBJ_MOD_INT);
-        t[BI_AWIS] += m(OBJ_MOD_WIS) * known(OBJ_MOD_WIS);
-        t[BI_ADEX] += m(OBJ_MOD_DEX) * known(OBJ_MOD_DEX);
-        t[BI_ACON] += m(OBJ_MOD_CON) * known(OBJ_MOD_CON);
-
-        /* various slays: keep the largest multiplier across slots.  Assigning them per
-         * slot made the last occupied slot (usually the light or boots,
-         * with no slays) erase the wielded weapon's slays. */
-        t[BI_WS_ANIMAL] = t[BI_WS_ANIMAL].max(item.slays[RF_ANIMAL as usize]);
-        t[BI_WS_EVIL] = t[BI_WS_EVIL].max(item.slays[RF_EVIL as usize]);
-        t[BI_WS_UNDEAD] = t[BI_WS_UNDEAD].max(item.slays[RF_UNDEAD as usize]);
-        t[BI_WS_DEMON] = t[BI_WS_DEMON].max(item.slays[RF_DEMON as usize]);
-        t[BI_WS_ORC] = t[BI_WS_ORC].max(item.slays[RF_ORC as usize]);
-        t[BI_WS_TROLL] = t[BI_WS_TROLL].max(item.slays[RF_TROLL as usize]);
-        t[BI_WS_GIANT] = t[BI_WS_GIANT].max(item.slays[RF_GIANT as usize]);
-        t[BI_WS_DRAGON] = t[BI_WS_DRAGON].max(item.slays[RF_DRAGON as usize]);
-
-        /* the greater, race-destroying slays are stored under the same
-         * race flag with the largest multiplier */
-        if item.slays[RF_UNDEAD as usize] >= 5 {
-            t[BI_WK_UNDEAD] = 1;
-        }
-        if item.slays[RF_DEMON as usize] >= 5 {
-            t[BI_WK_DEMON] = 1;
-        }
-        if item.slays[RF_DRAGON as usize] >= 5 {
-            t[BI_WK_DRAGON] = 1;
-        }
 
         let brands = crate::track_r::weapon_brands::WeaponBrands::from_item(
             &item.brands, crate::track_r::PATCHED_V17,
@@ -2793,6 +2781,101 @@ mod tests {
         assert!(notice_equipped_item(&mut st, 1));
         assert_eq!(t(&st, BI_ALL_NEED_ID), 1);
         assert_eq!(t(&st, BI_WORN_NEED_ID), 1);
+    }
+
+    // Equipped stat and slay writes from the donor at 24ce0b8e.
+    fn donor_equipped_stats_slays(
+        item: &borg_item,
+        known_modifiers: &[i16; 16],
+        mut t: Traits<'_>,
+    ) {
+        let m = |k: u32| i32::from(item.modifiers[k as usize]);
+        let known = |k: u32| i32::from(known_modifiers[k as usize]);
+
+        /* Affect stats */
+        t[BI_ASTR] += m(OBJ_MOD_STR) * known(OBJ_MOD_STR);
+        t[BI_AINT] += m(OBJ_MOD_INT) * known(OBJ_MOD_INT);
+        t[BI_AWIS] += m(OBJ_MOD_WIS) * known(OBJ_MOD_WIS);
+        t[BI_ADEX] += m(OBJ_MOD_DEX) * known(OBJ_MOD_DEX);
+        t[BI_ACON] += m(OBJ_MOD_CON) * known(OBJ_MOD_CON);
+
+        /* various slays: keep the largest multiplier across slots.  Assigning them per
+         * slot made the last occupied slot (usually the light or boots,
+         * with no slays) erase the wielded weapon's slays. */
+        t[BI_WS_ANIMAL] = t[BI_WS_ANIMAL].max(item.slays[RF_ANIMAL as usize]);
+        t[BI_WS_EVIL] = t[BI_WS_EVIL].max(item.slays[RF_EVIL as usize]);
+        t[BI_WS_UNDEAD] = t[BI_WS_UNDEAD].max(item.slays[RF_UNDEAD as usize]);
+        t[BI_WS_DEMON] = t[BI_WS_DEMON].max(item.slays[RF_DEMON as usize]);
+        t[BI_WS_ORC] = t[BI_WS_ORC].max(item.slays[RF_ORC as usize]);
+        t[BI_WS_TROLL] = t[BI_WS_TROLL].max(item.slays[RF_TROLL as usize]);
+        t[BI_WS_GIANT] = t[BI_WS_GIANT].max(item.slays[RF_GIANT as usize]);
+        t[BI_WS_DRAGON] = t[BI_WS_DRAGON].max(item.slays[RF_DRAGON as usize]);
+
+        /* the greater, race-destroying slays are stored under the same
+         * race flag with the largest multiplier */
+        if item.slays[RF_UNDEAD as usize] >= 5 {
+            t[BI_WK_UNDEAD] = 1;
+        }
+        if item.slays[RF_DEMON as usize] >= 5 {
+            t[BI_WK_DEMON] = 1;
+        }
+        if item.slays[RF_DRAGON as usize] >= 5 {
+            t[BI_WK_DRAGON] = 1;
+        }
+    }
+
+    #[test]
+    fn equipped_stats_slays_adapter_matches_the_donor_on_30000_inputs() {
+        let mut seed = 0xc13fa9a902a6328f;
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.items.items = vec![blank_item(); 3];
+        for case in 0..30_000 {
+            let slot = next_value(&mut seed, 3);
+            let mut item = blank_item();
+            item.iqty = 1;
+            for modifier in &mut item.modifiers {
+                *modifier = (next_value(&mut seed, 65_536) - 32_768) as i16;
+            }
+            for slay in &mut item.slays {
+                *slay = next_value(&mut seed, 14) - 3;
+            }
+            let known = std::array::from_fn(|_| (next_value(&mut seed, 65_536) - 32_768) as i16);
+            let mut expected = [0; BI_MAX as usize];
+            for index in [
+                BI_ASTR, BI_AINT, BI_AWIS, BI_ADEX, BI_ACON,
+                BI_WS_ANIMAL, BI_WS_EVIL, BI_WS_UNDEAD, BI_WS_DEMON,
+                BI_WS_ORC, BI_WS_TROLL, BI_WS_GIANT, BI_WS_DRAGON,
+                BI_WK_UNDEAD, BI_WK_DEMON, BI_WK_DRAGON,
+            ] {
+                expected[index as usize] = next_value(&mut seed, 14) - 3;
+            }
+            st.borg.trait_.clone_from_slice(&expected);
+            st.items.items[slot as usize] = item;
+            donor_equipped_stats_slays(&item, &known, Traits(&mut expected));
+            assert!(notice_equipped_item_stats(&mut st, slot, &known));
+            assert_eq!(st.borg.trait_, expected, "case {case}");
+        }
+    }
+
+    #[test]
+    fn equipped_stats_slays_adapter_keeps_rejected_slots_out_of_the_scan() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.items.items = vec![blank_item(); 2];
+        let item = &mut st.items.items[1];
+        item.iqty = 1;
+        item.cursed = true;
+        item.modifiers[OBJ_MOD_STR as usize] = 4;
+        item.slays[RF_DEMON as usize] = 6;
+        let mut known = [0; 16];
+        known[OBJ_MOD_STR as usize] = 3;
+
+        assert!(!notice_equipped_item_stats(&mut st, 1, &known));
+        assert_eq!((t(&st, BI_ASTR), t(&st, BI_WS_DEMON), t(&st, BI_WK_DEMON)), (0, 0, 0));
+        st.items.items[1].art_idx = 1;
+        assert!(notice_equipped_item_stats(&mut st, 1, &known));
+        assert_eq!((t(&st, BI_ASTR), t(&st, BI_WS_DEMON), t(&st, BI_WK_DEMON)), (12, 6, 1));
     }
 
     // Copied from borg_trait.rs at donor a49552e2.
