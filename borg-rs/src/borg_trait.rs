@@ -711,6 +711,21 @@ fn level_skill(st: &BorgState, s: u32) -> i32 {
     engine::player_class_info().x_skills[s as usize] * t(st, BI_MAXCLEVEL) / 10
 }
 
+/// Publish counts for borg_notice_inventory and return the end of equipment.
+fn notice_equipment_activations(st: &mut BorgState, wield: i32) -> i32 {
+    use crate::track_r::equipment_activations::EquipmentActivations;
+    let total = wield + 12;
+    let activations = EquipmentActivations::from_sources(
+        &st.items.items,
+        wield as usize..total as usize,
+        &st.act,
+    );
+    if let Some(write) = crate::track_r::equipment_activations(activations, &mut st.borg.activation) {
+        tr(st).apply_write(write);
+    }
+    total
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -784,18 +799,8 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
     }
 
-    // Publish activation counts before the scan calls borg_equips_item.
-    use crate::track_r::equipment_activations::EquipmentActivations;
     let wield = inven_wield();
-    let total = wield + 12;
-    let activations = EquipmentActivations::from_sources(
-        &st.items.items,
-        wield as usize..total as usize,
-        &st.act,
-    );
-    if let Some(write) = crate::track_r::equipment_activations(activations, &mut st.borg.activation) {
-        tr(st).apply_write(write);
-    }
+    let total = notice_equipment_activations(st, wield);
 
     /* Scan the usable inventory */
     let class = t(st, BI_CLASS);
@@ -2679,6 +2684,38 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn notice_equipment_activations_counts_only_equipment_and_applies_magi_bonus() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.borg.activation = vec![0; 5];
+        st.act.staff_magi = 1;
+        st.act.staff_holy = 2;
+
+        let wield = 3;
+        let mut items = vec![blank_item(); 16];
+        items[2].activ_idx = 1; // Pack
+        items[3].activ_idx = 2; // First equipment slot
+        items[14].activ_idx = 3; // Last equipment slot
+        items[15].activ_idx = 4; // Quiver
+        st.items.items = items;
+        tr(&mut st)[BI_ASTFMAGI] = 7;
+
+        assert_eq!(notice_equipment_activations(&mut st, wield), 15);
+        assert_eq!(st.borg.activation, [0, 0, 1, 1, 0]);
+        assert_eq!(t(&st, BI_ASTFMAGI), 7);
+        assert!(!borg_equips_item(&mut st, 1, false));
+        assert!(borg_equips_item(&mut st, 2, false));
+
+        st.borg.activation.fill(0);
+        st.items.items[14].activ_idx = 1;
+        st.items.items[4].activ_idx = 1;
+        assert_eq!(notice_equipment_activations(&mut st, wield), 15);
+        assert_eq!(st.borg.activation, [0, 2, 1, 0, 0]);
+        assert_eq!(t(&st, BI_ASTFMAGI), 17);
+        assert!(borg_equips_item(&mut st, 1, false));
+    }
 
     // Copied from borg_trait.rs at donor a49552e2.
     const BORG_ADJ_DEX_TA: [i32; 38] = [
