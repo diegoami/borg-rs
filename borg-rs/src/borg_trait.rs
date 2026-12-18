@@ -779,13 +779,8 @@ fn borg_notice_equipment(st: &mut BorgState) {
             }
         }
 
-        /* if hasting */
-        if crate::track_r::PATCHED_V17 {
-            t[BI_SPEED] += timed_speed.bonus();
-        } else if engine::player_timed(TMD_FAST) != 0 || engine::player_timed(TMD_SPRINT) != 0 {
-            t[BI_SPEED] += 10;
-        } else if engine::player_timed(TMD_TERROR) != 0 {
-            t[BI_SPEED] += 5;
+        if let Some(write) = crate::track_r::equipment_speed(timed_speed, engine::player_timed) {
+            t.apply_write(write);
         }
     }
 
