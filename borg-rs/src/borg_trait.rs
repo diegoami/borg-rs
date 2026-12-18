@@ -726,6 +726,24 @@ fn notice_equipment_activations(st: &mut BorgState, wield: i32) -> i32 {
     total
 }
 
+fn notice_equipped_item(st: &mut BorgState, slot: i32) -> bool {
+    use crate::track_r::equipment_item::EquipmentItem;
+
+    // The note can refer to another slot's live description.
+    let item = &st.items.items[slot as usize];
+    let needs_id = borg_item_note_needs_id(st, item);
+    let mut traits = Traits(&mut st.borg.trait_);
+    let notice = crate::track_r::equipment_item(
+        EquipmentItem::from_item(item, slot, needs_id),
+        |index| traits[index],
+    );
+    let scan_modifiers = notice.scan_modifiers();
+    for write in notice.writes() {
+        traits.apply_write(write);
+    }
+    scan_modifiers
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -805,39 +823,12 @@ fn borg_notice_equipment(st: &mut BorgState) {
     /* Scan the usable inventory */
     let class = t(st, BI_CLASS);
     for i in wield..total {
-        // A pure read of the note (it may point into another slot's
-        // `desc`, as C's pointer does), taken before the field borrows;
-        // nothing below changes an item before C's test.
-        let needs_id = borg_item_note_needs_id(st, &st.items.items[i as usize]);
+        if !notice_equipped_item(st, i) {
+            continue;
+        }
         let BorgState { borg, items, .. } = &mut *st;
         let item = &mut items.items[i as usize];
         let mut t = Traits(&mut borg.trait_);
-
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* track first uncursable item */
-        if item.uncursable {
-            t[BI_WHERE_CURSED] |= BORG_EQUIP as i32;
-            if t[BI_FIRST_CURSED] == 0 {
-                t[BI_FIRST_CURSED] = i + 1;
-            }
-        }
-
-        /* skip cursed non-artifacts */
-        if cursed_nonartifact(item) {
-            continue;
-        }
-
-        /* total up the weight of the items */
-        t[BI_WEIGHT] += i32::from(borg_item_weight(item));
-
-        if needs_id {
-            t[BI_ALL_NEED_ID] += 1;
-            t[BI_WORN_NEED_ID] += 1;
-        }
 
         let m = |k: u32| i32::from(item.modifiers[k as usize]);
         let known = |k: u32| i32::from(p.obj_k_modifiers[k as usize]);
@@ -2715,6 +2706,93 @@ mod tests {
         assert_eq!(st.borg.activation, [0, 2, 1, 0, 0]);
         assert_eq!(t(&st, BI_ASTFMAGI), 17);
         assert!(borg_equips_item(&mut st, 1, false));
+    }
+
+    // The donor's slot-admission block from 07af1400, with continues
+    // recorded as false. The curse and weight helpers are expanded here.
+    fn donor_equipped_item(
+        item: &borg_item,
+        i: i32,
+        needs_id: bool,
+        mut t: Traits<'_>,
+    ) -> bool {
+        /* Skip empty items */
+        if item.iqty == 0 {
+            return false;
+        }
+
+        /* track first uncursable item */
+        if item.uncursable {
+            t[BI_WHERE_CURSED] |= BORG_EQUIP as i32;
+            if t[BI_FIRST_CURSED] == 0 {
+                t[BI_FIRST_CURSED] = i + 1;
+            }
+        }
+
+        /* skip cursed non-artifacts */
+        if item.art_idx == 0 && !item.uncursable && item.cursed {
+            return false;
+        }
+
+        /* total up the weight of the items */
+        t[BI_WEIGHT] += i32::from((i32::from(item.iqty) * i32::from(item.weight)) as i16);
+
+        if needs_id {
+            t[BI_ALL_NEED_ID] += 1;
+            t[BI_WORN_NEED_ID] += 1;
+        }
+        true
+    }
+
+    #[test]
+    fn equipped_item_adapter_matches_the_donor_on_30000_inputs() {
+        let mut seed = 0xc13fa9a902a6328f;
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.items.items = vec![blank_item(); 12];
+        for case in 0..30_000 {
+            let slot = next_value(&mut seed, 12);
+            let mut item = blank_item();
+            item.iqty = next_value(&mut seed, 9) as u8;
+            item.weight = (next_value(&mut seed, 65_536) - 32_768) as i16;
+            item.cursed = next_value(&mut seed, 2) != 0;
+            item.uncursable = next_value(&mut seed, 2) != 0;
+            item.art_idx = next_value(&mut seed, 3) as u8;
+            item.needs_ident = next_value(&mut seed, 2) != 0;
+            item.ident = next_value(&mut seed, 2) != 0;
+            let mut expected = [0; BI_MAX as usize];
+            for index in [BI_WHERE_CURSED, BI_FIRST_CURSED, BI_WEIGHT, BI_ALL_NEED_ID, BI_WORN_NEED_ID] {
+                expected[index as usize] = next_value(&mut seed, 8);
+            }
+            st.borg.trait_.clone_from_slice(&expected);
+            st.items.items[slot as usize] = item;
+            let expected_admitted = donor_equipped_item(
+                &item, slot, !item.ident && item.needs_ident, Traits(&mut expected),
+            );
+            assert_eq!(notice_equipped_item(&mut st, slot), expected_admitted, "case {case}");
+            assert_eq!(st.borg.trait_, expected, "case {case}");
+        }
+    }
+
+    #[test]
+    fn equipped_item_adapter_reads_the_live_note_origin() {
+        use crate::borg_item::{set_item_note, NoteOrigin};
+
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.items.items = vec![blank_item(); 2];
+        st.items.items[1].iqty = 1;
+        set_item_note(&mut st.items.items[1], NoteOrigin::Item(0), 2);
+        for (index, byte) in b"{??}".iter().copied().enumerate() {
+            st.items.items[0].desc[index + 2] = byte as core::ffi::c_char;
+        }
+        assert!(notice_equipped_item(&mut st, 1));
+        assert_eq!(t(&st, BI_ALL_NEED_ID), 1);
+        assert_eq!(t(&st, BI_WORN_NEED_ID), 1);
+        st.items.items[0].desc[2] = 0;
+        assert!(notice_equipped_item(&mut st, 1));
+        assert_eq!(t(&st, BI_ALL_NEED_ID), 1);
+        assert_eq!(t(&st, BI_WORN_NEED_ID), 1);
     }
 
     // Copied from borg_trait.rs at donor a49552e2.
