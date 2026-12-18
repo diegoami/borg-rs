@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-464 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 270, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+460 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 266, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -281,10 +281,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vault` | `(in a check or command table: the table's signature)` |  | `borg_excavate_vault`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_far_250` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_vein` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_visit_shops` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_flow_shop_entry`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_empty_handed` | `(in a check or command table: the table's signature)` |  | `borg_wear_stuff` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_wear_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |

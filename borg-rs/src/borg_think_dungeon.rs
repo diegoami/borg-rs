@@ -38,7 +38,7 @@ use crate::borg_flow_kill::{
 };
 use crate::borg_flow_misc::{
     borg_flow_recover, borg_flow_shop_entry, borg_flow_spastic, borg_flow_vault,
-    borg_flow_vein, borg_twitchy,
+    borg_flow_vein, borg_twitchy, flow_vein_at_check_end,
 };
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::{borg_delete_take, borg_flow_take};
@@ -267,12 +267,12 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "morgoth_glyph", run: Run::Draws(dungeon_morgoth_glyph) },
     Check { name: "continue_take_near", run: Run::ReadsDraws(dungeon_continue_take_near) },
     Check { name: "take_near_5", run: Run::Draws(dungeon_take_near_5) },
-    Check { name: "vein_near_5", run: Run::Draws(dungeon_vein_near_5) },
+    Check { name: "vein_near_5", run: Run::ReadsDraws(dungeon_vein_near_5) },
     Check { name: "continue_kill_near", run: Run::ReadsDraws(dungeon_continue_kill_near) },
     Check { name: "kill_near_20", run: Run::Draws(dungeon_kill_near_20) },
     Check { name: "continue_take_mid", run: Run::ReadsDraws(dungeon_continue_take_mid) },
     Check { name: "take_mid_10", run: Run::Draws(dungeon_take_mid_10) },
-    Check { name: "vein_mid_10", run: Run::Draws(dungeon_vein_mid_10) },
+    Check { name: "vein_mid_10", run: Run::ReadsDraws(dungeon_vein_mid_10) },
     Check { name: "continue_kill", run: Run::ReadsDraws(dungeon_continue_kill) },
     Check { name: "continue_vault_first", run: Run::ReadsDraws(dungeon_continue_vault_first) },
     Check { name: "kill_aim", run: Run::Draws(dungeon_kill_aim) },
@@ -285,7 +285,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "drop_slow", run: Run::Plain(dungeon_drop_slow) },
     Check { name: "continue_take_far", run: Run::ReadsDraws(dungeon_continue_take_far) },
     Check { name: "take_far_250", run: Run::Draws(dungeon_take_far_250) },
-    Check { name: "vein_far_250", run: Run::Draws(dungeon_vein_far_250) },
+    Check { name: "vein_far_250", run: Run::ReadsDraws(dungeon_vein_far_250) },
     Check { name: "leave_level_goal", run: Run::Draws(dungeon_leave_level_goal) },
     Check { name: "power_dive", run: Run::Draws(dungeon_power_dive) },
     Check { name: "continue_misc", run: Run::ReadsDraws(dungeon_continue_misc) },
@@ -296,7 +296,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "vault", run: Run::Draws(dungeon_vault) },
     Check { name: "kill_old", run: Run::Draws(dungeon_kill_old) },
     Check { name: "take_old", run: Run::Draws(dungeon_take_old) },
-    Check { name: "vein_old", run: Run::Draws(dungeon_vein_old) },
+    Check { name: "vein_old", run: Run::ReadsDraws(dungeon_vein_old) },
     Check { name: "dark_close", run: Run::Draws(dungeon_dark_close) },
     Check { name: "leave_level_unless_scumming", run: Run::Draws(dungeon_leave_level_unless_scumming) },
     Check { name: "dark_far", run: Run::Draws(dungeon_dark_far) },
@@ -384,6 +384,48 @@ mod engine_free_tests {
         assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][57]), (7, 0));
         assert!(matches!(st.cmds.recorded().as_slice(), [Command::Move(_)]));
         assert!(st.cmds.records().is_empty());
+    }
+
+    #[test]
+    fn the_vein_check_commits_the_take_goal_before_forgetting_an_object() {
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_terrain_h::FEAT_QUARTZ_K;
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_DIG as usize] = 100;
+        st.core.cfg[BORG_VERBOSE as usize] = 1;
+        let east = loc { x: 51, y: 30 };
+        let vein = loc { x: 52, y: 30 };
+        st.cave.grid_mut(vein).feat = FEAT_QUARTZ_K as u8;
+        st.flow_misc.track_vein.num = 1;
+        st.flow_misc.track_vein.x[0] = vein.x;
+        st.flow_misc.track_vein.y[0] = vein.y;
+        st.takes.takes[1] = crate::borg_flow_take::BorgTake {
+            kidx: KindIdx(1), x: 51, y: 30, ..Default::default()
+        };
+        st.takes.cnt = 1;
+        st.takes.nxt = 2;
+        st.cave.grid_mut(east).take = 1;
+        let before = st.log.pending().len();
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "vein_near_5").unwrap();
+        assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][52]), (2, 0));
+        assert_eq!(st.borg.goal.g, east);
+        assert_eq!(st.borg.goal.type_0, 0);
+        assert_eq!((st.takes.cnt, st.cave.grid(east).take), (0, 0));
+        assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+        let notes = st.log.pending();
+        let notes = &notes[before..];
+        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert_eq!(notes[0], "# Flowing toward vein at cost 2");
+        assert!(notes[1].starts_with("# Walking onto and deleting a '"), "{notes:?}");
+        assert!(notes[2].starts_with("# Forgetting an object '"), "{notes:?}");
     }
 
     /// The check of the table that acts on `st`, as `borg_think_dungeon`

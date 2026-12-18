@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-379 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 55, could take its parts: 18, hands on the whole state: 275, reads more than 3 parts: 31.
+384 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 59, could take its parts: 18, hands on the whole state: 276, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -59,6 +59,10 @@ borrow, a name defined in several places or called another way).
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_recall` | `st.borg`, `st.log` | `borg_recall` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitchy` |  | `borg_twitchy` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_use_things` |  | `borg_use_things` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_far_250` |  | `flow_vein_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_mid_10` |  | `flow_vein_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_near_5` |  | `flow_vein_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vein_old` |  | `flow_vein_at_check_end` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_viewing_delay` | `st.cfg`, `st.game` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_wait_for_recall` | `st.borg`, `st.cmds`, `st.log` | `borg_danger` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_wear_recharge` |  | `borg_wear_recharge` | table |
@@ -286,6 +290,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vein_map` | `st.borg`, `st.cave`, `st.flow`, `st.flow_misc`, `st.stairs` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_flow_cost_stair`, `borg_flow_spread`, `enqueue_temp` |  |
 | borg_flow_misc.rs | `borg_twitchy` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.item_val`, `st.log` | `afraid`, `borg_activate_item`, `borg_read_scroll`, `borg_safe_to_phase`, `borg_shadow_shift`, `borg_spell_fail` |  |
 | borg_flow_misc.rs | `enqueue_temp` |  | `borg_flow_enqueue_grid` | name shared with another function or method |
+| borg_flow_misc/borg_flow_misc_flows.rs | `flow_vein_at_check_end` |  | `borg_flow_vein_map`, `flow_start`, `with_work` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `recover_grid_ok` | `st.borg`, `st.cave`, `st.game` | `borg_check_rest`, `borg_happy_grid_bold` |  |
 | borg_flow_stairs.rs | `borg_flow_cost_stair` | `st.flow`, `st.stairs` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
 | borg_flow_stairs.rs | `borg_flow_stair_both_map` | `st.borg`, `st.flow`, `st.stairs` | `borg_flow_spread`, `enqueue_stairs` |  |
