@@ -391,6 +391,8 @@ pub enum Record {
     /// example clearing the shop goals after using an item, or forgetting
     /// the flow after a retreat step.
     Goal(crate::borg_goal::GoalChange),
+    /// The committed cost map and goal kind, written before the first step.
+    FlowCommit { costs: crate::borg_flow::BorgData, kind: i16 },
     /// The Borg tried an unknown item (`borg.trying_unknown = true`, O19)
     TryingUnknown,
     /// The Borg did something that may bounce (`borg.antibounce_count++`,
@@ -560,6 +562,10 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::SeeInv(turns) => st.borg.see_inv = turns,
         Record::ForgetMultiplierKill => st.borg.time.last_kill_mult = Default::default(),
         Record::Goal(change) => st.borg.goal.apply(change),
+        Record::FlowCommit { costs, kind } => {
+            crate::borg_flow::copy_data(&mut st.flow.data_flow, &costs);
+            st.borg.goal.flow(kind);
+        }
         Record::TryingUnknown => st.borg.trying_unknown = true,
         Record::Bounce => st.borg.antibounce_count = st.borg.antibounce_count.wrapping_add(1),
         Record::NeedsNewSea => st.glyph.needs_new_sea = true,

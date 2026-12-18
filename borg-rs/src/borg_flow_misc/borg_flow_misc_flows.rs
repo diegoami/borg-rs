@@ -10,11 +10,11 @@ use super::*;
 /// battle, a borg needs to heal up. He will attempt to heal up right where the
 /// fight was, but if he cannot, then he needs to retreat a bit. This will help
 /// him find a good safe place to hide.
-pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_flow_recover(st: &BorgState, dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_recover_map(st, w, dist)) else {
         return false;
     };
-    commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
+    crate::borg_flow::flow_start(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
 }
 
 /// The map of [`borg_flow_recover`] (Track O3, O17): `None` where the donor

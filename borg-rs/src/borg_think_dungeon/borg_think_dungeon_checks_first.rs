@@ -431,13 +431,10 @@ pub(super) fn dungeon_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw
     false
 }
 
-pub(super) fn dungeon_flow_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_flow_recover(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to find a grid which is safe and I can recover on it.  This
      * should work closely with borg_recover. */
-    if borg_flow_recover(st, 50, rng) {
-        return true;
-    }
-    false
+    borg_flow_recover(st, 50, rng)
 }
 
 pub(super) fn dungeon_perma_spell(st: &BorgState) -> bool {
