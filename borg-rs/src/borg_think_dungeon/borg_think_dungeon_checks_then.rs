@@ -140,12 +140,9 @@ pub(super) fn dungeon_continue_kill_near(st: &BorgState, rng: &mut dyn crate::rn
     false
 }
 
-pub(super) fn dungeon_kill_near_20(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_near_20(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close monster */
-    if borg_flow_kill(st, true, 20, rng) {
-        return true;
-    }
-    false
+    flow_kill_at_check_end(st, true, 20, rng)
 }
 
 pub(super) fn dungeon_continue_take_mid(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -430,12 +427,9 @@ pub(super) fn dungeon_vault(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
     false
 }
 
-pub(super) fn dungeon_kill_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Chase old monsters */
-    if borg_flow_kill(st, false, 250, rng) {
-        return true;
-    }
-    false
+    flow_kill_at_check_end(st, false, 250, rng)
 }
 
 pub(super) fn dungeon_take_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

@@ -476,6 +476,21 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_flow_kill/borg_flow_kill_flow.rs",
+        "fn": "flow_kill_at_check_end",
+        "reason": "Builds the monster flow using the same builder as the immediate path and records the commit and first step for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_near_20",
+        "reason": "The last action in this check is a monster flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_old",
+        "reason": "The last action in this check is a monster flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_flow/borg_flow_step.rs",
         "fn": "flow_start",
         "reason": "Logs the commit, snapshots the candidate costs, selects and attempts the first step, and records the result for a check that returns immediately"

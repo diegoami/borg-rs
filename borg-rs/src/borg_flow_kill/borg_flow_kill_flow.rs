@@ -35,6 +35,14 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     true
 }
 
+/// Start a monster flow as the final attempt in a dungeon check.
+pub(crate) fn flow_kill_at_check_end(st: &BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_kill_map(st, w, viewable, nearness)) else {
+        return false;
+    };
+    borg_flow::flow_start(st, &map, c"kill", i32::from(GOAL_KILL), rng)
+}
+
 /// The map of [`borg_flow_kill`] (Track O3, O17): `None` where the donor
 /// returned false before its commit.
 fn borg_flow_kill_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool, nearness: i32) -> Option<crate::borg_flow::FlowMap> {
