@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-452 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 258, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+447 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 253, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -103,7 +103,6 @@ signature does.
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_aim` | `st.borg.c` |  | `borg_flow_commit`, `borg_flow_old`, `borg_has_distance_attack` |
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_corridor` | `st.borg.status` |  | `borg_flow_commit`, `dig_to` |
-| borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_direct` |  |  | `dig_to_direct` |
 | borg_flow_kill/borg_flow_kill_records.rs | `borg_follow_kill` | `st.cave`, `st.kills.kills`, `st.work` |  | `borg_delete_kill`, `clear_goal_after_move` |
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_has_distance_attack` |  |  | `FightScratch::end_scoring` |
 | borg_flow_kill/borg_flow_kill_locate.rs | `borg_locate_kill` | `st.borg.goal`, `st.borg.need_see_invis`, `st.borg.need_shift_panel`, `st.borg.time`, `st.kills.kills`, `st.kills.race_count`, `st.work` |  | `borg_delete_take`, `borg_new_kill`, `borg_update_kill_new`, `borg_update_kill_old` |
@@ -112,7 +111,6 @@ signature does.
 | borg_flow_kill/borg_flow_kill_records.rs | `borg_sleep_kill` | `st.borg.goal`, `st.kills.kills`, `st.work` |  |  |
 | borg_flow_kill/borg_flow_kill_records.rs | `clear_goal_after_move` | `st.borg.goal` |  |  |
 | borg_flow_kill/borg_flow_kill_flow.rs | `dig_to` | `st.borg.status` |  | `borg_flow_commit`, `borg_flow_old` |
-| borg_flow_kill/borg_flow_kill_flow.rs | `dig_to_direct` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_kill.rs | `note_monster_id` | `st.borg.id` |  |  |
 | borg_flow_kill/borg_flow_kill_locate.rs | `observe_kill_diff` | `st.borg.time`, `st.kills.kills` |  | `borg_new_kill` |
 | borg_flow_kill/borg_flow_kill_locate.rs | `observe_kill_move` | `st.borg.goal`, `st.borg.time`, `st.cave`, `st.kills.kills`, `st.work` |  | `borg_update_kill_new`, `borg_update_kill_old`, `clear_goal_after_move` |
@@ -239,7 +237,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_correct_depth` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `prepared_null` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_dark_close` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_dark_far` | `(in a check or command table: the table's signature)` |  | `borg_flow_dark` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_dig_to_center` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_door_light` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_door_light_first` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_drop_hole` | `(in a check or command table: the table's signature)` |  | `borg_drop_hole` |
@@ -249,8 +246,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_jumpstart` | `(in a check or command table: the table's signature)`, `st.borg.mon`, `st.borg.near`, `st.kills.cnt`, `st.kills.nxt`, `st.takes.cnt`, `st.takes.nxt` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_aim` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_aim` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_kill_corridor` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_corridor` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_direct` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_direct_first` | `(in a check or command table: the table's signature)` |  | `borg_flow_kill_direct` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_goal` | `(in a check or command table: the table's signature)`, `st.borg.stair_less`, `st.borg.stair_more` |  | `borg_flow_old`, `borg_flow_stair_less`, `borg_flow_stair_more`, `legacy_sale_hold`, `prepared_null` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_or_scum` | `(in a check or command table: the table's signature)` |  | `borg_leave_level` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_leave_level_unless_scumming` | `(in a check or command table: the table's signature)` |  | `borg_leave_level` |

@@ -476,6 +476,21 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_direct_first",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_direct",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_dig_to_center",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_flow_take.rs",
         "fn": "flow_take_at_check_end",
         "reason": "Builds the object flow using the same builder as the immediate path and records the commit and first step for checks that end there"
@@ -804,8 +819,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 346,
-    "fn_ref_state": 335,
+    "fn_mut_state": 344,
+    "fn_ref_state": 337,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

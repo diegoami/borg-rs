@@ -304,12 +304,12 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "play_magic", run: Run::Reads(dungeon_play_magic) },
     Check { name: "door_light_first", run: Run::Plain(dungeon_door_light_first) },
     Check { name: "spastic_close", run: Run::Draws(dungeon_spastic_close) },
-    Check { name: "kill_direct_first", run: Run::Draws(dungeon_kill_direct_first) },
+    Check { name: "kill_direct_first", run: Run::ReadsDraws(dungeon_kill_direct_first) },
     Check { name: "wear_recharge", run: Run::Reads(dungeon_wear_recharge) },
     Check { name: "leave_level_or_scum", run: Run::Draws(dungeon_leave_level_or_scum) },
     Check { name: "door_light", run: Run::Plain(dungeon_door_light) },
     Check { name: "spastic", run: Run::Draws(dungeon_spastic) },
-    Check { name: "kill_direct", run: Run::Draws(dungeon_kill_direct) },
+    Check { name: "kill_direct", run: Run::ReadsDraws(dungeon_kill_direct) },
     Check { name: "wait_for_recall", run: Run::Reads(dungeon_wait_for_recall) },
     Check { name: "reset_stale_level", run: Run::Decides(dungeon_reset_stale_level) },
     Check { name: "no_retreat_5", run: Run::Decides(dungeon_no_retreat_5) },
@@ -323,7 +323,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "twitch_teleport", run: Run::Plain(dungeon_twitch_teleport) },
     Check { name: "twitch_recall", run: Run::Reads(dungeon_twitch_recall) },
     Check { name: "jumpstart", run: Run::Plain(dungeon_jumpstart) },
-    Check { name: "dig_to_center", run: Run::Draws(dungeon_dig_to_center) },
+    Check { name: "dig_to_center", run: Run::ReadsDraws(dungeon_dig_to_center) },
     Check { name: "twitchy", run: Run::ReadsDraws(dungeon_twitchy) },
 ];
 
@@ -528,6 +528,49 @@ mod engine_free_tests {
                     assert_eq!(deferred.borg.goal.type_0, 0);
                     assert_eq!(deferred.takes.cnt, 0);
                     assert_eq!(deferred.cmds.recorded(), [Command::Move(Dir(6))]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_direct_digging_checks_keep_the_map_after_a_failed_step() {
+        use crate::borg_headers::borg_trait_h::{BI_DIG, BI_FOOD};
+        use crate::borg_types::{Dir, RaceIdx};
+        use crate::headers::list_terrain_h::FEAT_CLOSED;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        for name in ["kill_direct_first", "kill_direct", "dig_to_center"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+            for door in [false, true] {
+                let mut st = crate::test_state::warrior_in_a_room();
+                st.borg.trait_[BI_DIG as usize] = 100;
+                st.borg.trait_[BI_FOOD as usize] = 3;
+                st.borg.times_twitch = 5;
+                st.borg.avoidance = 1000;
+                st.borg.goal.flow(super::GOAL_KILL as i16);
+                crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+                if door {
+                    st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                }
+                let before = st.log.pending().len();
+                // The first randint0(100) is zero, so a closed door refuses the step.
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                let acted = check.run.call(&mut st, &mut rng, &mut Recorded::default());
+                assert_eq!(acted, !door, "{name}, door={door}: {:?}", &st.log.pending()[before..]);
+                assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][53]), (3, 0), "{name}");
+                assert_eq!(st.borg.goal.g, east, "{name}");
+                assert_eq!(st.log.pending()[before], "# Flowing toward kill direct at cost 3");
+                if door {
+                    assert_eq!(st.borg.goal.type_0, 0);
+                    assert!(st.cmds.recorded().is_empty());
+                    assert_eq!(rng.value, 12_345);
+                } else {
+                    assert_eq!(i32::from(st.borg.goal.type_0), super::GOAL_DIGGING);
+                    assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+                    assert_eq!(rng.value, 0);
                 }
             }
         }
