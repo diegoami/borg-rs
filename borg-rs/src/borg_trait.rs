@@ -54,10 +54,7 @@ use crate::headers::list_mon_race_flags_h::{
     RF_ANIMAL, RF_DEMON, RF_DRAGON, RF_EVIL, RF_GIANT, RF_ORC, RF_TROLL, RF_UNDEAD,
 };
 use crate::headers::list_object_flags_h::*;
-use crate::headers::list_object_modifiers_h::{
-    OBJ_MOD_BLOWS, OBJ_MOD_DAM_RED, OBJ_MOD_INFRA, OBJ_MOD_LIGHT, OBJ_MOD_MIGHT, OBJ_MOD_MOVES,
-    OBJ_MOD_SEARCH, OBJ_MOD_SHOTS, OBJ_MOD_SPEED, OBJ_MOD_STEALTH, OBJ_MOD_TUNNEL,
-};
+use crate::headers::list_object_modifiers_h::OBJ_MOD_BLOWS;
 use crate::headers::list_options_h::OPT_birth_percent_damage;
 use crate::headers::list_player_flags_h::{PF_BLESS_WEAPON, PF_BRAVERY_30, PF_FAST_SHOT};
 use crate::headers::list_player_timed_h::*;
@@ -75,9 +72,8 @@ use crate::headers::player_h::{
 };
 use crate::engine;
 use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
+use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
-
-const CLASS_NECROMANCER: i32 = 4;
 
 /// `BORG_DIG` (borg-flow.h): the digging skill below which a digger is
 /// not worth carrying.
@@ -772,8 +768,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
     let cb = engine::player_class_info();
     let p = engine::player_notice();
 
-    let mut extra_shots = 0i32;
-    let mut extra_might = 0i32;
+    use crate::track_r::equipment_modifiers::{EquipmentModifiers, LauncherBonuses};
+
+    let mut launcher_bonuses = LauncherBonuses::default();
 
     /* Start with a single shot per turn */
     let my_num_fire = 1i32;
@@ -852,8 +849,6 @@ fn borg_notice_equipment(st: &mut BorgState) {
         let item = &mut items.items[i as usize];
         let mut t = Traits(&mut borg.trait_);
 
-        let m = |k: u32| i32::from(item.modifiers[k as usize]);
-
         let brands = crate::track_r::weapon_brands::WeaponBrands::from_item(
             &item.brands, crate::track_r::PATCHED_V17,
         );
@@ -864,67 +859,12 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_W_IMPACT] = 1;
         }
 
-        /* Affect infravision */
-        t[BI_INFRA] += m(OBJ_MOD_INFRA);
-
-        /* Affect stealth */
-        t[BI_STL] += m(OBJ_MOD_STEALTH);
-
-        /* Affect searching ability (factor of five) */
-        t[BI_SRCH] += m(OBJ_MOD_SEARCH) * 5;
-
-        /* weapons of digging type get a special bonus */
-        let mut dig = 0;
-        if u32::from(item.tval) == TV_DIGGING {
-            if of_has(&item.flags, OF_DIG_1) {
-                dig = 1;
-            } else if of_has(&item.flags, OF_DIG_2) {
-                dig = 2;
-            } else if of_has(&item.flags, OF_DIG_3) {
-                dig = 3;
-            }
-        }
-        dig += m(OBJ_MOD_TUNNEL);
-
-        /* Affect digging (factor of 20) */
-        t[BI_DIG] += dig * 20;
-
-        /* Affect speed */
-        t[BI_SPEED] += m(OBJ_MOD_SPEED);
-
-        /* Affect blows (not from primary weapon) */
-        if i != wield {
-            t[BI_EXTRA_BLOWS] += m(OBJ_MOD_BLOWS);
-        }
-
-        /* Boost shots */
-        extra_shots += m(OBJ_MOD_SHOTS);
-
-        /* Boost might */
-        extra_might += m(OBJ_MOD_MIGHT);
-
-        if i != wield + 5 || of_has(&item.flags, OF_NO_FUEL) || item.timeout != 0 {
-            /* Item makes player glow or has a light radius  */
-            t[BI_LIGHT] += m(OBJ_MOD_LIGHT);
-
-            /* LIGHT_2 and LIGHT_3 */
-            if of_has(&item.flags, OF_LIGHT_2) {
-                t[BI_LIGHT] += 2;
-            } else if of_has(&item.flags, OF_LIGHT_3) {
-                t[BI_LIGHT] += 3;
-            }
-
-            /* people with "unlight" can use radius 1 light artifacts */
-            if m(OBJ_MOD_LIGHT) > 0 && class == CLASS_NECROMANCER {
-                t[BI_LIGHT] -= 1;
-            }
-        }
-
-        /* Boost mod moves */
-        t[BI_MOD_MOVES] += m(OBJ_MOD_MOVES);
-
-        /* Boost damage reduction */
-        t[BI_DAM_RED] += m(OBJ_MOD_DAM_RED);
+        crate::track_r::equipment_modifiers(
+            EquipmentModifiers::from_item(item, i, wield, class),
+            &mut launcher_bonuses,
+            |write| t.apply_write(write),
+            of_has,
+        );
 
         /* Various flags */
         for (flag, bi) in [
@@ -1287,7 +1227,15 @@ fn borg_notice_equipment(st: &mut BorgState) {
          * typed policy. The fast shot flag is read only when a bow is held, as
          * before. */
         let out = crate::track_r::bow_shots(
-            Bow::from_sources(item, item_val, |index| t[index], hold, extra_might, extra_shots, my_num_fire),
+            Bow::from_sources(
+                item,
+                item_val,
+                |index| t[index],
+                hold,
+                launcher_bonuses.might,
+                launcher_bonuses.shots,
+                my_num_fire,
+            ),
             || engine::player_has(PF_FAST_SHOT),
         );
         for write in out.writes() {
