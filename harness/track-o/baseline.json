@@ -476,6 +476,26 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "spastic_plan",
+        "reason": "Selects a secret-door search target and builds a flow shared by immediate and deferred callers, or reports arrival"
+      },
+      {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "flow_spastic_at_check_end",
+        "reason": "Records a secret-door search arrival or a search target and flow for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_spastic_close",
+        "reason": "The check returns immediately after attempting a secret-door search. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_spastic",
+        "reason": "The check returns immediately after attempting a secret-door search. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
         "fn": "dungeon_kill_direct_first",
         "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"

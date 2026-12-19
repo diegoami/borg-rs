@@ -495,12 +495,9 @@ pub(super) fn dungeon_door_light_first(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_spastic_close(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_spastic_close(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Search for secret doors */
-    if borg_flow_spastic(st, false, rng) {
-        return true;
-    }
-    false
+    flow_spastic_at_check_end(st, false, rng)
 }
 
 pub(super) fn dungeon_kill_direct_first(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -543,12 +540,9 @@ pub(super) fn dungeon_door_light(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_spastic(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_spastic(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Search for secret doors */
-    if borg_flow_spastic(st, true, rng) {
-        return true;
-    }
-    false
+    flow_spastic_at_check_end(st, true, rng)
 }
 
 pub(super) fn dungeon_kill_direct(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
