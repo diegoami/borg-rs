@@ -621,8 +621,8 @@ pub fn flow_continue(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -
 /// Commit a candidate flow and try its first step as the last action in a
 /// check. The step uses the candidate cost map and goal while the executor
 /// holds the commit for application after the check.
-pub(crate) fn flow_start(st: &BorgState, map: &FlowMap, who: &CStr, kind: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    if !note_flow_commit(&st.log, map.cost_at(st.borg.c), Some(who.to_bytes())) {
+pub(crate) fn flow_start(st: &BorgState, map: &FlowMap, who: &[u8], kind: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    if !note_flow_commit(&st.log, map.cost_at(st.borg.c), Some(who)) {
         return false;
     }
 

@@ -1068,7 +1068,7 @@ mod tests {
         let before = st.log.pending().len();
         let mut rng = crate::rng::QuickRng { value: 7 };
 
-        assert!(!flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        assert!(!flow_start(&st, &map, b"Recover Grid", GOAL_RECOVER, &mut rng));
         assert!(st.cmds.records().is_empty());
         assert!(st.cmds.recorded().is_empty());
         assert_eq!(st.log.pending().len(), before);
@@ -1095,7 +1095,7 @@ mod tests {
         let before = st.log.pending().len();
         let mut rng = crate::rng::QuickRng { value: 7 };
 
-        assert!(flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        assert!(flow_start(&st, &map, b"Recover Grid", GOAL_RECOVER, &mut rng));
         // The donor draws once for the second equal-cost town step.
         // Seed 7 rolls 1 from randint0(2), keeping the east step.
         assert_eq!(rng.value, 0xcc6c_5534);
@@ -1135,7 +1135,7 @@ mod tests {
         let before = st.log.pending().len();
         let mut rng = crate::rng::QuickRng { value: 7 };
 
-        assert!(!flow_start(&st, &map, c"Recover Grid", GOAL_RECOVER, &mut rng));
+        assert!(!flow_start(&st, &map, b"Recover Grid", GOAL_RECOVER, &mut rng));
         let records = st.cmds.records();
         assert!(matches!(&records[0], Record::FlowCommit { kind: RECOVERY_KIND, .. }));
         // A recovery step considers digging and forgets the goal when it
