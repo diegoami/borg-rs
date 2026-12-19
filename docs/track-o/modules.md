@@ -111,8 +111,8 @@ part's mutable borrow.
 ## borg_execute.rs
 
 - owns: `st.cmds`
-- writes: `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.io`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.msgs`, `st.projection.target_loc`, `st.store_sell`, `st.takes`, `st.takes.takes`, `st.work` (3 functions take the state mutably)
-- reads: `st.cmds`, `st.core`, `st.fight_attack`, `st.flow`, `st.flow_misc`, `st.glyph`, `st.item_use`, `st.log`, `st.magic`, `st.projection`
+- writes: `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow_misc`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.io`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.msgs`, `st.projection.target_loc`, `st.store_sell`, `st.takes`, `st.takes.takes`, `st.work` (3 functions take the state mutably)
+- reads: `st.cmds`, `st.core`, `st.fight_attack`, `st.flow`, `st.glyph`, `st.item_use`, `st.log`, `st.magic`, `st.projection`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_io.rs`
 - game: engine (1 uses)
@@ -193,7 +193,7 @@ part's mutable borrow.
 ## borg_flow_misc.rs
 
 - owns: `st.flow_misc`
-- writes: `st.cave`, `st.flow_misc`, `st.flow_misc.spastic_x`, `st.flow_misc.spastic_y`, `st.light`, `st.light.glow_n` (8 functions take the state mutably)
+- writes: `st.cave`, `st.flow_misc`, `st.light`, `st.light.glow_n` (8 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.update`
 - records: `st.cmds`, `st.log`, `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (the flow work)`
 - views: `Means`
@@ -531,7 +531,7 @@ part's mutable borrow.
 ## borg_think_dungeon.rs
 
 - owns: `st.think_dungeon`
-- writes: `st.borg.avoidance`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.status`, `st.borg.time`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.kills.cnt`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt`, `st.work` (56 functions take the state mutably)
+- writes: `st.borg.avoidance`, `st.borg.goal`, `st.borg.mon`, `st.borg.near`, `st.borg.stair_less`, `st.borg.stair_more`, `st.borg.status`, `st.borg.time`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_vein`, `st.glyph.track`, `st.kills.cnt`, `st.kills.nxt`, `st.stairs.less`, `st.stairs.more`, `st.takes.cnt`, `st.takes.nxt`, `st.work` (54 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.flow`, `st.flow_misc`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.takes`
 - records: `st.cmds`, `st.log`
 - lends the state to: `borg_caution.rs`, `borg_fight_attack.rs`, `borg_fight_defend.rs`, `borg_flow.rs`, `borg_flow_dark.rs`, `borg_flow_glyph.rs`, `borg_flow_kill.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_io.rs`, `borg_item_wear.rs`, `borg_junk.rs`, `borg_prepared.rs`, `borg_recover.rs`, `borg_store_sell.rs`, `borg_think.rs`, `borg_think_dungeon_util.rs`, `borg_think_store.rs`, `borg_town_live.rs`, `borg_trait.rs`, `borg_trip.rs`, `engine.rs`

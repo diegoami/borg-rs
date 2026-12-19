@@ -38,7 +38,7 @@ use crate::borg_flow_kill::{
 };
 use crate::borg_flow_misc::{
     borg_flow_recover, borg_flow_shop_entry, borg_flow_spastic, borg_flow_vault,
-    borg_flow_vein, borg_twitchy, flow_vein_at_check_end,
+    borg_flow_vein, borg_twitchy, flow_spastic_at_check_end, flow_vein_at_check_end,
 };
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
 use crate::borg_flow_take::{borg_delete_take, borg_flow_take, flow_take_at_check_end};
@@ -303,12 +303,12 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "visit_shops", run: Run::Draws(dungeon_visit_shops) },
     Check { name: "play_magic", run: Run::Reads(dungeon_play_magic) },
     Check { name: "door_light_first", run: Run::Plain(dungeon_door_light_first) },
-    Check { name: "spastic_close", run: Run::Draws(dungeon_spastic_close) },
+    Check { name: "spastic_close", run: Run::ReadsDraws(dungeon_spastic_close) },
     Check { name: "kill_direct_first", run: Run::ReadsDraws(dungeon_kill_direct_first) },
     Check { name: "wear_recharge", run: Run::Reads(dungeon_wear_recharge) },
     Check { name: "leave_level_or_scum", run: Run::Draws(dungeon_leave_level_or_scum) },
     Check { name: "door_light", run: Run::Plain(dungeon_door_light) },
-    Check { name: "spastic", run: Run::Draws(dungeon_spastic) },
+    Check { name: "spastic", run: Run::ReadsDraws(dungeon_spastic) },
     Check { name: "kill_direct", run: Run::ReadsDraws(dungeon_kill_direct) },
     Check { name: "wait_for_recall", run: Run::Reads(dungeon_wait_for_recall) },
     Check { name: "reset_stale_level", run: Run::Decides(dungeon_reset_stale_level) },
@@ -541,7 +541,7 @@ mod engine_free_tests {
         use crate::headers::z_type_h::loc;
 
         let east = loc { x: 51, y: 30 };
-        for name in ["kill_direct_first", "kill_direct", "dig_to_center"] {
+        for name in ["kill_direct_first", "kill_direct"] {
             let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
             assert!(matches!(check.run, super::Run::ReadsDraws(_)));
             for door in [false, true] {
@@ -574,6 +574,112 @@ mod engine_free_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn direct_digging_targets_the_map_center_after_jumpstart() {
+        use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::borg_types::{Dir, RaceIdx};
+        use crate::headers::list_terrain_h::FEAT_FLOOR;
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let center = loc { x: AUTO_MAX_X / 2, y: AUTO_MAX_Y / 2 };
+        st.borg.c = loc { x: center.x - 3, y: center.y };
+        st.game.player_grid = st.borg.c;
+        st.borg.trait_[BI_DIG as usize] = 100;
+        for y in center.y - 2..=center.y + 2 {
+            for x in center.x - 4..=center.x + 1 {
+                st.cave.grid_mut(loc { x, y }).feat = FEAT_FLOOR as u8;
+            }
+        }
+        crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+        assert!(!super::dungeon_jumpstart(&mut st));
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "dig_to_center").unwrap();
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 0 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!(st.log.pending()[before], "# Flowing toward center direct at cost 3");
+        assert_eq!(st.flow.data_flow[center.y as usize][center.x as usize], 0);
+        assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+    }
+
+    #[test]
+    fn secret_door_search_records_arrival_even_when_the_check_returns_false() {
+        use crate::headers::z_type_h::loc;
+
+        for name in ["spastic_close", "spastic"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::ReadsDraws(decide) = check.run else {
+                panic!("{name} must record its writes");
+            };
+            let mut st = crate::test_state::warrior_in_a_room();
+            let at = st.borg.c;
+            let east = loc { x: at.x + 1, y: at.y };
+            st.flow_misc.spastic_x = at.x as u8;
+            st.flow_misc.spastic_y = at.y as u8;
+            st.cave.grid_mut(at).xtra = 99;
+            st.cave.grid_mut(east).xtra = 100;
+            let before = st.log.pending().len();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            assert!(!decide(&st, &mut rng));
+            assert_eq!(st.cave.grid(at).xtra, 99);
+            assert_eq!(st.cmds.records(), [crate::borg_execute::Record::SpasticSearch(at)]);
+            assert_eq!(&st.log.pending()[before..], ["# Spastic Searching at (50,30)...value:99"]);
+
+            crate::borg_execute::apply_records(&mut st);
+            assert_eq!((st.flow_misc.spastic_x, st.flow_misc.spastic_y), (0, 0));
+            assert_eq!(st.cave.grid(at).xtra, 104);
+            assert_eq!(st.cave.grid(east).xtra, 100);
+            assert!(st.cmds.recorded().is_empty());
+        }
+    }
+
+    #[test]
+    fn brave_secret_door_search_applies_arrival_immediately() {
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let at = st.borg.c;
+        st.flow_misc.spastic_x = at.x as u8;
+        st.flow_misc.spastic_y = at.y as u8;
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                st.cave.grid_mut(loc { x, y }).xtra = 40;
+            }
+        }
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(!crate::borg_flow_misc::borg_flow_spastic(&mut st, true, &mut rng));
+        assert_eq!((st.flow_misc.spastic_x, st.flow_misc.spastic_y), (0, 0));
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                assert_eq!(st.cave.grid(loc { x, y }).xtra, 45, "grid ({x},{y})");
+            }
+        }
+        assert!(st.cmds.records().is_empty());
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(&st.log.pending()[before..], ["# Spastic Searching at (50,30)...value:40"]);
+    }
+
+    #[cfg(not(feature = "vanilla-angband"))]
+    #[test]
+    fn secret_door_search_records_the_target_before_the_flow_commit() {
+        use crate::borg_execute::Record;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        assert!(super::flow_spastic_at_check_end(&st, true, &mut rng));
+        let records = st.cmds.records();
+        let [Record::SpasticTarget(at), Record::FlowCommit { .. }, ..] = records.as_slice() else {
+            panic!("expected the search target before the flow commit");
+        };
+        assert_ne!(*at, st.borg.c);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!((i32::from(st.flow_misc.spastic_x), i32::from(st.flow_misc.spastic_y)), (at.x, at.y));
+        assert_eq!(st.flow.data_flow[at.y as usize][at.x as usize], 0);
     }
 
     /// The check of the table that acts on `st`, as `borg_think_dungeon`

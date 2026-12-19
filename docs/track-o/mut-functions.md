@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-447 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 253, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+445 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 251, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -116,7 +116,7 @@ signature does.
 | borg_flow_kill/borg_flow_kill_locate.rs | `observe_kill_move` | `st.borg.goal`, `st.borg.time`, `st.cave`, `st.kills.kills`, `st.work` |  | `borg_update_kill_new`, `borg_update_kill_old`, `clear_goal_after_move` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_light` | `st.light`, `st.light.glow_n` |  | `commit_and_step` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_shop_entry` |  |  | `borg_flow_old`, `flow_commit` |
-| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_spastic` | `st.cave`, `st.flow_misc.spastic_x`, `st.flow_misc.spastic_y` |  | `commit_and_step` |
+| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_spastic` | `st.cave`, `st.flow_misc` |  | `commit_and_step` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vault` |  |  | `commit_and_step` |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vein` |  |  | `commit_and_step` |
 | borg_flow_misc.rs | `commit_and_step` |  |  | `borg_flow_commit`, `borg_flow_old` |
@@ -260,8 +260,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_remove_stuff` | `(in a check or command table: the table's signature)` |  | `borg_remove_stuff` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_repair_rings` | `(in a check or command table: the table's signature)` |  | `borg_wear_rings` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_return_to_stair` | `(in a check or command table: the table's signature)` |  | `borg_flow_old`, `borg_flow_stair_both`, `borg_flow_stair_less` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_spastic` | `(in a check or command table: the table's signature)` |  | `borg_flow_spastic` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_spastic_close` | `(in a check or command table: the table's signature)` |  | `borg_flow_spastic` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_stair_hug` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_flow_old`, `borg_flow_stair_less` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_stair_scum` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_think_stair_scum` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_swap_rings` | `(in a check or command table: the table's signature)` |  | `borg_swap_rings` |
@@ -346,7 +344,7 @@ signature does.
 |---|---|---|---|---|
 | borg_execute.rs | `apply_commands` |  |  | `borg_keypress`, `write_record` |
 | borg_execute.rs | `apply_records` |  |  | `write_record` |
-| borg_execute.rs | `write_record` | `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.io`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.msgs`, `st.projection.target_loc`, `st.store_sell`, `st.takes`, `st.takes.takes`, `st.work` |  |  |
+| borg_execute.rs | `write_record` | `st.borg`, `st.borg.antibounce_count`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.trying_unknown`, `st.borg.when_shift_panel`, `st.buy`, `st.cave`, `st.core.cfg`, `st.fight_attack.successful_target`, `st.fight_attack.target_closest`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow_misc`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.io`, `st.item_use.when_last_quaff`, `st.kills`, `st.kills.nasties_count`, `st.magic.magics`, `st.msgs`, `st.projection.target_loc`, `st.store_sell`, `st.takes`, `st.takes.takes`, `st.work` |  |  |
 | borg_io.rs | `borg_bell_impl` |  |  | `borg_oops` |
 | borg_io.rs | `borg_flush` | `st.io.key_tail`, `st.io.queued_direction` |  | `apply_commands` |
 | borg_io.rs | `borg_free_io` | `st.io.key_history`, `st.io.key_queue` |  | `apply_commands` |
