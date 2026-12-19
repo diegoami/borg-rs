@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-384 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 59, could take its parts: 18, hands on the whole state: 276, reads more than 3 parts: 31.
+387 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 61, could take its parts: 18, hands on the whole state: 277, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -45,6 +45,8 @@ borrow, a name defined in several places or called another way).
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_dump_quiver` |  | `borg_dump_quiver` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_enchant` |  | `borg_enchanting` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_flow_recover` |  | `borg_flow_recover` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_near_20` |  | `flow_kill_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_kill_old` |  | `flow_kill_at_check_end` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_learn_spells` |  | `borg_play_magic` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_leash` | `st.borg`, `st.log`, `st.stairs` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_no_retreat_10` |  |  | table, unused |
@@ -280,6 +282,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow_kill/borg_flow_kill_flow.rs | `borg_flow_kill_map` | `st.borg`, `st.cave`, `st.cfg`, `st.flow`, `st.game`, `st.kills`, `st.stairs` | `borg_danger`, `borg_flow_enqueue_grid`, `borg_flow_far_from_stairs`, `borg_flow_spread` |  |
 | borg_flow_kill/borg_flow_kill_near.rs | `borg_shoot_scoot_safe` | `st.borg`, `st.cave`, `st.game`, `st.kills`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_danger`, `borg_danger_one_kill` |  |
 | borg_flow_kill/borg_flow_kill_flow.rs | `dig_to_direct_map` | `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_kill/borg_flow_kill_flow.rs | `flow_kill_at_check_end` |  | `borg_flow_kill_map`, `flow_start`, `with_work` |  |
 | borg_flow_misc.rs | `borg_check_rest` | `st.borg`, `st.cave`, `st.cmds`, `st.danger`, `st.game`, `st.kills` | `borg_danger`, `borg_danger_one_kill` |  |
 | borg_flow_misc.rs | `borg_flow_far_from_stairs` | `st.borg` | `borg_flow_far_from_stairs_dist` |  |
 | borg_flow_misc.rs | `borg_flow_far_from_stairs_dist` | `st.borg` | `borg_flow_cost_stair` |  |

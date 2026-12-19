@@ -34,7 +34,7 @@ use crate::borg_flow_dark::borg_flow_dark;
 use crate::borg_flow_glyph::borg_flow_glyph;
 use crate::borg_flow_kill::{
     borg_delete_kill, borg_flow_kill, borg_flow_kill_aim, borg_flow_kill_corridor,
-    borg_flow_kill_direct, borg_near_monster_type,
+    borg_flow_kill_direct, borg_near_monster_type, flow_kill_at_check_end,
 };
 use crate::borg_flow_misc::{
     borg_flow_recover, borg_flow_shop_entry, borg_flow_spastic, borg_flow_vault,
@@ -269,7 +269,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "take_near_5", run: Run::Draws(dungeon_take_near_5) },
     Check { name: "vein_near_5", run: Run::ReadsDraws(dungeon_vein_near_5) },
     Check { name: "continue_kill_near", run: Run::ReadsDraws(dungeon_continue_kill_near) },
-    Check { name: "kill_near_20", run: Run::Draws(dungeon_kill_near_20) },
+    Check { name: "kill_near_20", run: Run::ReadsDraws(dungeon_kill_near_20) },
     Check { name: "continue_take_mid", run: Run::ReadsDraws(dungeon_continue_take_mid) },
     Check { name: "take_mid_10", run: Run::Draws(dungeon_take_mid_10) },
     Check { name: "vein_mid_10", run: Run::ReadsDraws(dungeon_vein_mid_10) },
@@ -294,7 +294,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "continue_bore", run: Run::ReadsDraws(dungeon_continue_bore) },
     Check { name: "continue_vault", run: Run::ReadsDraws(dungeon_continue_vault) },
     Check { name: "vault", run: Run::Draws(dungeon_vault) },
-    Check { name: "kill_old", run: Run::Draws(dungeon_kill_old) },
+    Check { name: "kill_old", run: Run::ReadsDraws(dungeon_kill_old) },
     Check { name: "take_old", run: Run::Draws(dungeon_take_old) },
     Check { name: "vein_old", run: Run::ReadsDraws(dungeon_vein_old) },
     Check { name: "dark_close", run: Run::Draws(dungeon_dark_close) },
@@ -426,6 +426,43 @@ mod engine_free_tests {
         assert_eq!(notes[0], "# Flowing toward vein at cost 2");
         assert!(notes[1].starts_with("# Walking onto and deleting a '"), "{notes:?}");
         assert!(notes[2].starts_with("# Forgetting an object '"), "{notes:?}");
+    }
+
+    #[test]
+    fn the_monster_checks_match_the_immediate_flow() {
+        use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_FOOD};
+        use crate::borg_types::RaceIdx;
+
+        let setup = || {
+            let mut st = crate::test_state::warrior_in_a_room();
+            // A level 20 Borg can pursue the monster without an up stair.
+            st.borg.trait_[BI_CLEVEL as usize] = 20;
+            st.borg.trait_[BI_FOOD as usize] = 3;
+            crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+            st
+        };
+
+        for (name, viewable, nearness) in [("kill_near_20", true, 20), ("kill_old", false, 250)] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+            let mut immediate = setup();
+            let mut old_rng = crate::rng::QuickRng { value: 7 };
+            assert!(super::borg_flow_kill(&mut immediate, viewable, nearness, &mut old_rng));
+            crate::borg_execute::apply_records(&mut immediate);
+
+            let mut deferred = setup();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            assert!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()));
+            assert_eq!(i32::from(deferred.borg.goal.type_0), super::GOAL_KILL);
+            assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+            assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+            assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+            assert!(matches!(deferred.cmds.recorded().as_slice(), [Command::Move(_)]));
+            assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+            assert_eq!(deferred.log.pending(), immediate.log.pending());
+            assert_eq!(rng.value, old_rng.value);
+        }
     }
 
     /// The check of the table that acts on `st`, as `borg_think_dungeon`
