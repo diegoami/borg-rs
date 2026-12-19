@@ -636,6 +636,34 @@ mod engine_free_tests {
         }
     }
 
+    #[test]
+    fn brave_secret_door_search_applies_arrival_immediately() {
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let at = st.borg.c;
+        st.flow_misc.spastic_x = at.x as u8;
+        st.flow_misc.spastic_y = at.y as u8;
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                st.cave.grid_mut(loc { x, y }).xtra = 40;
+            }
+        }
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(!crate::borg_flow_misc::borg_flow_spastic(&mut st, true, &mut rng));
+        assert_eq!((st.flow_misc.spastic_x, st.flow_misc.spastic_y), (0, 0));
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                assert_eq!(st.cave.grid(loc { x, y }).xtra, 45, "grid ({x},{y})");
+            }
+        }
+        assert!(st.cmds.records().is_empty());
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(&st.log.pending()[before..], ["# Spastic Searching at (50,30)...value:40"]);
+    }
+
     #[cfg(not(feature = "vanilla-angband"))]
     #[test]
     fn secret_door_search_records_the_target_before_the_flow_commit() {
