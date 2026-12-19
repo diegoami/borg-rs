@@ -516,10 +516,31 @@ fn spread_to_temp(st: &BorgState, w: &mut crate::borg_flow::FlowWork, nearness: 
 ///
 /// Note that objects under the player are always deleted
 pub fn borg_flow_take(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    if !crate::borg_flow::with_work(st, |st, w| take_select(st, w, viewable, nearness)) {
+    let Some(map) = take_map(st, viewable, nearness) else {
+        return false;
+    };
+    if !borg_flow::borg_flow_commit(st, &map, c"item", i32::from(GOAL_TAKE)) {
         return false;
     }
-    take_flow(st, viewable, nearness, rng)
+    borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng)
+}
+
+/// Start an object flow as the final attempt in a dungeon check.
+pub(crate) fn flow_take_at_check_end(st: &BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = take_map(st, viewable, nearness) else {
+        return false;
+    };
+    borg_flow::flow_start(st, &map, c"item", i32::from(GOAL_TAKE), rng)
+}
+
+/// Select the targets and spread their flow while holding the same scratch loan.
+fn take_map(st: &BorgState, viewable: bool, nearness: i32) -> Option<borg_flow::FlowMap> {
+    crate::borg_flow::with_work(st, |st, w| {
+        if !take_select(st, w, viewable, nearness) {
+            return None;
+        }
+        Some(spread_to_temp(st, w, nearness, true, viewable, false))
+    })
 }
 
 /// The object selection of `borg_flow_take`: fills `borg_temp_*`; false when
@@ -642,24 +663,6 @@ fn take_select(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: boo
 
     /* Nothing to take */
     w.temp_n != 0
-}
-
-/// The flow part of `borg_flow_take`, after `take_select`.
-fn take_flow(st: &mut BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let map = crate::borg_flow::with_work(st, |st, w| spread_to_temp(st, w, nearness, true, viewable, false));
-
-    /* Attempt to Commit the flow */
-    if !borg_flow::borg_flow_commit(st, &map, c"item", i32::from(GOAL_TAKE)) {
-        return false;
-    }
-
-    /* Take one step */
-    if !borg_flow::borg_flow_old(st, i32::from(GOAL_TAKE), rng) {
-        return false;
-    }
-
-    /* Success */
-    true
 }
 
 /// Prepare to "flow" towards special objects to "take"

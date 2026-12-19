@@ -120,12 +120,9 @@ pub(super) fn dungeon_continue_take_near(st: &BorgState, rng: &mut dyn crate::rn
     false
 }
 
-pub(super) fn dungeon_take_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_near_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, false, 5, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 5, rng)
 }
 
 pub(super) fn dungeon_vein_near_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -153,12 +150,9 @@ pub(super) fn dungeon_continue_take_mid(st: &BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_take_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_mid_10(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, false, 10, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 10, rng)
 }
 
 pub(super) fn dungeon_vein_mid_10(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -260,12 +254,9 @@ pub(super) fn dungeon_continue_take_far(st: &BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_take_far_250(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_far_250(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a (viewable) object */
-    if borg_flow_take(st, true, 250, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, true, 250, rng)
 }
 
 pub(super) fn dungeon_vein_far_250(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -432,12 +423,9 @@ pub(super) fn dungeon_kill_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -
     flow_kill_at_check_end(st, false, 250, rng)
 }
 
-pub(super) fn dungeon_take_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Chase old objects */
-    if borg_flow_take(st, false, 250, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 250, rng)
 }
 
 pub(super) fn dungeon_vein_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

@@ -41,7 +41,7 @@ use crate::borg_flow_misc::{
     borg_flow_vein, borg_twitchy, flow_vein_at_check_end,
 };
 use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
-use crate::borg_flow_take::{borg_delete_take, borg_flow_take};
+use crate::borg_flow_take::{borg_delete_take, borg_flow_take, flow_take_at_check_end};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_think::{Check, Run};
 use crate::borg_io::borg_note;
@@ -251,7 +251,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "swap_rings", run: Run::Plain(dungeon_swap_rings) },
     Check { name: "wear_rings", run: Run::Plain(dungeon_wear_rings) },
     Check { name: "continue_take_first", run: Run::ReadsDraws(dungeon_continue_take_first) },
-    Check { name: "take_close_5", run: Run::Draws(dungeon_take_close_5) },
+    Check { name: "take_close_5", run: Run::ReadsDraws(dungeon_take_close_5) },
     Check { name: "repair_rings", run: Run::Plain(dungeon_repair_rings) },
     Check { name: "remove_stuff", run: Run::Plain(dungeon_remove_stuff) },
     Check { name: "dump_quiver", run: Run::Reads(dungeon_dump_quiver) },
@@ -266,12 +266,12 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "flee_level", run: Run::Draws(dungeon_flee_level) },
     Check { name: "morgoth_glyph", run: Run::Draws(dungeon_morgoth_glyph) },
     Check { name: "continue_take_near", run: Run::ReadsDraws(dungeon_continue_take_near) },
-    Check { name: "take_near_5", run: Run::Draws(dungeon_take_near_5) },
+    Check { name: "take_near_5", run: Run::ReadsDraws(dungeon_take_near_5) },
     Check { name: "vein_near_5", run: Run::ReadsDraws(dungeon_vein_near_5) },
     Check { name: "continue_kill_near", run: Run::ReadsDraws(dungeon_continue_kill_near) },
     Check { name: "kill_near_20", run: Run::ReadsDraws(dungeon_kill_near_20) },
     Check { name: "continue_take_mid", run: Run::ReadsDraws(dungeon_continue_take_mid) },
-    Check { name: "take_mid_10", run: Run::Draws(dungeon_take_mid_10) },
+    Check { name: "take_mid_10", run: Run::ReadsDraws(dungeon_take_mid_10) },
     Check { name: "vein_mid_10", run: Run::ReadsDraws(dungeon_vein_mid_10) },
     Check { name: "continue_kill", run: Run::ReadsDraws(dungeon_continue_kill) },
     Check { name: "continue_vault_first", run: Run::ReadsDraws(dungeon_continue_vault_first) },
@@ -284,7 +284,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "drop_hole", run: Run::Plain(dungeon_drop_hole) },
     Check { name: "drop_slow", run: Run::Plain(dungeon_drop_slow) },
     Check { name: "continue_take_far", run: Run::ReadsDraws(dungeon_continue_take_far) },
-    Check { name: "take_far_250", run: Run::Draws(dungeon_take_far_250) },
+    Check { name: "take_far_250", run: Run::ReadsDraws(dungeon_take_far_250) },
     Check { name: "vein_far_250", run: Run::ReadsDraws(dungeon_vein_far_250) },
     Check { name: "leave_level_goal", run: Run::Draws(dungeon_leave_level_goal) },
     Check { name: "power_dive", run: Run::Draws(dungeon_power_dive) },
@@ -295,7 +295,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "continue_vault", run: Run::ReadsDraws(dungeon_continue_vault) },
     Check { name: "vault", run: Run::Draws(dungeon_vault) },
     Check { name: "kill_old", run: Run::ReadsDraws(dungeon_kill_old) },
-    Check { name: "take_old", run: Run::Draws(dungeon_take_old) },
+    Check { name: "take_old", run: Run::ReadsDraws(dungeon_take_old) },
     Check { name: "vein_old", run: Run::ReadsDraws(dungeon_vein_old) },
     Check { name: "dark_close", run: Run::Draws(dungeon_dark_close) },
     Check { name: "leave_level_unless_scumming", run: Run::Draws(dungeon_leave_level_unless_scumming) },
@@ -462,6 +462,74 @@ mod engine_free_tests {
             assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
             assert_eq!(deferred.log.pending(), immediate.log.pending());
             assert_eq!(rng.value, old_rng.value);
+        }
+    }
+
+    #[test]
+    fn the_object_checks_match_immediate_pickup_and_respect_visibility() {
+        use crate::borg_cave_view::BORG_VIEW;
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
+        use crate::borg_headers::borg_trait_h::BI_CLEVEL;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_LIGHT;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let setup = |visible| {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.trait_[BI_CLEVEL as usize] = 20;
+            st.borg.goal.flow(super::GOAL_KILL as i16);
+            st.core.cfg[BORG_VERBOSE as usize] = 1;
+            st.takes.takes[1] = crate::borg_flow_take::BorgTake {
+                kidx: KindIdx(1), x: 51, y: 30, tval: TV_LIGHT as i32, value: 5, ..Default::default()
+            };
+            st.takes.cnt = 1;
+            st.takes.nxt = 2;
+            let grid = st.cave.grid_mut(east);
+            grid.take = 1;
+            if visible {
+                grid.info |= BORG_VIEW;
+            } else {
+                grid.info &= !BORG_VIEW;
+            }
+            st
+        };
+
+        for (name, viewable, nearness) in [
+            ("take_close_5", true, 5),
+            ("take_near_5", false, 5),
+            ("take_mid_10", false, 10),
+            ("take_far_250", true, 250),
+            ("take_old", false, 250),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+            for visible in [true, false] {
+                let mut immediate = setup(visible);
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                let old_acted = super::borg_flow_take(&mut immediate, viewable, nearness, &mut old_rng);
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup(visible);
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                let acted = check.run.call(&mut deferred, &mut rng, &mut Recorded::default());
+                assert_eq!(acted, visible || !viewable, "{name}, visible={visible}");
+                assert_eq!(acted, old_acted);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.takes.cnt, immediate.takes.cnt);
+                assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take);
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+
+                if acted {
+                    assert_eq!(deferred.borg.goal.type_0, 0);
+                    assert_eq!(deferred.takes.cnt, 0);
+                    assert_eq!(deferred.cmds.recorded(), [Command::Move(Dir(6))]);
+                }
+            }
         }
     }
 

@@ -476,6 +476,36 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_flow_take.rs",
+        "fn": "flow_take_at_check_end",
+        "reason": "Builds the object flow using the same builder as the immediate path and records the commit and first step for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_take_close_5",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_near_5",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_mid_10",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_far_250",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_old",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_flow_kill/borg_flow_kill_flow.rs",
         "fn": "flow_kill_at_check_end",
         "reason": "Builds the monster flow using the same builder as the immediate path and records the commit and first step for checks that end there"
@@ -774,8 +804,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 347,
-    "fn_ref_state": 334,
+    "fn_mut_state": 346,
+    "fn_ref_state": 335,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,
