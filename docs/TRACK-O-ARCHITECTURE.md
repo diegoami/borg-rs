@@ -141,14 +141,18 @@ command log), `log` (the note log) and others.
 - **Starting a flow at the end of a check.** The recovery check and the
   standalone vein, monster, object, and direct digging checks return
   immediately after attempting the first step. `flow_start` selects that
-  step from the candidate costs and goal kind. It records an owned cost snapshot and
-  the goal kind ahead of the step's records. An unreachable map is rejected
-  before the commit. If the commit succeeds and the step fails, the
+  step from the candidate costs and goal kind. It records an owned cost
+  snapshot and the goal kind ahead of the step's records. An unreachable
+  map is rejected before the commit. If the commit succeeds and the step fails, the
   executor still installs the map and then clears the goal in donor order.
   The flow and step notes are emitted during the check. The vault and brave
   checks commit vein, monster, and object flows immediately. Each can try
   several flows within one check. A later attempt can read the goal or
   replace the committed map before the executor runs.
+- **Secret-door search.** The standalone checks record a new search target
+  before attempting the first step. On arrival, the executor clears the
+  target and increments search counts even though the check returns false.
+  The brave check applies both updates immediately so its fallback sees them.
   A room illumination or detection queues its "SELF:" message for the
   update phase (`borg_react`) through the executor (`react_after_check`,
   `Record::SelfMessage`); lights, darkness, wizard light and detections
