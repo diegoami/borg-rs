@@ -127,6 +127,7 @@ pub(crate) mod equipment_activations;
 pub(crate) mod equipment_item;
 pub(crate) mod equipment_stats_slays;
 pub(crate) mod equipment_modifiers;
+pub(crate) mod equipment_curses;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -483,6 +484,7 @@ enum Entry {
     EquipmentItem,
     EquipmentStatsSlays,
     EquipmentModifiers,
+    EquipmentCurses,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -839,6 +841,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentItem,
     Entry::EquipmentStatsSlays,
     Entry::EquipmentModifiers,
+    Entry::EquipmentCurses,
 ];
 
 impl Entry {
@@ -1197,6 +1200,7 @@ impl Entry {
             Self::EquipmentItem => "equipment_item",
             Self::EquipmentStatsSlays => "equipment_stats_slays",
             Self::EquipmentModifiers => "equipment_modifiers",
+            Self::EquipmentCurses => "equipment_curses",
         }
     }
 }
@@ -2937,6 +2941,14 @@ pub(crate) fn equipment_modifiers(
     has_flag: impl FnMut(&[u8], u32) -> bool,
 ) {
     decide(Entry::EquipmentModifiers, || input.apply(launcher, write, has_flag))
+}
+
+pub(crate) fn equipment_curses(
+    input: equipment_curses::EquipmentCurses<'_>,
+    write: impl FnMut(equipment_traits::Write),
+    has_flag: impl FnMut(&[u8], u32) -> bool,
+) {
+    decide(Entry::EquipmentCurses, || input.apply(write, has_flag))
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {
