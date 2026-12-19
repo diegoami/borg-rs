@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-387 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 61, could take its parts: 18, hands on the whole state: 277, reads more than 3 parts: 31.
+394 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 66, could take its parts: 18, hands on the whole state: 279, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -56,6 +56,11 @@ borrow, a name defined in several places or called another way).
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_play_magic` | `st.borg` | `borg_play_magic` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_recharge` |  | `borg_recharging` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_reset_stale_level` | `st.borg` |  | table |
+| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_take_close_5` |  | `flow_take_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_far_250` |  | `flow_take_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_mid_10` |  | `flow_take_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_near_5` |  | `flow_take_at_check_end` | table |
+| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_old` |  | `flow_take_at_check_end` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_test_stuff` |  | `borg_test_stuff` | table |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_twitch_flee` | `st.borg` |  | table |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_recall` | `st.borg`, `st.log` | `borg_recall` | table |
@@ -300,8 +305,10 @@ borrow, a name defined in several places or called another way).
 | borg_flow_stairs.rs | `borg_flow_stair_less_map` | `st.borg`, `st.flow`, `st.game`, `st.stairs` | `borg_flow_spread`, `enqueue_stairs` |  |
 | borg_flow_stairs.rs | `borg_prep_leave_level_spells` | `st.borg`, `st.cmds`, `st.log` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell_fail` |  |
 | borg_flow_stairs.rs | `enqueue_stairs` | `st.cave` | `borg_flow_enqueue_grid`, `track` |  |
+| borg_flow_take.rs | `flow_take_at_check_end` |  | `flow_start`, `take_map` |  |
 | borg_flow_take.rs | `scum_select` | `st.borg`, `st.cave`, `st.items`, `st.stairs`, `st.takes` | `borg_flow_far_from_stairs` |  |
 | borg_flow_take.rs | `spread_to_temp` | `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_take.rs | `take_map` |  | `spread_to_temp`, `take_select`, `with_work` |  |
 | borg_flow_take.rs | `take_select` | `st.borg`, `st.cave`, `st.cfg`, `st.flow`, `st.game`, `st.items`, `st.stairs`, `st.takes` | `borg_flow_cost_stair` |  |
 | borg_home_notice.rs | `borg_notice_home_as` |  | `borg_notice_home_aux` |  |
 | borg_inventory.rs | `borg_item_worth_id` | `st.store` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |

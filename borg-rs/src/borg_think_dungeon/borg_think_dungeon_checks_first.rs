@@ -372,12 +372,9 @@ pub(super) fn dungeon_continue_take_first(st: &BorgState, rng: &mut dyn crate::r
     false
 }
 
-pub(super) fn dungeon_take_close_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_close_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, true, 5, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, true, 5, rng)
 }
 
 pub(super) fn dungeon_repair_rings(st: &mut BorgState) -> bool {

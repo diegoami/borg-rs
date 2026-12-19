@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-458 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 264, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+452 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 258, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -127,14 +127,13 @@ signature does.
 | borg_flow_stairs.rs | `borg_flow_stair_more` |  |  | `borg_prepared_c`, `commit_and_step`, `legacy_sale_hold` |
 | borg_flow_stairs.rs | `commit_and_step` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_take.rs | `borg_delete_take` | `st.borg`, `st.cave`, `st.takes` |  |  |
-| borg_flow_take.rs | `borg_flow_take` |  |  | `take_flow` |
+| borg_flow_take.rs | `borg_flow_take` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_take.rs | `borg_flow_take_scum` |  |  | `scum_flow` |
 | borg_flow_take.rs | `borg_follow_take` |  |  | `borg_delete_take` |
 | borg_flow_take.rs | `borg_new_take` | `st.borg.goal`, `st.cave`, `st.takes.cnt`, `st.takes.nxt`, `st.takes.takes` |  | `borg_delete_take` |
 | borg_flow_take.rs | `observe_take_diff` | `st.takes.takes` |  | `borg_new_take` |
 | borg_flow_take.rs | `observe_take_move` | `st.borg.goal`, `st.cave`, `st.takes.takes` |  |  |
 | borg_flow_take.rs | `scum_flow` |  |  | `borg_flow_commit`, `borg_flow_old` |
-| borg_flow_take.rs | `take_flow` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_formulas.rs | `MeEnv::st` | `(hands out the state mutably)` |  |  |
 | borg_formulas.rs | `StEnv::st` | `(hands out the state mutably)` |  |  |
 | borg_formulas/borg_formulas_parse.rs | `borg_load_formulas_from` |  |  | `(an environment holding the state)` |
@@ -271,11 +270,6 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_stair_hug` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_flow_old`, `borg_flow_stair_less` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_stair_scum` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_think_stair_scum` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_swap_rings` | `(in a check or command table: the table's signature)` |  | `borg_swap_rings` |
-| borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_take_close_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_far_250` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_mid_10` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_near_5` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
-| borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_take_old` | `(in a check or command table: the table's signature)` |  | `borg_flow_take` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_phase` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_twitch_teleport` | `(in a check or command table: the table's signature)` |  |  |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_vault` | `(in a check or command table: the table's signature)` |  | `borg_excavate_vault`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein` |
