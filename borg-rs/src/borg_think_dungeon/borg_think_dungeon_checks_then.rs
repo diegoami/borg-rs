@@ -503,12 +503,9 @@ pub(super) fn dungeon_spastic_close(st: &mut BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_kill_direct_first(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_direct_first(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Flow directly to a monster if not able to be spastic */
-    if borg_flow_kill_direct(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, false, rng)
 }
 
 pub(super) fn dungeon_wear_recharge(st: &BorgState) -> bool {
@@ -554,12 +551,9 @@ pub(super) fn dungeon_spastic(st: &mut BorgState, rng: &mut dyn crate::rng::Draw
     false
 }
 
-pub(super) fn dungeon_kill_direct(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_direct(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Flow directly to a monster if not able to be spastic */
-    if borg_flow_kill_direct(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, false, rng)
 }
 
 pub(super) fn dungeon_wait_for_recall(st: &BorgState) -> bool {
@@ -779,12 +773,9 @@ pub(super) fn dungeon_jumpstart(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_dig_to_center(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_dig_to_center(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to dig to the center of the dungeon */
-    if borg_flow_kill_direct(st, true, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, true, rng)
 }
 
 pub(super) fn dungeon_twitchy(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

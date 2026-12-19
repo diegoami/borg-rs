@@ -133,16 +133,15 @@ command log), `log` (the note log) and others.
   because its next note's danger reads the grids the booted monsters held.
   O21 starts on the key queue: the direction a command will ask for
   (`borg_queue_direction`) is a record written with the command's keys, and
-  a step of a flow (`borg_play_step`) records what it changes; what is read
-  again when the step is not taken (the goal's kind and the object stepped
-  onto, in the same check; the goal's grid, in a later one) it returns to
-  `borg_flow_old`, which writes it at once (`Step`). A check that only
-  continues its flow and ends (`dungeon_continue_*`) records all of it
-  instead (`flow_continue`), so it only reads the state.
+  a step of a flow (`borg_play_step`) returns the goal aim, goal clear,
+  and any object to forget in a `Step`. On the immediate path,
+  `borg_flow_old` applies those writes at once so the rest of the check
+  can read them. A check that only continues its flow and ends
+  (`dungeon_continue_*`) records the same writes through `flow_continue`.
 - **Starting a flow at the end of a check.** The recovery check and the
-  standalone vein, monster, and object checks return immediately after
-  attempting the first step. `flow_start` selects that step from the
-  candidate costs and goal kind. It records an owned cost snapshot and
+  standalone vein, monster, object, and direct digging checks return
+  immediately after attempting the first step. `flow_start` selects that
+  step from the candidate costs and goal kind. It records an owned cost snapshot and
   the goal kind ahead of the step's records. An unreachable map is rejected
   before the commit. If the commit succeeds and the step fails, the
   executor still installs the map and then clears the goal in donor order.
