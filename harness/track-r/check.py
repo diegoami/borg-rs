@@ -90,7 +90,7 @@ ENTRIES = (
     "decurse_eligibility", "decurse_methods", "decurse_target",
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
-    "equipment_modifiers", "equipment_curses",
+    "equipment_modifiers", "equipment_curses", "equipment_defences",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -99,7 +99,7 @@ ENTRIES = (
 POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
-    "equipment_modifiers", "equipment_curses",
+    "equipment_modifiers", "equipment_curses", "equipment_defences",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
