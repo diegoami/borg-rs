@@ -866,124 +866,13 @@ fn borg_notice_equipment(st: &mut BorgState) {
             of_has,
         );
 
-        /* Various flags */
-        for (flag, bi) in [
-            (OF_SLOW_DIGEST, BI_SDIG),
-            (OF_AGGRAVATE, BI_CRSAGRV),
-            (OF_IMPAIR_HP, BI_CRSHPIMP),
-            (OF_IMPAIR_MANA, BI_CRSMPIMP),
-            (OF_AFRAID, BI_CRSFEAR),
-            (OF_DRAIN_EXP, BI_CRSDRAIN_XP),
-        ] {
-            if of_has(&item.flags, flag) {
-                t[bi] = 1;
-            }
-        }
-
-        /* curses that don't have flags or stat changes that are tracked
-         * elsewhere */
-        let c = |k: u32| item.curses[k as usize];
-        if c(BORG_CURSE_VULNERABILITY) {
-            t[BI_CRSVULN] = 1;
-        }
-        if c(BORG_CURSE_TELEPORTATION) {
-            t[BI_CRSTELE] = 1;
-        }
-        if c(BORG_CURSE_DULLNESS) {
-            t[BI_CRSDULL] = 1;
-        }
-        if c(BORG_CURSE_SICKLINESS) {
-            t[BI_CRSSICK] = 1;
-        }
-        if c(BORG_CURSE_ENVELOPING) {
-            t[BI_CRSENVELOPING] = 1;
-        }
-        if c(BORG_CURSE_IRRITATION) {
-            t[BI_CRSAGRV] = 1;
-            t[BI_CRSIRRITATION] = 1;
-        }
-        if c(BORG_CURSE_WEAKNESS) {
-            t[BI_CRSWEAK] = 1;
-        }
-        if c(BORG_CURSE_CLUMSINESS) {
-            t[BI_CRSCLUM] = 1;
-        }
-        if c(BORG_CURSE_SLOWNESS) {
-            t[BI_CRSSLOW] = 1;
-        }
-        if c(BORG_CURSE_ANNOYANCE) {
-            t[BI_CRSANNOY] = 1;
-        }
-        if c(BORG_CURSE_POISON) {
-            t[BI_CRSPOIS] = 1;
-        }
-        if c(BORG_CURSE_SIREN) {
-            t[BI_CRSSIREN] = 1;
-        }
-        if c(BORG_CURSE_HALLUCINATION) {
-            t[BI_CRSHALU] = 1;
-        }
-        if c(BORG_CURSE_PARALYSIS) {
-            t[BI_CRSPARA] = 1;
-        }
-        if c(BORG_CURSE_DEMON_SUMMON) {
-            t[BI_CRSSDEM] = 1;
-        }
-        if c(BORG_CURSE_DRAGON_SUMMON) {
-            t[BI_CRSSDRA] = 1;
-        }
-        if c(BORG_CURSE_UNDEAD_SUMMON) {
-            t[BI_CRSSUND] = 1;
-        }
-        if c(BORG_CURSE_IMPAIR_MANA_RECOVERY) {
-            t[BI_CRSMPIMP] = 1;
-        }
-        if c(BORG_CURSE_IMPAIR_HITPOINT_RECOVERY) {
-            t[BI_CRSHPIMP] = 1;
-        }
-        if c(BORG_CURSE_COWARDICE) {
-            t[BI_CRSFEAR] = 1;
-        }
-        if c(BORG_CURSE_STONE) {
-            t[BI_CRSSTONE] = 1;
-        }
-        if c(BORG_CURSE_ANTI_TELEPORTATION) {
-            t[BI_CRSNOTEL] = 1;
-        }
-        if c(BORG_CURSE_TREACHEROUS_WEAPON) {
-            t[BI_CRSTWEP] = 1;
-        }
-        if c(BORG_CURSE_BURNING_UP) {
-            t[BI_CRSFVULN] = 1;
-            t[BI_RCOLD] = 1;
-        }
-        if c(BORG_CURSE_CHILLED_TO_THE_BONE) {
-            t[BI_CRSCVULN] = 1;
-            t[BI_RFIRE] = 1;
-        }
-        if c(BORG_CURSE_STEELSKIN) {
-            t[BI_CRSSTEELSKIN] = 1;
-        }
-        if c(BORG_CURSE_AIR_SWING) {
-            t[BI_CRSAIRSWING] = 1;
-        }
-        if c(BORG_CURSE_UNKNOWN) {
-            t[BI_CRSUNKNO] = 1;
-        }
+        crate::track_r::equipment_curses(
+            crate::track_r::equipment_curses::EquipmentCurses::from_item(item),
+            |write| t.apply_write(write),
+            of_has,
+        );
 
         let r = |e: u32| i32::from(item.el_info[e as usize].res_level);
-        if r(ELEM_FIRE) == -1 {
-            t[BI_CRSFVULN] = 1;
-        }
-        if r(ELEM_ACID) == -1 {
-            t[BI_CRSAVULN] = 1;
-        }
-        if r(ELEM_COLD) == -1 {
-            t[BI_CRSCVULN] = 1;
-        }
-        if r(ELEM_ELEC) == -1 {
-            t[BI_CRSEVULN] = 1;
-        }
 
         for (flag, bi) in [
             (OF_REGEN, BI_REG),
