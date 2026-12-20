@@ -149,6 +149,9 @@ command log), `log` (the note log) and others.
   already at the shop entrance, the check queues a stay-in-place command.
   The low-light check tries a flow to permanently lit grids after its
   other escape attempts. The glow targets are local to that flow.
+  The standalone exploration checks defer methods 3 and 5, their final
+  attempts. Methods 1, 2, and 4 commit immediately before a possible
+  fallback.
   The vault and brave checks commit vein, monster, and object flows
   immediately. Each can try
   several flows within one check. A later attempt can read the goal or

@@ -161,7 +161,7 @@ part's mutable borrow.
 ## borg_flow_dark.rs
 
 - owns: nothing
-- writes: nothing (7 functions take the state mutably)
+- writes: nothing (5 functions take the state mutably)
 - reads: `st.borg`, `st.cave`, `st.flow`, `st.light`, `st.stairs`
 - records: `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (set_cost)`, `st.work (the flow work)`
 - views: `Means`

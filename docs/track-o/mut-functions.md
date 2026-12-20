@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-443 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 249, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+441 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 247, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -88,12 +88,10 @@ signature does.
 | borg_flow.rs | `borg_flow_commit` |  |  | `flow_commit` |
 | borg_flow/borg_flow_step.rs | `borg_flow_old` | `st.borg.goal`, `st.borg.time` |  | `borg_delete_take` |
 | borg_flow.rs | `flow_commit` | `st.borg.goal`, `st.flow.data_flow` |  |  |
-| borg_flow_dark.rs | `borg_flow_dark` |  |  | `borg_flow_dark_1`, `borg_flow_dark_2`, `borg_flow_dark_3`, `borg_flow_dark_4`, `borg_flow_dark_5` |
+| borg_flow_dark.rs | `borg_flow_dark` |  |  | `borg_flow_dark_1`, `borg_flow_dark_2`, `borg_flow_dark_4`, `commit_and_step` |
 | borg_flow_dark.rs | `borg_flow_dark_1` |  |  | `commit_and_step` |
 | borg_flow_dark.rs | `borg_flow_dark_2` |  |  | `commit_and_step` |
-| borg_flow_dark.rs | `borg_flow_dark_3` |  |  | `commit_and_step` |
 | borg_flow_dark.rs | `borg_flow_dark_4` |  |  | `commit_and_step` |
-| borg_flow_dark.rs | `borg_flow_dark_5` |  |  | `commit_and_step` |
 | borg_flow_dark.rs | `commit_and_step` |  |  | `borg_flow_commit`, `borg_flow_old` |
 | borg_flow_glyph.rs | `borg_flow_glyph` | `st.glyph.center_x`, `st.glyph.center_y`, `st.glyph.glyph_x`, `st.glyph.glyph_y`, `st.glyph.needs_new_sea` |  | `borg_flow_commit`, `borg_flow_old`, `track_new_glyph` |
 | borg_flow_glyph.rs | `track_new_glyph` | `st.glyph.track` |  |  |
