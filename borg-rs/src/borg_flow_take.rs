@@ -530,7 +530,7 @@ pub(crate) fn flow_take_at_check_end(st: &BorgState, viewable: bool, nearness: i
     let Some(map) = take_map(st, viewable, nearness) else {
         return false;
     };
-    borg_flow::flow_start(st, &map, c"item", i32::from(GOAL_TAKE), rng)
+    borg_flow::flow_start(st, &map, b"item", i32::from(GOAL_TAKE), rng)
 }
 
 /// Select the targets and spread their flow while holding the same scratch loan.

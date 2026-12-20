@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-402 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 18, hands on the whole state: 282, reads more than 3 parts: 31.
+403 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 18, hands on the whole state: 283, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -300,6 +300,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_recover` |  | `borg_flow_recover_map`, `flow_start`, `with_work` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_recover_map` | `st.borg`, `st.flow`, `st.game` | `borg_flow_spread`, `enqueue_temp`, `recover_grid_ok` |  |
 | borg_flow_misc.rs | `borg_flow_reverse` | `st.borg`, `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
+| borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_shop_entry` | `st.borg`, `st.cmds`, `st.flow`, `st.flow_misc`, `st.log` | `borg_flow_enqueue_grid`, `borg_flow_spread`, `flow_start`, `with_work` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vault_map` | `st.borg`, `st.cave`, `st.core`, `st.game` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_flow_spread`, `enqueue_temp` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `borg_flow_vein_map` | `st.borg`, `st.cave`, `st.flow`, `st.flow_misc`, `st.stairs` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_flow_cost_stair`, `borg_flow_spread`, `enqueue_temp` |  |
 | borg_flow_misc.rs | `borg_twitchy` | `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.item_val`, `st.log` | `afraid`, `borg_activate_item`, `borg_read_scroll`, `borg_safe_to_phase`, `borg_shadow_shift`, `borg_spell_fail` |  |

@@ -14,7 +14,7 @@ pub fn borg_flow_recover(st: &BorgState, dist: i32, rng: &mut dyn crate::rng::Dr
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_recover_map(st, w, dist)) else {
         return false;
     };
-    crate::borg_flow::flow_start(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
+    crate::borg_flow::flow_start(st, &map, b"Recover Grid", GOAL_RECOVER, rng)
 }
 
 /// The map of [`borg_flow_recover`] (Track O3, O17): `None` where the donor
@@ -154,7 +154,7 @@ pub(crate) fn flow_vein_at_check_end(st: &BorgState, viewable: bool, nearness: i
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_vein_map(st, w, viewable, nearness)) else {
         return false;
     };
-    crate::borg_flow::flow_start(st, &map, c"vein", GOAL_TAKE, rng)
+    crate::borg_flow::flow_start(st, &map, b"vein", GOAL_TAKE, rng)
 }
 
 /// The map of [`borg_flow_vein`] (Track O3, O17): `None` where the donor
@@ -349,7 +349,7 @@ pub(crate) fn flow_spastic_at_check_end(st: &BorgState, bored: bool, rng: &mut d
         }
         Some(SpasticPlan::Travel(at, map)) => {
             borg_record(&st.cmds, Record::SpasticTarget(at));
-            crate::borg_flow::flow_start(st, &map, c"spastic", GOAL_XTRA, rng)
+            crate::borg_flow::flow_start(st, &map, b"spastic", GOAL_XTRA, rng)
         }
         None => false,
     }
@@ -560,7 +560,7 @@ fn spastic_plan(st: &BorgState, bored: bool) -> Option<SpasticPlan> {
 }
 
 /// Prepare to "flow" towards a specific shop entry
-pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_flow_shop_entry(st: &BorgState, i: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Must be in town */
     if st.borg.tr(BI_CDEPTH) != 0 {
         return false;
@@ -587,28 +587,14 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
         return true;
     }
 
-    /* Clear the flow codes */
-    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
-
-    /* Enqueue the grid */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x }));
-
-    /* Spread the flow */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
-
-    /* Attempt to Commit the flow (as the store's feature name) */
+    let map = crate::borg_flow::with_work(st, |st, w| {
+        let mut map = borg_flow_clear(&st.flow, w);
+        borg_flow_enqueue_grid(st, w, &mut map, loc { x, y });
+        borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false);
+        map
+    });
     let name = crate::knowledge::store_feat_name(i as usize);
-    if !flow_commit(st, &map, Some(&name), GOAL_MISC) {
-        return false;
-    }
-
-    /* Take one step */
-    if !borg_flow_old(st, GOAL_MISC, rng) {
-        return false;
-    }
-
-    /* Success */
-    true
+    crate::borg_flow::flow_start(st, &map, &name, GOAL_MISC, rng)
 }
 
 /// Prepare to flow towards light

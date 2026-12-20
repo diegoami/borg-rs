@@ -193,7 +193,7 @@ part's mutable borrow.
 ## borg_flow_misc.rs
 
 - owns: `st.flow_misc`
-- writes: `st.cave`, `st.flow_misc`, `st.light`, `st.light.glow_n` (8 functions take the state mutably)
+- writes: `st.cave`, `st.flow_misc`, `st.light`, `st.light.glow_n` (7 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.update`
 - records: `st.cmds`, `st.log`, `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (the flow work)`
 - views: `Means`

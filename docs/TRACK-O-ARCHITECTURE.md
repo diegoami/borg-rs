@@ -139,14 +139,16 @@ command log), `log` (the note log) and others.
   can read them. A check that only continues its flow and ends
   (`dungeon_continue_*`) records the same writes through `flow_continue`.
 - **Starting a flow at the end of a check.** The recovery check and the
-  standalone vein, monster, object, and direct digging checks return
+  standalone vein, monster, object, direct digging, and shop-entry checks return
   immediately after attempting the first step. `flow_start` selects that
   step from the candidate costs and goal kind. It records an owned cost
   snapshot and the goal kind ahead of the step's records. An unreachable
   map is rejected before the commit. If the commit succeeds and the step fails, the
   executor still installs the map and then clears the goal in donor order.
-  The flow and step notes are emitted during the check. The vault and brave
-  checks commit vein, monster, and object flows immediately. Each can try
+  The flow and step notes are emitted during the check. When the Borg is
+  already at the shop entrance, the check queues a stay-in-place command.
+  The vault and brave checks commit vein, monster, and object flows
+  immediately. Each can try
   several flows within one check. A later attempt can read the goal or
   replace the committed map before the executor runs.
 - **Secret-door search.** The standalone checks record a new search target

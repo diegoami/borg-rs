@@ -40,7 +40,7 @@ pub(crate) fn flow_kill_at_check_end(st: &BorgState, viewable: bool, nearness: i
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_kill_map(st, w, viewable, nearness)) else {
         return false;
     };
-    borg_flow::flow_start(st, &map, c"kill", i32::from(GOAL_KILL), rng)
+    borg_flow::flow_start(st, &map, b"kill", i32::from(GOAL_KILL), rng)
 }
 
 /// The map of [`borg_flow_kill`] (Track O3, O17): `None` where the donor
@@ -797,5 +797,5 @@ fn dig_to_direct(st: &BorgState, at: loc, depth: i32, who: &CStr, rng: &mut dyn 
         borg_flow::borg_flow_spread(st, work, &mut map, depth, true, false, true, None, false);
         map
     });
-    borg_flow::flow_start(st, &map, who, GOAL_DIGGING, rng)
+    borg_flow::flow_start(st, &map, who.to_bytes(), GOAL_DIGGING, rng)
 }
