@@ -466,6 +466,88 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn the_shop_checks_match_the_immediate_flow() {
+        use crate::borg_flow::{borg_flow_clear, borg_flow_enqueue_grid, borg_flow_old, borg_flow_spread, flow_commit, with_work};
+        use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_FOOD};
+        use crate::borg_types::{Dir, ShopIdx};
+        use crate::headers::list_terrain_h::FEAT_STORE_GENERAL;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        for name in ["visit_shops", "bad_shape"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            for (reenter, blocked, expected_command) in [
+                (false, false, Some(Command::Move(Dir(6)))),
+                (false, true, None),
+                (true, false, Some(Command::StayInPlace)),
+            ] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room_knowing(
+                        |knowledge| {
+                            knowledge.store_feat_names = vec![b"General Store".to_vec()];
+                            knowledge.feat_shop[FEAT_STORE_GENERAL as usize] = true;
+                        },
+                        |_| {},
+                    );
+                    st.borg.trait_[BI_CDEPTH as usize] = 0;
+                    // Out of food, with no other condition for recovery to treat.
+                    st.borg.trait_[BI_FOOD as usize] = 0;
+                    st.borg.shop_override = Some(ShopIdx(0));
+                    let entrance = if reenter { st.borg.c } else { east };
+                    st.flow_misc.track_shop_x[0] = entrance.x;
+                    st.flow_misc.track_shop_y[0] = entrance.y;
+                    st.cave.grid_mut(entrance).feat = FEAT_STORE_GENERAL as u8;
+                    if blocked {
+                        // A player ghost lets the flow reach the entrance but refuses the step.
+                        st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+                        st.cave.grid_mut(entrance).kill = 1;
+                    }
+                    st
+                };
+
+                let mut immediate = setup();
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                if name == "bad_shape" {
+                    assert!(!crate::borg_recover::borg_recover(&mut immediate, &mut old_rng));
+                }
+                assert!(crate::borg_think_store::borg_choose_shop(&mut immediate));
+                assert!(!crate::borg_town_live::execute_outside(&mut immediate));
+                if reenter {
+                    crate::borg_io::borg_note(&immediate.log, "# Re-entering a shop");
+                    crate::borg_execute::borg_execute(&immediate.cmds, Command::StayInPlace);
+                } else {
+                    let map = with_work(&immediate, |st, work| {
+                        let mut map = borg_flow_clear(&st.flow, work);
+                        borg_flow_enqueue_grid(st, work, &mut map, east);
+                        borg_flow_spread(st, work, &mut map, 250, true, false, false, None, false);
+                        map
+                    });
+                    assert!(flow_commit(&mut immediate, &map, Some(b"General Store"), super::GOAL_MISC));
+                    assert_eq!(borg_flow_old(&mut immediate, super::GOAL_MISC, &mut old_rng), !blocked);
+                }
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), !blocked, "{name}");
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.cmds.recorded(), expected_command.as_slice());
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+                if blocked {
+                    assert_eq!(deferred.borg.goal.type_0, 0);
+                    assert_eq!(deferred.borg.goal.g, east);
+                    assert_eq!(deferred.flow.data_flow[30][50], 1);
+                    assert_eq!(deferred.flow.data_flow[30][51], 0);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_object_checks_match_immediate_pickup_and_respect_visibility() {
         use crate::borg_cave_view::BORG_VIEW;
         use crate::borg_headers::borg_h::BORG_VERBOSE;
