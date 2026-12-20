@@ -193,7 +193,7 @@ part's mutable borrow.
 ## borg_flow_misc.rs
 
 - owns: `st.flow_misc`
-- writes: `st.cave`, `st.flow_misc`, `st.light`, `st.light.glow_n` (7 functions take the state mutably)
+- writes: `st.cave`, `st.flow_misc` (6 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow`, `st.game`, `st.item_val`, `st.kills`, `st.log`, `st.stairs`, `st.update`
 - records: `st.cmds`, `st.log`, `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (the flow work)`
 - views: `Means`
@@ -545,7 +545,7 @@ part's mutable borrow.
 - reads: `st.act`, `st.borg`, `st.cmds`, `st.core`, `st.danger`, `st.flow_misc`, `st.game`, `st.item_val`, `st.items`, `st.log`, `st.prepared`, `st.stairs`, `st.think_dungeon`, `st.update`
 - records: `st.cmds`, `st.log`
 - views: `Means`
-- lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_item_wear.rs`, `borg_prepared.rs`, `borg_store_sell.rs`, `borg_trait.rs`, `borg_trip.rs`
+- lends the state to: `borg_flow.rs`, `borg_flow_stairs.rs`, `borg_flow_take.rs`, `borg_item_wear.rs`, `borg_prepared.rs`, `borg_store_sell.rs`, `borg_trait.rs`, `borg_trip.rs`
 - game: game view, knowledge table
 - takes: the generator
 
