@@ -2663,6 +2663,65 @@ mod tests {
         assert_eq!(t[BI_MULTIPLE_BONUSES], 13);
     }
 
+    #[test]
+    fn equipment_defences_adapter_binds_protection_resistance_and_sustain_traits() {
+        use crate::headers::list_elements_h::*;
+
+        let flags = [
+            (OF_REGEN, BI_REG),
+            (OF_TELEPATHY, BI_ESP),
+            (OF_SEE_INVIS, BI_SINV),
+            (OF_FEATHER, BI_FEATH),
+            (OF_FREE_ACT, BI_FRACT),
+            (OF_HOLD_LIFE, BI_HLIFE),
+            (OF_PROT_CONF, BI_RCONF),
+            (OF_PROT_BLIND, BI_RBLIND),
+            (OF_PROT_STUN, BI_PSTUN),
+            (OF_SUST_STR, BI_SSTR),
+            (OF_SUST_INT, BI_SINT),
+            (OF_SUST_WIS, BI_SWIS),
+            (OF_SUST_DEX, BI_SDEX),
+            (OF_SUST_CON, BI_SCON),
+        ];
+        let resistances = [
+            (ELEM_ACID, BI_RACID),
+            (ELEM_ELEC, BI_RELEC),
+            (ELEM_FIRE, BI_RFIRE),
+            (ELEM_COLD, BI_RCOLD),
+            (ELEM_POIS, BI_RPOIS),
+            (ELEM_SOUND, BI_RSND),
+            (ELEM_LIGHT, BI_RLITE),
+            (ELEM_DARK, BI_RDARK),
+            (ELEM_CHAOS, BI_RKAOS),
+            (ELEM_DISEN, BI_RDIS),
+            (ELEM_SHARD, BI_RSHRD),
+            (ELEM_NEXUS, BI_RNXUS),
+            (ELEM_NETHER, BI_RNTHR),
+        ];
+        let check_write = |item: &crate::borg_item::BorgItem, index: u32| {
+            let mut actual = [7; BI_MAX as usize];
+            let mut expected = actual;
+            expected[index as usize] = 1;
+            let mut temp = crate::borg::BorgTemp::default();
+
+            notice_equipment_defences(item, &mut Traits(&mut actual), &mut temp);
+
+            assert_eq!(actual, expected, "expected only trait {index} to change");
+            assert!(!temp.res_fire && !temp.res_acid && !temp.res_cold && !temp.res_elec);
+        };
+        for (flag, trait_index) in flags {
+            let mut item = blank_item();
+            let bit = (flag - 1) as usize;
+            item.flags[bit / 8] |= 1 << (bit % 8);
+            check_write(&item, trait_index);
+        }
+        for (element, trait_index) in resistances {
+            let mut item = blank_item();
+            item.el_info[element as usize].res_level = 1;
+            check_write(&item, trait_index);
+        }
+    }
+
     // Copied from borg_trait.rs at donor a49552e2.
     const BORG_ADJ_DEX_TA: [i32; 38] = [
         -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 7, 8, 9, 9,
