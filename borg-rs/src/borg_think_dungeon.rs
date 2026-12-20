@@ -429,6 +429,61 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn low_light_check_records_a_flow_even_when_the_first_step_fails() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::{BI_LIGHT, BI_RECALL};
+        use crate::borg_types::Dir;
+        use crate::headers::z_type_h::loc;
+
+        const BORG_GLOW: u16 = 0x02;
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "light").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("expected the low-light check to use the drawing runner");
+        };
+        let east = loc { x: 51, y: 30 };
+        for (lit, blocked) in [(false, false), (true, false), (true, true)] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.trait_[BI_LIGHT as usize] = 0;
+            st.borg.trait_[BI_RECALL as usize] = 1;
+            let light_slot = crate::borg_item::inven_wield() as usize + 5;
+            st.items.items[light_slot].timeout = 1;
+            st.core.w_y = 20;
+            for y in 26..=34 {
+                for grid in st.cave.row_mut(y) {
+                    grid.info &= !BORG_GLOW;
+                }
+            }
+            if lit {
+                st.cave.grid_mut(east).info |= BORG_GLOW;
+            }
+            if blocked {
+                st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+                st.cave.grid_mut(east).kill = 1;
+            }
+            let before = st.log.pending().len();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+
+            assert_eq!(decide(&mut st, &mut rng), lit && !blocked);
+            assert_eq!(st.flow.data_flow[30][51], 255);
+            assert_eq!(st.cmds.records().iter().any(|record| matches!(record,
+                Record::FlowCommit { costs, kind }
+                    if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 1 && costs[30][51] == 0
+            )), lit);
+            crate::borg_execute::apply_records(&mut st);
+            assert_eq!(st.borg.goal.type_0, if lit && !blocked { super::GOAL_FLEE as i16 } else { 0 });
+            if lit {
+                assert_eq!(st.borg.goal.g, east);
+                assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][51]), (1, 0));
+                assert!(st.log.pending()[before..].iter().any(|note| note == "# Flowing toward a lighted area at cost 1"));
+            } else {
+                assert_eq!(st.flow.data_flow[30][51], 255);
+            }
+            let expected = (lit && !blocked).then_some(Command::Move(Dir(6)));
+            assert_eq!(st.cmds.recorded(), expected.as_slice());
+        }
+    }
+
+    #[test]
     fn the_monster_checks_match_the_immediate_flow() {
         use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_FOOD};
         use crate::borg_types::RaceIdx;

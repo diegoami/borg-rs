@@ -27,7 +27,7 @@ use crate::borg_projection::borg_los;
 use crate::headers::z_type_h::loc;
 use crate::state::BorgState;
 
-/// Size of the light/glow arrays (`AUTO_LIGHT_MAX`).
+/// Maximum number of grids tracked for personal light or a flow to permanent light.
 pub const AUTO_LIGHT_MAX: usize = 1536;
 
 /// Necromancer class index in the Borg's class table.
@@ -39,9 +39,7 @@ const CLASS_NECROMANCER: i32 = 4;
 pub const BORG_LIGHT: u16 = 0x10;
 
 /// The sets of grids marked as `BORG_LIGHT` (`borg_light_n`,
-/// `borg_light_x`, `borg_light_y`) and as `BORG_GLOW` (`borg_glow_n`,
-/// `borg_glow_x`, `borg_glow_y`; filled by `borg_flow_light()` in
-/// borg-flow-misc.c). The player grid is always entry 0 of the light set
+/// `borg_light_x`, `borg_light_y`). The player grid is always entry 0 of the light set
 /// after `borg_update_light()` when the player has a light.
 pub struct LightState {
     /// `borg_light_n`
@@ -50,12 +48,6 @@ pub struct LightState {
     pub light_x: Vec<u8>,
     /// `borg_light_y`
     pub light_y: Vec<u8>,
-    /// `borg_glow_n`
-    pub glow_n: i16,
-    /// `borg_glow_x`
-    pub glow_x: Vec<u8>,
-    /// `borg_glow_y`
-    pub glow_y: Vec<u8>,
 }
 
 impl Default for LightState {
@@ -64,9 +56,6 @@ impl Default for LightState {
             light_n: 0,
             light_x: vec![0; AUTO_LIGHT_MAX],
             light_y: vec![0; AUTO_LIGHT_MAX],
-            glow_n: 0,
-            glow_x: vec![0; AUTO_LIGHT_MAX],
-            glow_y: vec![0; AUTO_LIGHT_MAX],
         }
     }
 }

@@ -147,6 +147,8 @@ command log), `log` (the note log) and others.
   executor still installs the map and then clears the goal in donor order.
   The flow and step notes are emitted during the check. When the Borg is
   already at the shop entrance, the check queues a stay-in-place command.
+  The low-light check tries a flow to permanently lit grids after its
+  other escape attempts. The glow targets are local to that flow.
   The vault and brave checks commit vein, monster, and object flows
   immediately. Each can try
   several flows within one check. A later attempt can read the goal or

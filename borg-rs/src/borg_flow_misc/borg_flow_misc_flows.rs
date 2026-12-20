@@ -597,59 +597,37 @@ pub fn borg_flow_shop_entry(st: &BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     crate::borg_flow::flow_start(st, &map, &name, GOAL_MISC, rng)
 }
 
-/// Prepare to flow towards light
-pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+/// Start a flow towards permanent light as the last attempt in the low-light check.
+pub fn borg_flow_light(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
+    let mut glow = Vec::new();
 
-    /* reset counters */
-    st.light.glow_n = 0;
-
-    /* build the glow array */
-    /* Scan map (a large terminal can show more than the map) */
-    for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
+    // Keep the donor's row-major scan and target limit.
+    'panel: for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
-            /* Not a perma-lit, and not our spot. */
-            if st.cave.grid(loc { x: x, y: y }).info & BORG_GLOW == 0 {
-                continue;
+            let at = loc { x, y };
+            if st.cave.grid(at).info & BORG_GLOW != 0 {
+                glow.push(at);
+                if glow.len() == AUTO_LIGHT_MAX {
+                    break 'panel;
+                }
             }
-
-            /* Stop when the glow arrays are full: the panel can hold
-             * more glowing grids than AUTO_LIGHT_MAX. */
-            if st.light.glow_n as usize >= AUTO_LIGHT_MAX {
-                continue;
-            }
-
-            /* keep count */
-            let l = &mut st.light;
-            let n = l.glow_n as usize;
-            l.glow_y[n] = y as u8;
-            l.glow_x[n] = x as u8;
-            l.glow_n += 1;
         }
     }
-    /* None to flow to */
-    if st.light.glow_n == 0 {
+    if glow.is_empty() {
         return false;
     }
 
-    /* Clear the flow codes */
-    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
-
-    /* Enqueue useful grids */
-    let mut i = 0;
-    while i < i32::from(st.light.glow_n) {
-        /* Enqueue the grid */
-        let y = i32::from(st.light.glow_y[i as usize]);
-        let x = i32::from(st.light.glow_x[i as usize]);
-        crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x }));
-        i += 1;
-    }
-
-    /* Spread the flow */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
-
-    commit_and_step(st, &map, c"a lighted area", why, rng)
+    let map = crate::borg_flow::with_work(st, |st, work| {
+        let mut map = borg_flow_clear(&st.flow, work);
+        for at in glow {
+            borg_flow_enqueue_grid(st, work, &mut map, at);
+        }
+        borg_flow_spread(st, work, &mut map, 250, true, false, false, None, false);
+        map
+    });
+    crate::borg_flow::flow_start(st, &map, b"a lighted area", why, rng)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated
