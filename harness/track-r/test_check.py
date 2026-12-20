@@ -1,5 +1,6 @@
 """Negative controls for the Track R receipt and gameplay gate."""
 import contextlib
+from hashlib import sha256
 import io
 import json
 import os
@@ -16,6 +17,25 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
                    Build, comparison,
                    check_panel_detection, coverage_entries, cure_receipt, missing_escape_stages, saved_outcome, zoo_paths)
 from vault import reject_retired_policy_mode
+
+
+class EquipmentDefencesDonorTests(unittest.TestCase):
+    def test_equipment_defences_donor_sources_are_pinned(self):
+        # The C block and the Rust test transcription were verified against c6588377.
+        # Pin both so a change to the implementation and its test oracle cannot silently pass.
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("        if (of_has(item->flags, OF_REGEN))",
+                        c.index("borg.trait[BI_CRSEVULN] = true;"))
+        end = c.index("        /* HACK: Net-zero", start)
+        rust = (root / "borg-rs/src/track_r/equipment_defences.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "06cee94343e931ec6050779d1beb79bdeb8009ecb7ece8df6618d46fa60b6594",
+                         "C equipment-defences reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "55456af276c6f2066cb996b4090b5ae33d4e9c0f2e2a0ce993ac7a6604abd088",
+                         "Rust equipment-defences reference changed")
 
 
 class ReplaySetupTests(unittest.TestCase):
@@ -554,6 +574,11 @@ class GateTests(unittest.TestCase):
     def test_injected_policy_mismatch(self):
         self.write_receipt("switch", 42, mismatches=1, entry="monster_danger")
         self.assertFalse(self.gate())
+
+    def test_equipment_defences_must_cover_every_admitted_slot(self):
+        self.write_receipt("full", 41, entry="equipment_defences")
+        with self.assertRaisesRegex(ValueError, "equipment_defences must run once"):
+            check.receipt(self.dirs["full"] / "track-r.json", "full")
 
     def test_zero_coverage(self):
         self.write_receipt("check", 0, entry="grid_danger")

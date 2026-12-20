@@ -45,10 +45,8 @@ use crate::borg_headers::borg_item_h::*;
 use crate::borg_headers::borg_magic_h::*;
 use crate::borg_headers::borg_trait_h::*;
 use crate::headers::list_effects_h::{EF_CRUNCH, EF_CURE, EF_NOURISH, EF_TIMED_INC};
-use crate::headers::list_elements_h::{
-    ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
-    ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
-};
+#[cfg(test)]
+use crate::headers::list_elements_h::{ELEM_ACID, ELEM_FIRE, ELEM_POIS, ELEM_SHARD, ELEM_SOUND};
 #[cfg(test)]
 use crate::headers::list_mon_race_flags_h::{
     RF_ANIMAL, RF_DEMON, RF_DRAGON, RF_EVIL, RF_GIANT, RF_ORC, RF_TROLL, RF_UNDEAD,
@@ -762,6 +760,21 @@ fn notice_equipped_item_stats(st: &mut BorgState, slot: i32, known_modifiers: &[
     true
 }
 
+fn notice_equipment_defences(
+    item: &borg_item,
+    traits: &mut Traits<'_>,
+    temp: &mut crate::borg::BorgTemp,
+) {
+    use crate::track_r::equipment_defences::EquipmentDefences;
+
+    crate::track_r::equipment_defences(
+        EquipmentDefences::from_item(item),
+        |write| traits.apply_write(write),
+        |resistance| resistance.apply(temp),
+        of_has,
+    );
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -872,97 +885,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
             of_has,
         );
 
-        let r = |e: u32| i32::from(item.el_info[e as usize].res_level);
-
-        for (flag, bi) in [
-            (OF_REGEN, BI_REG),
-            (OF_TELEPATHY, BI_ESP),
-            (OF_SEE_INVIS, BI_SINV),
-            (OF_FEATHER, BI_FEATH),
-            (OF_FREE_ACT, BI_FRACT),
-            (OF_HOLD_LIFE, BI_HLIFE),
-            (OF_PROT_CONF, BI_RCONF),
-            (OF_PROT_BLIND, BI_RBLIND),
-            (OF_PROT_STUN, BI_PSTUN),
-        ] {
-            if of_has(&item.flags, flag) {
-                t[bi] = 1;
-            }
-        }
-
-        /* Immunity flags */
-        /* if you are immune you automatically resist */
-        if r(ELEM_FIRE) == 3 {
-            t[BI_IFIRE] = 1;
-            t[BI_RFIRE] = 1;
-            borg.temp.res_fire = true;
-        }
-        if r(ELEM_ACID) == 3 {
-            t[BI_IACID] = 1;
-            t[BI_RACID] = 1;
-            borg.temp.res_acid = true;
-        }
-        if r(ELEM_COLD) == 3 {
-            t[BI_ICOLD] = 1;
-            t[BI_RCOLD] = 1;
-            borg.temp.res_cold = true;
-        }
-        if r(ELEM_ELEC) == 3 {
-            t[BI_IELEC] = 1;
-            t[BI_RELEC] = 1;
-            borg.temp.res_elec = true;
-        }
-
-        /* Resistance flags */
-        for (elem, bi) in [
-            (ELEM_ACID, BI_RACID),
-            (ELEM_ELEC, BI_RELEC),
-            (ELEM_FIRE, BI_RFIRE),
-            (ELEM_COLD, BI_RCOLD),
-            (ELEM_POIS, BI_RPOIS),
-            (ELEM_SOUND, BI_RSND),
-            (ELEM_LIGHT, BI_RLITE),
-            (ELEM_DARK, BI_RDARK),
-            (ELEM_CHAOS, BI_RKAOS),
-            (ELEM_DISEN, BI_RDIS),
-            (ELEM_SHARD, BI_RSHRD),
-            (ELEM_NEXUS, BI_RNXUS),
-            (ELEM_NETHER, BI_RNTHR),
-        ] {
-            if r(elem) > 0 {
-                t[bi] = 1;
-            }
-        }
-
-        /* Sustain flags */
-        for (flag, bi) in [
-            (OF_SUST_STR, BI_SSTR),
-            (OF_SUST_INT, BI_SINT),
-            (OF_SUST_WIS, BI_SWIS),
-            (OF_SUST_DEX, BI_SDEX),
-            (OF_SUST_CON, BI_SCON),
-        ] {
-            if of_has(&item.flags, flag) {
-                t[bi] = 1;
-            }
-        }
-
-        /* Good to have one item with multiple high resists */
-        let high = [ELEM_POIS, ELEM_SOUND, ELEM_SHARD, ELEM_NEXUS, ELEM_NETHER, ELEM_CHAOS, ELEM_DISEN]
-            .into_iter()
-            .filter(|&e| r(e) > 0)
-            .count() as i32;
-        /* resist base 4 */
-        let base4 = r(ELEM_FIRE) > 0 && r(ELEM_COLD) > 0 && r(ELEM_ELEC) > 0 && r(ELEM_ACID) > 0;
-        /* sustains all stats  */
-        let sust_all = [OF_SUST_STR, OF_SUST_INT, OF_SUST_WIS, OF_SUST_DEX, OF_SUST_CON]
-            .into_iter()
-            .all(|f| of_has(&item.flags, f));
-        let bonuses = high + i32::from(base4) + i32::from(sust_all);
-
-        if bonuses > 2 {
-            t[BI_MULTIPLE_BONUSES] += bonuses;
-        }
+        notice_equipment_defences(item, &mut t, &mut borg.temp);
 
         /* HACK: Net-zero The borg will miss read acid damaged items such as
          * Leather Gloves [2,-2] and falsely assume they help his power.
@@ -2715,6 +2638,88 @@ mod tests {
         st.items.items[1].art_idx = 1;
         assert!(notice_equipped_item_stats(&mut st, 1, &known));
         assert_eq!((t(&st, BI_ASTR), t(&st, BI_WS_DEMON), t(&st, BI_WK_DEMON)), (12, 6, 1));
+    }
+
+    #[test]
+    fn equipment_defences_adapter_applies_immunities_and_item_bonuses() {
+        let mut item = blank_item();
+        item.el_info[ELEM_FIRE as usize].res_level = 3;
+        item.el_info[ELEM_ACID as usize].res_level = 4;
+        item.el_info[ELEM_POIS as usize].res_level = 1;
+        item.el_info[ELEM_SOUND as usize].res_level = 1;
+        let mut traits = [0; BI_MAX as usize];
+        let mut temp = crate::borg::BorgTemp { res_cold: true, ..Default::default() };
+        let mut t = Traits(&mut traits);
+        t[BI_MULTIPLE_BONUSES] = 10;
+
+        notice_equipment_defences(&item, &mut t, &mut temp);
+        assert!(temp.res_fire && temp.res_cold);
+        assert!(!temp.res_acid && !temp.res_elec);
+        assert_eq!((t[BI_IFIRE], t[BI_RFIRE], t[BI_IACID], t[BI_RACID]), (1, 1, 0, 1));
+        assert_eq!(t[BI_MULTIPLE_BONUSES], 10);
+
+        item.el_info[ELEM_SHARD as usize].res_level = 1;
+        notice_equipment_defences(&item, &mut t, &mut temp);
+        assert_eq!(t[BI_MULTIPLE_BONUSES], 13);
+    }
+
+    #[test]
+    fn equipment_defences_adapter_binds_protection_resistance_and_sustain_traits() {
+        use crate::headers::list_elements_h::*;
+
+        let flags = [
+            (OF_REGEN, BI_REG),
+            (OF_TELEPATHY, BI_ESP),
+            (OF_SEE_INVIS, BI_SINV),
+            (OF_FEATHER, BI_FEATH),
+            (OF_FREE_ACT, BI_FRACT),
+            (OF_HOLD_LIFE, BI_HLIFE),
+            (OF_PROT_CONF, BI_RCONF),
+            (OF_PROT_BLIND, BI_RBLIND),
+            (OF_PROT_STUN, BI_PSTUN),
+            (OF_SUST_STR, BI_SSTR),
+            (OF_SUST_INT, BI_SINT),
+            (OF_SUST_WIS, BI_SWIS),
+            (OF_SUST_DEX, BI_SDEX),
+            (OF_SUST_CON, BI_SCON),
+        ];
+        let resistances = [
+            (ELEM_ACID, BI_RACID),
+            (ELEM_ELEC, BI_RELEC),
+            (ELEM_FIRE, BI_RFIRE),
+            (ELEM_COLD, BI_RCOLD),
+            (ELEM_POIS, BI_RPOIS),
+            (ELEM_SOUND, BI_RSND),
+            (ELEM_LIGHT, BI_RLITE),
+            (ELEM_DARK, BI_RDARK),
+            (ELEM_CHAOS, BI_RKAOS),
+            (ELEM_DISEN, BI_RDIS),
+            (ELEM_SHARD, BI_RSHRD),
+            (ELEM_NEXUS, BI_RNXUS),
+            (ELEM_NETHER, BI_RNTHR),
+        ];
+        let check_write = |item: &crate::borg_item::BorgItem, index: u32| {
+            let mut actual = [7; BI_MAX as usize];
+            let mut expected = actual;
+            expected[index as usize] = 1;
+            let mut temp = crate::borg::BorgTemp::default();
+
+            notice_equipment_defences(item, &mut Traits(&mut actual), &mut temp);
+
+            assert_eq!(actual, expected, "expected only trait {index} to change");
+            assert!(!temp.res_fire && !temp.res_acid && !temp.res_cold && !temp.res_elec);
+        };
+        for (flag, trait_index) in flags {
+            let mut item = blank_item();
+            let bit = (flag - 1) as usize;
+            item.flags[bit / 8] |= 1 << (bit % 8);
+            check_write(&item, trait_index);
+        }
+        for (element, trait_index) in resistances {
+            let mut item = blank_item();
+            item.el_info[element as usize].res_level = 1;
+            check_write(&item, trait_index);
+        }
     }
 
     // Copied from borg_trait.rs at donor a49552e2.
