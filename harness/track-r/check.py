@@ -90,7 +90,7 @@ ENTRIES = (
     "decurse_eligibility", "decurse_methods", "decurse_target",
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
-    "equipment_modifiers", "equipment_curses", "equipment_defences",
+    "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -99,7 +99,7 @@ ENTRIES = (
 POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
-    "equipment_modifiers", "equipment_curses", "equipment_defences",
+    "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -320,10 +320,12 @@ def receipt(path, mode):
         if mismatches or audit["first"] is not None:
             raise ValueError(f"{path}: {entry} mismatches={mismatches}, first={audit['first']}")
         counts[entry] = calls
-    # Both passes run once for each slot admitted by notice_equipped_item_stats.
-    if mode == "full" and counts["equipment_defences"] != counts["equipment_curses"]:
-        raise ValueError(f"{path}: equipment_defences must run once per equipment_curses call "
-                         f"({counts['equipment_defences']} vs {counts['equipment_curses']})")
+    # These passes run once for each slot admitted by notice_equipped_item_stats.
+    if mode == "full":
+        for entry in ("equipment_defences", "equipment_armour"):
+            if counts[entry] != counts["equipment_curses"]:
+                raise ValueError(f"{path}: {entry} must run once per equipment_curses call "
+                                 f"({counts[entry]} vs {counts['equipment_curses']})")
     return counts
 
 

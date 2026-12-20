@@ -887,38 +887,10 @@ fn borg_notice_equipment(st: &mut BorgState) {
 
         notice_equipment_defences(item, &mut t, &mut borg.temp);
 
-        /* HACK: Net-zero The borg will miss read acid damaged items such as
-         * Leather Gloves [2,-2] and falsely assume they help his power.
-         * this hack rewrites the bonus to an extremely negative value
-         * thus encouraging him to remove the non-helpful-non-harmful but
-         * heavy-none-the-less item.
-         */
-        if (item.art_idx == 0 && item.ego_idx == 0)
-            && item.ac >= 1
-            && i32::from(item.to_a) + i32::from(item.ac) <= 0
-        {
-            item.to_a = -20;
-        }
-
-        /* Modify the base armor class */
-        t[BI_ARMOR] += i32::from(item.ac);
-
-        /* Apply the bonuses to armor class */
-        t[BI_ARMOR] += i32::from(item.to_a);
-
-        /* Do not apply "weapon" bonuses */
-        if i == wield {
-            continue;
-        }
-
-        /* Do not apply "bow" bonuses */
-        if i == wield + 1 {
-            continue;
-        }
-
-        /* Apply the bonuses to hit/damage */
-        t[BI_TOHIT] += i32::from(item.to_h);
-        t[BI_TODAM] += i32::from(item.to_d);
+        let bonuses = crate::track_r::equipment_armour(
+            crate::track_r::equipment_armour::EquipmentArmour::from_item(item, i, wield),
+        );
+        bonuses.apply(item, |write| t.apply_write(write));
     }
 
     {
