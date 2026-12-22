@@ -513,7 +513,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, true, UpStairFlowCommit::AtCheckEnd, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, true, StairFlowCommit::AtCheckEnd, rng) {
             borg_note(&st.log, "# Looking for stairs. Stair hugging.");
             return true;
         }

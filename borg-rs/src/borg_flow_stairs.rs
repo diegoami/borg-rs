@@ -203,22 +203,22 @@ fn borg_flow_stair_both_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, 
     Some(map)
 }
 
-/// When the up-stair flow writes its cost map and goal.
-pub(crate) enum UpStairFlowCommit {
+/// When a stair flow writes its cost map and goal.
+pub(crate) enum StairFlowCommit {
     Immediate,
     AtCheckEnd,
 }
 
 /// Prepare to flow towards "up" stairs.
 pub(crate) fn borg_flow_stair_less(
-    st: &mut BorgState, why: i32, sneak: bool, commit: UpStairFlowCommit, rng: &mut dyn crate::rng::Draw,
+    st: &mut BorgState, why: i32, sneak: bool, commit: StairFlowCommit, rng: &mut dyn crate::rng::Draw,
 ) -> bool {
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_stair_less_map(st, w, sneak)) else {
         return false;
     };
     match commit {
-        UpStairFlowCommit::Immediate => commit_and_step(st, &map, c"up-stairs", why, rng),
-        UpStairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"up-stairs", why, rng),
+        StairFlowCommit::Immediate => commit_and_step(st, &map, c"up-stairs", why, rng),
+        StairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"up-stairs", why, rng),
     }
 }
 
@@ -254,7 +254,9 @@ fn borg_flow_stair_less_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, 
 }
 
 /// Prepare to flow towards "down" stairs.
-pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(crate) fn borg_flow_stair_more(
+    st: &mut BorgState, why: i32, sneak: bool, brave: bool, commit: StairFlowCommit, rng: &mut dyn crate::rng::Draw,
+) -> bool {
     /* None to flow to */
     if st.stairs.more.num == 0 {
         return false;
@@ -307,7 +309,10 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     /* Spread the flow */
     crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, 250, true, false, false, None, sneak));
 
-    commit_and_step(st, &map, c"down-stairs", why, rng)
+    match commit {
+        StairFlowCommit::Immediate => commit_and_step(st, &map, c"down-stairs", why, rng),
+        StairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"down-stairs", why, rng),
+    }
 }
 
 /// Note a spell cast before leaving the level and keep from resting.

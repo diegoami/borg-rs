@@ -153,7 +153,9 @@ command log), `log` (the note log) and others.
   attempts. Methods 1, 2, and 4 commit immediately before a possible
   fallback.
   The return-to-stair and stair-hugging checks defer their final up-stair
-  flows. Their success notes are emitted before the checks return.
+  flows. The broke-in-town, flee-level, leave-level-goal, and power-dive
+  checks defer their final down-stair flows. They emit any success notes
+  before returning.
   The vault and brave checks commit vein, monster, and object flows
   immediately. Each can try
   several flows within one check. A later attempt can read the goal or
