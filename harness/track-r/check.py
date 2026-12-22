@@ -328,6 +328,9 @@ def receipt(path, mode):
             if counts[entry] != counts["equipment_curses"]:
                 raise ValueError(f"{path}: {entry} must run once per equipment_curses call "
                                  f"({counts[entry]} vs {counts['equipment_curses']})")
+        if counts["equipment_senses"] != counts["equipment_closeout"]:
+            raise ValueError(f"{path}: equipment_senses must run once per equipment_closeout call "
+                             f"({counts['equipment_senses']} vs {counts['equipment_closeout']})")
         # Each equipment pass checks two weapon slots and six armour slots.
         enchantments = counts["equipment_enchantments"]
         expected_enchantments = 8 * counts["equipment_closeout"]
