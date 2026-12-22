@@ -27,7 +27,7 @@ use crate::borg::BorgTime;
 use crate::borg_escape::borg_recall;
 use crate::borg_flow::{borg_flow_old, AUTO_TEMP_MAX};
 use crate::borg_flow_misc::borg_flow_light;
-use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
+use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more, UpStairFlowCommit};
 use crate::borg_flow_take::borg_flow_take_scum;
 use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_goal::GoalChange;
@@ -389,7 +389,7 @@ pub fn borg_think_dungeon_light(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
     }
 
     /* Try to flow to upstairs if on level one */
-    if borg_flow_stair_less(st, GOAL_FLEE, false, rng) && !st.game.opt(OPT_birth_force_descend)
+    if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) && !st.game.opt(OPT_birth_force_descend)
     {
         /* Usable stairs */
         if feat_at(&st.cave, st.borg.c) == FEAT_LESS {
@@ -624,7 +624,7 @@ pub fn borg_think_stair_scum(st: &mut BorgState, rng: &mut dyn crate::rng::Draw)
             }
 
             /* Flow to UpStair */
-            if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+            if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
                 borg_note(&st.log, "# Looking for stairs. Scumming Mode.");
 
                 /* Success */
@@ -1035,7 +1035,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         }
 
         /* Attempt to use stairs */
-        if borg_flow_stair_less(st, GOAL_BORE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_BORE, false, UpStairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Going to stairs up. I'm bored.");
             return true;
         } else {

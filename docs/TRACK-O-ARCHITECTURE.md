@@ -152,6 +152,8 @@ command log), `log` (the note log) and others.
   The standalone exploration checks defer methods 3 and 5, their final
   attempts. Methods 1, 2, and 4 commit immediately before a possible
   fallback.
+  The return-to-stair and stair-hugging checks defer their final up-stair
+  flows. Their success notes are emitted before the checks return.
   The vault and brave checks commit vein, monster, and object flows
   immediately. Each can try
   several flows within one check. A later attempt can read the goal or

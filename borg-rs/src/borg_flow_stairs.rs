@@ -203,12 +203,23 @@ fn borg_flow_stair_both_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, 
     Some(map)
 }
 
+/// When the up-stair flow writes its cost map and goal.
+pub(crate) enum UpStairFlowCommit {
+    Immediate,
+    AtCheckEnd,
+}
+
 /// Prepare to flow towards "up" stairs.
-pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(crate) fn borg_flow_stair_less(
+    st: &mut BorgState, why: i32, sneak: bool, commit: UpStairFlowCommit, rng: &mut dyn crate::rng::Draw,
+) -> bool {
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_stair_less_map(st, w, sneak)) else {
         return false;
     };
-    commit_and_step(st, &map, c"up-stairs", why, rng)
+    match commit {
+        UpStairFlowCommit::Immediate => commit_and_step(st, &map, c"up-stairs", why, rng),
+        UpStairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"up-stairs", why, rng),
+    }
 }
 
 /// The map of [`borg_flow_stair_less`] (Track O3, O17): `None` where the donor

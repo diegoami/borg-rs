@@ -45,7 +45,7 @@ pub(super) fn dungeon_return_to_stair(st: &mut BorgState, rng: &mut dyn crate::r
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::AtCheckEnd, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_less, Fleeing.");
             return true;
         }
@@ -76,7 +76,7 @@ pub(super) fn dungeon_flee_level(st: &mut BorgState, rng: &mut dyn crate::rng::D
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Fleeing.");
             return true;
         }
@@ -287,7 +287,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_Leaving.");
 
             return true;

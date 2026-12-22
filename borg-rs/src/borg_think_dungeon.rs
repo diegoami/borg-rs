@@ -40,7 +40,7 @@ use crate::borg_flow_misc::{
     borg_flow_recover, borg_flow_shop_entry, borg_flow_spastic, borg_flow_vault,
     borg_flow_vein, borg_twitchy, flow_spastic_at_check_end, flow_vein_at_check_end,
 };
-use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
+use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more, UpStairFlowCommit};
 use crate::borg_flow_take::{borg_delete_take, borg_flow_take, flow_take_at_check_end};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_think::{Check, Run};
@@ -575,6 +575,83 @@ mod engine_free_tests {
         assert_eq!(st.borg.goal.type_0, super::GOAL_DARK as i16);
         assert_eq!(st.borg.goal.g, east);
         assert!(!st.cmds.records().iter().any(|record| matches!(record, Record::FlowCommit { .. })));
+    }
+
+    #[test]
+    fn the_final_up_stair_flows_match_the_immediate_flow() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_MAXSP};
+        use crate::borg_types::Dir;
+        use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_LESS, FEAT_PERM};
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let stairs = loc { x: 52, y: 30 };
+        for (name, sneak, note) in [
+            ("return_to_stair", false, "# Looking for stairs. Goal_less, Fleeing."),
+            ("stair_hug", true, "# Looking for stairs. Stair hugging."),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::Draws(decide) = check.run else {
+                panic!("{name} must use the drawing runner");
+            };
+            for blocked in [false, true] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room();
+                    st.borg.goal.set_less(!sneak);
+                    st.borg.trait_[BI_CLEVEL as usize] = 9;
+                    st.borg.trait_[BI_MAXSP as usize] = 1;
+                    st.stairs.less.num = 1;
+                    st.stairs.less.x[0] = stairs.x;
+                    st.stairs.less.y[0] = stairs.y;
+                    st.cave.grid_mut(stairs).feat = FEAT_LESS as u8;
+                    for y in 29..=31 {
+                        for x in 49..=51 {
+                            let at = loc { x, y };
+                            if at != st.borg.c && at != east {
+                                st.cave.grid_mut(at).feat = FEAT_PERM as u8;
+                            }
+                        }
+                    }
+                    if blocked {
+                        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                    }
+                    st
+                };
+                let mut immediate = setup();
+                // Seed zero makes the first draw refuse the closed door.
+                let mut old_rng = crate::rng::QuickRng { value: 0 };
+                let acted = super::borg_flow_stair_less(
+                    &mut immediate, super::GOAL_FLEE, sneak, super::UpStairFlowCommit::Immediate, &mut old_rng,
+                );
+                assert_eq!(acted, !blocked, "{name}");
+                if acted {
+                    crate::borg_io::borg_note(&immediate.log, note);
+                }
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(decide(&mut deferred, &mut rng), acted, "{name}");
+                assert_eq!(deferred.flow.data_flow[30][52], 255, "{name}");
+                assert!(matches!(deferred.cmds.records().first(),
+                    Some(Record::FlowCommit { costs, kind })
+                        if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 2 && costs[30][52] == 0
+                ), "{name}");
+                crate::borg_execute::apply_records(&mut deferred);
+
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name}");
+                assert_eq!(deferred.borg.goal.g, east);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.type_0, if blocked { 0 } else { super::GOAL_FLEE as i16 });
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                let expected = acted.then_some(Command::Move(Dir(6)));
+                assert_eq!(deferred.cmds.recorded(), expected.as_slice());
+                assert_eq!(rng.value, old_rng.value);
+            }
+        }
     }
 
     #[test]
