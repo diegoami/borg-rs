@@ -22,7 +22,7 @@ pub(super) fn dungeon_broke_in_town(st: &mut BorgState, rng: &mut dyn crate::rng
         }
 
         /* Try to find some stairs down */
-        if borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -45,7 +45,7 @@ pub(super) fn dungeon_return_to_stair(st: &mut BorgState, rng: &mut dyn crate::r
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::AtCheckEnd, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::AtCheckEnd, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_less, Fleeing.");
             return true;
         }
@@ -76,13 +76,13 @@ pub(super) fn dungeon_flee_level(st: &mut BorgState, rng: &mut dyn crate::rng::D
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Fleeing.");
             return true;
         }
 
         /* Try to find some stairs down */
-        if borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -287,7 +287,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
+        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_Leaving.");
 
             return true;
@@ -299,7 +299,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs down */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -333,7 +333,7 @@ pub(super) fn dungeon_power_dive(st: &mut BorgState, rng: &mut dyn crate::rng::D
         }
 
         /* Attempt to use those stairs */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false, rng) {
+        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false, StairFlowCommit::AtCheckEnd, rng) {
             /* Leave a note */
             borg_note(&st.log, "# Powerdiving.");
             return true;

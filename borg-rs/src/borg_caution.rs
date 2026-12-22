@@ -25,7 +25,7 @@ use crate::borg_escape::{
     borg_safe_to_phase, borg_escape, borg_freedom, borg_recall, borg_surrounded,
 };
 use crate::borg_flow_stairs::{
-    borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells, UpStairFlowCommit,
+    borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells, StairFlowCommit,
 };
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, Command};
@@ -221,7 +221,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
 
             // Start leaving
             st.borg.goal.set_leaving(true);
-            if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
+            if borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
                 return true;
             }
         }
