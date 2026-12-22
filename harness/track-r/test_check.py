@@ -162,6 +162,7 @@ class GateTests(unittest.TestCase):
 
     def write_receipt(self, arm, calls, mismatches=0, entry="wall_like"):
         entries = {name: {"calls": 42, "mismatches": 0, "first": None} for name in ENTRIES}
+        entries["equipment_enchantments"]["calls"] = 8 * entries["equipment_closeout"]["calls"]
         entries["recovery_roll"]["calls"] = 2
         entries["combat_healing_roll"]["calls"] = 1
         entries["attack_roll"]["calls"] = 1
@@ -582,6 +583,17 @@ class GateTests(unittest.TestCase):
                     self.write_receipt("full", calls, entry=entry)
                     with self.assertRaisesRegex(ValueError, f"{entry} must run once"):
                         check.receipt(self.dirs["full"] / "track-r.json", "full")
+
+    def test_equipment_enchantments_must_check_eight_slots_per_pass(self):
+        path = self.dirs["full"] / "track-r.json"
+        expected = 8 * 42
+        for calls in (0, expected - 1, expected + 1):
+            with self.subTest(calls=calls):
+                self.write_receipt("full", calls, entry="equipment_enchantments")
+                with self.assertRaisesRegex(ValueError, "equipment_enchantments must run eight times"):
+                    check.receipt(path, "full")
+        self.write_receipt("full", expected, entry="equipment_enchantments")
+        self.assertEqual(check.receipt(path, "full")["equipment_enchantments"], expected)
 
     def test_zero_coverage(self):
         self.write_receipt("check", 0, entry="grid_danger")
