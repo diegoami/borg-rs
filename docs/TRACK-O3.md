@@ -89,7 +89,9 @@ that reads the target list reach the work through `st.work.get()` and
   `borg_flow_stair_both` and `borg_flow_stair_less`. `NAME_map(st, w, ...)`
   returns `Option<FlowMap>` (`None` where the donor returned false before its
   commit), and `NAME` commits it and steps, as before. Order is unchanged:
-  nothing happens between the map and the commit.
+  nothing happens between the map and the commit. PR #585 later moved the
+  method 3 and 5 wrappers into `borg_flow_dark`, where the standalone
+  checks can defer their final commit.
 - Left as they were, because they write other state before their commit (O18
   to O20): `borg_flow_glyph`, `borg_flow_kill_aim`, `dig_to`,
   `borg_flow_kill_corridor`, `borg_flow_spastic`, `borg_flow_light`,

@@ -487,6 +487,8 @@ mod engine_free_tests {
     fn the_final_exploration_attempt_matches_the_immediate_flow() {
         use crate::borg_execute::Record;
         use crate::borg_flow_dark::{borg_flow_dark, DarkFlowCommit};
+        use crate::borg_goal::GoalChange;
+        use crate::borg_types::Dir;
         use crate::headers::list_terrain_h::FEAT_CLOSED;
         use crate::headers::z_type_h::loc;
 
@@ -520,10 +522,17 @@ mod engine_free_tests {
                 let mut rng = crate::rng::QuickRng { value: 7 };
                 assert_eq!(decide(&mut deferred, &mut rng), !blocked, "{name}");
                 assert_eq!(deferred.flow.data_flow[30][51], 255, "{name}");
-                assert!(matches!(deferred.cmds.records().first(),
+                let records = deferred.cmds.records();
+                assert!(matches!(records.first(),
                     Some(Record::FlowCommit { costs, kind })
                         if *kind == super::GOAL_DARK as i16 && costs[30][50] == 1 && costs[30][51] == 0
                 ), "{name}");
+                let step_record = if blocked {
+                    Record::Goal(GoalChange::Forget)
+                } else {
+                    Record::QueueDirection(Dir(6))
+                };
+                assert_eq!(records[1..], [Record::Goal(GoalChange::Aim(east)), step_record], "{name}");
                 assert_eq!(deferred.log.pending()[before], format!("# Flowing toward {label} at cost 1"));
                 crate::borg_execute::apply_records(&mut deferred);
 
@@ -538,6 +547,34 @@ mod engine_free_tests {
                 assert_eq!(rng.value, old_rng.value);
             }
         }
+    }
+
+    #[test]
+    fn vault_exploration_commits_before_the_executor_runs() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::headers::list_terrain_h::FEAT_CLOSED;
+        use crate::headers::z_type_h::loc;
+
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "vault").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("expected the vault check to use the drawing runner");
+        };
+        let mut st = crate::test_state::warrior_in_a_room();
+        let east = loc { x: 51, y: 30 };
+        st.borg.status.vault = true;
+        st.borg.trait_[BI_DIG as usize] = 0;
+        st.light.light_n = 0;
+        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(decide(&mut st, &mut rng));
+        assert_eq!(st.log.pending()[before], "# Flowing toward dark-3 at cost 1");
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][51]), (1, 0));
+        assert_eq!(st.borg.goal.type_0, super::GOAL_DARK as i16);
+        assert_eq!(st.borg.goal.g, east);
+        assert!(!st.cmds.records().iter().any(|record| matches!(record, Record::FlowCommit { .. })));
     }
 
     #[test]
