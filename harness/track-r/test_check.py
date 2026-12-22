@@ -577,10 +577,11 @@ class GateTests(unittest.TestCase):
 
     def test_equipment_passes_must_cover_every_admitted_slot(self):
         for entry in ("equipment_defences", "equipment_armour"):
-            with self.subTest(entry=entry):
-                self.write_receipt("full", 41, entry=entry)
-                with self.assertRaisesRegex(ValueError, f"{entry} must run once"):
-                    check.receipt(self.dirs["full"] / "track-r.json", "full")
+            for calls in (0, 41, 84):
+                with self.subTest(entry=entry, calls=calls):
+                    self.write_receipt("full", calls, entry=entry)
+                    with self.assertRaisesRegex(ValueError, f"{entry} must run once"):
+                        check.receipt(self.dirs["full"] / "track-r.json", "full")
 
     def test_zero_coverage(self):
         self.write_receipt("check", 0, entry="grid_danger")

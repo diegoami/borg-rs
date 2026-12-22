@@ -115,8 +115,16 @@ mod tests {
             let mut item = blank_item();
             item.art_idx = (next() % 3) as u8;
             item.ego_idx = (next() % 3) as u8;
-            item.ac = next() as i16;
-            item.to_a = next() as i16;
+            let ac = next() as i16;
+            let to_a = next() as i16;
+            // Cycle through all nine boundary pairs for half of the cases.
+            if case % 2 == 0 {
+                item.ac = ((case / 2) % 3) as i16;
+                item.to_a = -item.ac + ((case / 6) % 3) as i16 - 1;
+            } else {
+                item.ac = ac;
+                item.to_a = to_a;
+            }
             item.to_h = next() as i16;
             item.to_d = next() as i16;
             let wield = (next() % 40) as i32;
@@ -141,6 +149,8 @@ mod tests {
             (wield, 0, 0, 2, -2, -20),
             (wield + 1, 0, 0, 2, -3, -20),
             (wield + 2, 0, 0, 2, -1, -1),
+            (wield + 2, 0, 0, 1, -1, -20),
+            (wield + 2, 0, 0, 1, 0, 0),
             (wield + 2, 1, 0, 2, -2, -2),
             (wield + 2, 0, 1, 2, -2, -2),
             (wield + 2, 0, 0, 0, -2, -2),
