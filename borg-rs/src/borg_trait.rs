@@ -1122,35 +1122,14 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
     }
 
-    /* Special way to handle See Inv */
-    if st.borg.see_inv >= 1 {
-        tr(st)[BI_SINV] = 1;
-    }
-    if t(st, BI_CDEPTH) == 0 /* only in town.  Allow him to recall down */
-        && borg_spell_legal(st, SENSE_INVISIBLE)
-    {
-        tr(st)[BI_SINV] = 1;
-    }
-
-    {
-        let mut t = tr(st);
-
-        /* Very special handling of Free Action.
-         * If the person has perfect Savings throw, he can be
-         * considered ok on Free Action.  This can free up an
-         * equipment slot.
-         */
-        if t[BI_SAV] >= 100 {
-            t[BI_FRACT] = 1;
-        }
-
-        /* Special case for RBlindness.  Perfect saves and the
-         * resistances for light and dark are good enough for RBlind
-         */
-        if t[BI_SAV] >= 100 && t[BI_RDARK] != 0 && t[BI_RLITE] != 0 {
-            t[BI_RBLIND] = 1;
-        }
-    }
+    let see_inv = st.borg.see_inv;
+    crate::track_r::equipment_senses(
+        st,
+        see_inv,
+        t,
+        |st| borg_spell_legal(st, SENSE_INVISIBLE),
+        |st, write| tr(st).apply_write(write),
+    );
 
     /*** A vulnerability cancels the matching permanent resistance (0136) ***/
     {
