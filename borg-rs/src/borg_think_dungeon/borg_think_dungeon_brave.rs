@@ -57,7 +57,7 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_less, brave.");
             return true;
         }
@@ -93,7 +93,7 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, UpStairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Flee, brave.");
             return true;
         }
