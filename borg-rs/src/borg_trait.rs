@@ -1108,97 +1108,17 @@ fn borg_notice_equipment(st: &mut BorgState) {
         }
     }
 
-    /*** Count needed enchantment ***/
     let limit = st.core.cfg[BORG_ENCHANT_LIMIT as usize];
-
-    /* Enchant all the equipment (weapons) */
-    for i in wield..=wield + 1 {
-        let item = st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip "unknown" items */
-        if !item.ident {
-            continue;
-        }
-
-        /* skip cursed non-artifacts */
-        if cursed_nonartifact(&item) {
-            continue;
-        }
-
-        /* Most classes store the enchants until they get
-         * a 3x shooter (like a long bow).
-         * --Important: Also look in borg7.c for the enchanting.
-         * --We do not want the bow enchanted by mistake.
-         */
-        if i == wield + 1 /* bow */
-            && t(st, BI_AMMO_POWER) < 3 /* 3x shooter */
-            && (item.art_idx == 0 && item.ego_idx == 0)
-        /* Not Ego or Artifact */
-        {
-            continue;
-        }
-
-        let (to_h, to_d) = (i32::from(item.to_h), i32::from(item.to_d));
-
-        /* Enchant all weapons (to hit) */
-        if borg_spell_legal_fail(st, ENCHANT_WEAPON, 65) || t(st, BI_AENCH_SWEP) >= 1 {
-            let mut t = tr(st);
-            if to_h < limit {
-                t[BI_NEED_ENCHANT_TO_H] += limit - to_h;
-            }
-
-            /* Enchant all weapons (to damage) */
-            if to_d < limit {
-                t[BI_NEED_ENCHANT_TO_D] += limit - to_d;
-            }
-        } else
-        /* I don't have the spell or *enchant* */
-        {
-            let mut t = tr(st);
-            if to_h < 8 {
-                t[BI_NEED_ENCHANT_TO_H] += 8 - to_h;
-            }
-
-            /* Enchant all weapons (to damage) */
-            if to_d < 8 {
-                t[BI_NEED_ENCHANT_TO_D] += 8 - to_d;
-            }
-        }
-    }
-
-    /* Enchant all the equipment (armor) */
-    for i in wield + 6..=wield + 11 {
-        let item = st.items.items[i as usize];
-
-        /* Skip empty items */
-        if item.iqty == 0 {
-            continue;
-        }
-
-        /* Skip "unknown" items */
-        if !item.ident {
-            continue;
-        }
-
-        /* skip cursed non-artifacts */
-        if cursed_nonartifact(&item) {
-            continue;
-        }
-
-        let to_a = i32::from(item.to_a);
-
-        /* Note need for enchantment */
-        if borg_spell_legal_fail(st, ENCHANT_ARMOUR, 65) || t(st, BI_AENCH_SARM) >= 1 {
-            if to_a < limit {
-                tr(st)[BI_NEED_ENCHANT_TO_A] += limit - to_a;
-            }
-        } else if to_a < 8 {
-            tr(st)[BI_NEED_ENCHANT_TO_A] += 8 - to_a;
+    for (index, slot) in crate::track_r::equipment_enchantments::Slot::equipped(wield) {
+        let writes = crate::track_r::equipment_enchantments(
+            slot,
+            &st.items.items[index as usize],
+            limit,
+            |spell, fail| borg_spell_legal_fail(st, spell, fail),
+            |index| t(st, index),
+        );
+        for write in writes.into_iter().flatten() {
+            tr(st).apply_write(write);
         }
     }
 
