@@ -130,6 +130,7 @@ pub(crate) mod equipment_modifiers;
 pub(crate) mod equipment_curses;
 pub(crate) mod equipment_defences;
 pub(crate) mod equipment_armour;
+pub(crate) mod equipment_enchantments;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -489,6 +490,7 @@ enum Entry {
     EquipmentCurses,
     EquipmentDefences,
     EquipmentArmour,
+    EquipmentEnchantments,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -848,6 +850,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentCurses,
     Entry::EquipmentDefences,
     Entry::EquipmentArmour,
+    Entry::EquipmentEnchantments,
 ];
 
 impl Entry {
@@ -1209,6 +1212,7 @@ impl Entry {
             Self::EquipmentCurses => "equipment_curses",
             Self::EquipmentDefences => "equipment_defences",
             Self::EquipmentArmour => "equipment_armour",
+            Self::EquipmentEnchantments => "equipment_enchantments",
         }
     }
 }
@@ -2972,6 +2976,18 @@ pub(crate) fn equipment_armour(
     input: equipment_armour::EquipmentArmour<'_>,
 ) -> equipment_armour::Bonuses {
     decide(Entry::EquipmentArmour, || input.bonuses())
+}
+
+pub(crate) fn equipment_enchantments(
+    slot: equipment_enchantments::Slot,
+    item: &crate::borg_item::BorgItem,
+    limit: i32,
+    spell: impl FnOnce(crate::borg_headers::borg_magic_h::borg_spells, i32) -> bool,
+    trait_value: impl FnMut(u32) -> i32,
+) -> [Option<equipment_traits::Write>; 2] {
+    decide(Entry::EquipmentEnchantments, || {
+        slot.needs(item, limit, spell, trait_value)
+    })
 }
 
 pub(crate) fn racial_traits(input: racial_traits::Racial) -> racial_traits::ActiveTraits {

@@ -91,6 +91,7 @@ ENTRIES = (
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
+    "equipment_enchantments",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -100,6 +101,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
+    "equipment_enchantments",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -326,6 +328,12 @@ def receipt(path, mode):
             if counts[entry] != counts["equipment_curses"]:
                 raise ValueError(f"{path}: {entry} must run once per equipment_curses call "
                                  f"({counts[entry]} vs {counts['equipment_curses']})")
+        # Each equipment pass checks two weapon slots and six armour slots.
+        enchantments = counts["equipment_enchantments"]
+        expected_enchantments = 8 * counts["equipment_closeout"]
+        if enchantments != expected_enchantments:
+            raise ValueError(f"{path}: equipment_enchantments must run eight times per equipment_closeout call "
+                             f"({enchantments} vs {expected_enchantments} expected)")
     return counts
 
 
