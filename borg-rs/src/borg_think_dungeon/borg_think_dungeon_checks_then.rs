@@ -411,7 +411,7 @@ pub(super) fn dungeon_vault(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
         }
 
         /* Explore close interesting grids */
-        if borg_flow_dark(st, true, rng) {
+        if borg_flow_dark(st, true, DarkFlowCommit::Immediate, rng) {
             return true;
         }
     }
@@ -433,11 +433,7 @@ pub(super) fn dungeon_vein_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -
 }
 
 pub(super) fn dungeon_dark_close(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    /* Explore interesting grids */
-    if borg_flow_dark(st, true, rng) {
-        return true;
-    }
-    false
+    borg_flow_dark(st, true, DarkFlowCommit::AtCheckEnd, rng)
 }
 
 pub(super) fn dungeon_leave_level_unless_scumming(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -455,11 +451,7 @@ pub(super) fn dungeon_leave_level_unless_scumming(st: &mut BorgState, rng: &mut 
 }
 
 pub(super) fn dungeon_dark_far(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    /* Explore interesting grids */
-    if borg_flow_dark(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_dark(st, false, DarkFlowCommit::AtCheckEnd, rng)
 }
 
 pub(super) fn dungeon_visit_shops(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

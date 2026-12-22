@@ -723,15 +723,6 @@ fn scan_region(
 /// help optimize this function to only handle "easily reachable" grids.
 ///
 /// The "borg_temp" array is much larger than any "local region".
-fn borg_flow_dark_3(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_dark_3_map(st, w, b_stair)) else {
-        return false;
-    };
-    commit_and_step(st, &map, c"dark-3", rng)
-}
-
-/// The map of [`borg_flow_dark_3`] (Track O3, O17): `None` where the donor
-/// returned false before its commit.
 fn borg_flow_dark_3_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, b_stair: i32) -> Option<crate::borg_flow::FlowMap> {
     /* Not in town */
     if st.borg.tr(BI_CDEPTH) == 0 {
@@ -837,16 +828,7 @@ fn borg_flow_dark_4_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, b_st
     Some(map)
 }
 
-/// Prepare to "flow" towards "interesting" grids (method 5)
-fn borg_flow_dark_5(st: &mut BorgState, b_stair: i32, rng: &mut dyn crate::rng::Draw) -> bool {
-    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_dark_5_map(st, w, b_stair)) else {
-        return false;
-    };
-    commit_and_step(st, &map, c"dark-5", rng)
-}
-
-/// The map of [`borg_flow_dark_5`] (Track O3, O17): `None` where the donor
-/// returned false before its commit.
+/// Build the exploration map for method 5.
 fn borg_flow_dark_5_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, b_stair: i32) -> Option<crate::borg_flow::FlowMap> {
     let leash = borg_flow_misc::borg_get_leash(&st.borg, false);
 
@@ -887,11 +869,17 @@ fn borg_flow_dark_5_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, b_st
     Some(map)
 }
 
+/// Whether the caller can defer the final exploration attempt.
+pub(crate) enum DarkFlowCommit {
+    Immediate,
+    AtCheckEnd,
+}
+
 /// Prepare to "flow" towards "interesting" grids
 ///
 /// The "exploration" routines are broken into "near" and "far"
 /// exploration, and each set is chosen via the flag below.
-pub fn borg_flow_dark(st: &mut BorgState, neer: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(crate) fn borg_flow_dark(st: &mut BorgState, neer: bool, commit: DarkFlowCommit, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_j = -1;
     let mut b_stair = -1;
 
@@ -927,37 +915,20 @@ pub fn borg_flow_dark(st: &mut BorgState, neer: bool, rng: &mut dyn crate::rng::
         i += 1;
     }
 
-    if neer {
-        /* Near */
-
-        /* Method 1 */
-        if borg_flow_dark_1(st, b_stair, rng) {
+    let (map, label) = if neer {
+        if borg_flow_dark_1(st, b_stair, rng) || borg_flow_dark_2(st, b_stair, rng) {
             return true;
         }
-
-        /* Method 2 */
-        if borg_flow_dark_2(st, b_stair, rng) {
-            return true;
-        }
-
-        /* Method 3 */
-        if borg_flow_dark_3(st, b_stair, rng) {
-            return true;
-        }
+        (crate::borg_flow::with_work(st, |st, w| borg_flow_dark_3_map(st, w, b_stair)), c"dark-3")
     } else {
-        /* Far */
-
-        /* Method 4 */
         if borg_flow_dark_4(st, b_stair, rng) {
             return true;
         }
-
-        /* Method 5 */
-        if borg_flow_dark_5(st, b_stair, rng) {
-            return true;
-        }
+        (crate::borg_flow::with_work(st, |st, w| borg_flow_dark_5_map(st, w, b_stair)), c"dark-5")
+    };
+    let Some(map) = map else { return false; };
+    match commit {
+        DarkFlowCommit::Immediate => commit_and_step(st, &map, label, rng),
+        DarkFlowCommit::AtCheckEnd => crate::borg_flow::flow_start(st, &map, label.to_bytes(), GOAL_DARK, rng),
     }
-
-    /* Fail */
-    false
 }

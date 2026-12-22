@@ -839,7 +839,7 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 342,
+    "fn_mut_state": 340,
     "fn_ref_state": 339,
     "goal_writes": 0,
     "grid_pairs": 0,

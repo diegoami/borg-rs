@@ -188,12 +188,12 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
     /*** Explore the dungeon ***/
 
     /* Explore interesting grids */
-    if borg_flow_dark(st, true, rng) {
+    if borg_flow_dark(st, true, DarkFlowCommit::Immediate, rng) {
         return true;
     }
 
     /* Explore interesting grids */
-    if borg_flow_dark(st, false, rng) {
+    if borg_flow_dark(st, false, DarkFlowCommit::Immediate, rng) {
         return true;
     }
 
