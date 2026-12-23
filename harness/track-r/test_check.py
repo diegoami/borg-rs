@@ -19,6 +19,24 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class AmmoEnchantmentsDonorTests(unittest.TestCase):
+    def test_ammo_enchantments_donor_sources_are_pinned(self):
+        # Pin the patched C rule and the traced copy of the previous inline Rust rule.
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("    /* Only enchant ammo if we have a good shooter,",
+                        c.index("static void borg_notice_ammo"))
+        end = c.index("\n}", start)
+        rust = (root / "borg-rs/src/track_r/ammo_enchantments.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "071067cb763810c45f033eb2c6c258259b56bdbd8689ada5e86ca8e9101ff793",
+                         "C ammunition reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "13d308e7820eecb599b010df06174fafe856eaf88bee60d36d86d38bed6a43e3",
+                         "Rust ammunition reference changed")
+
+
 class EquipmentDefencesDonorTests(unittest.TestCase):
     def test_equipment_defences_donor_sources_are_pinned(self):
         # The C block and the Rust test transcription were verified against c6588377.

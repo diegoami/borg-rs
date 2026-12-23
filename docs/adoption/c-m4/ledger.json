@@ -41,7 +41,7 @@
    "reconciliation": "new correction; absent in pre-adoption C/Rust (4.2.6-impact-v3); independent of retained local #287/#295/#322/#345",
    "disposition": "carried in C/Rust",
    "rust_module": [
-    "borg-rs/src/borg_trait.rs"
+    "borg-rs/src/track_r/ammo_enchantments.rs"
    ],
    "local_removal_units": {
     "c": "removals/0035-c.patch",

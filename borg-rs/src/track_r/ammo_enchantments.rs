@@ -1,4 +1,10 @@
 //! Branding and enchantment demand for ammunition accepted by the inventory scan.
+//!
+//! The Borg saves enchantments for a strong shooter and starts requesting missile
+//! enchantments above level 35, when it expects to have enough gold.
+//! Upstream Angband counts branding demand twice per qualifying stack (C bug 48).
+//! Adoption patch 0035 (brand-240) removed the duplicate, so both Rust and the
+//! patched C add 10 once. See `angband/src/borg/borg-trait.c:1164-1198`.
 
 use super::equipment_traits::Write;
 use crate::borg_headers::borg_trait_h::{
@@ -64,7 +70,8 @@ mod tests {
         events: RefCell<Vec<Event>>,
     }
 
-    // The inline branding and enchantment rules at c47239b6, with their accesses traced.
+    // The inline rules at c47239b6 (angband/src/borg/borg-trait.c:1164-1198),
+    // with their accesses traced.
     fn donor(
         state: &mut Fixture,
         item: &BorgItem,
