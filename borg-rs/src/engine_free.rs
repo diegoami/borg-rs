@@ -16,6 +16,10 @@ fn engine_called(name: &str) -> ! {
 }
 
 #[no_mangle]
+static mut Rand_quick: [u64; 8] = [0; 8];
+#[no_mangle]
+static mut Rand_value: [u64; 8] = [0; 8];
+#[no_mangle]
 static mut Term: [u64; 8] = [0; 8];
 #[no_mangle]
 extern "C" fn Term_activate() -> ! {
@@ -58,10 +62,6 @@ extern "C" fn dice_random_value() -> ! {
     engine_called("dice_random_value")
 }
 #[no_mangle]
-extern "C" fn do_cmd_redraw() -> ! {
-    engine_called("do_cmd_redraw")
-}
-#[no_mangle]
 static mut e_info: [u64; 8] = [0; 8];
 #[no_mangle]
 extern "C" fn event_signal_message() -> ! {
@@ -84,6 +84,14 @@ static mut k_info: [u64; 8] = [0; 8];
 #[no_mangle]
 extern "C" fn message_add() -> ! {
     engine_called("message_add")
+}
+#[no_mangle]
+extern "C" fn message_str() -> ! {
+    engine_called("message_str")
+}
+#[no_mangle]
+extern "C" fn messages_num() -> ! {
+    engine_called("messages_num")
 }
 #[no_mangle]
 extern "C" fn msg() -> ! {
@@ -121,6 +129,8 @@ extern "C" fn price_item() -> ! {
 static mut row_bottom_map: [u64; 8] = [0; 8];
 #[no_mangle]
 static mut row_top_map: [u64; 8] = [0; 8];
+#[no_mangle]
+static mut savefile: [u8; crate::borg_think::SAVEFILE_LEN] = [0; crate::borg_think::SAVEFILE_LEN];
 #[no_mangle]
 extern "C" fn spell_by_index() -> ! {
     engine_called("spell_by_index")

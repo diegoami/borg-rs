@@ -191,6 +191,9 @@ command log), `log` (the note log) and others.
 Decision code no longer contains any `engine::` reference outside named
 exceptions (`engine_in_borg` is 0). It can be linked against stub engine
 symbols (`engine_free.rs`) that abort if a test path calls the engine.
+`harness/track-o/engine_free.py` regenerates the stubs from debug and release
+links with default features and the Track O read diagnostic. CI checks the
+list against a fresh regeneration.
 
 ### 2.4 Checks: the think as a table
 

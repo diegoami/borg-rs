@@ -8,12 +8,15 @@ references is defined here as a stub that aborts the test, naming itself,
 and every engine global as zero bytes: null for a pointer, so a read
 through it fails, but zero for a value (the turn, the map's place on the
 terminal), which a read does not reveal. The set is the
-symbols the linker reports undefined when linking the debug and release
-tests. When a change introduces a new engine reference, the link fails
+symbols the linker reports undefined when linking debug and release tests
+with default features and the Track O read diagnostic. When a change introduces a new engine reference, the link fails
 and names the symbol, and this script is run again.
 
-    engine_free.py    link the tests, collect the undefined symbols, write
+    engine_free.py          regenerate the stub list from the test links
+    engine_free.py --check  fail if the committed list differs
 """
+import argparse
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -42,35 +45,60 @@ fn engine_called(name: &str) -> ! {
 
 
 def undefined(profile_args):
-    env = dict(**__import__("os").environ, RUSTFLAGS="-C link-arg=-Wl,--error-limit=0")
+    env = {**os.environ, "RUSTFLAGS": "-C link-arg=-Wl,--error-limit=0"}
     r = subprocess.run(["cargo", "test", "--no-run", *profile_args], cwd=ROOT, env=env,
                        capture_output=True, text=True)
-    return set(re.findall(r"undefined symbol: (\w+)", r.stderr)), r.returncode
+    return set(re.findall(r"undefined symbol: (\w+)", r.stderr)), r
 
 
 def write(symbols):
     headers = "".join(p.read_text() for p in (SRC / "headers").glob("*.rs"))
     out = [HEAD]
     for s in sorted(symbols):
-        if re.search(r"pub static (?:mut )?%s\b" % re.escape(s), headers):
+        if s == "savefile":
+            out.append("#[no_mangle]\nstatic mut savefile: [u8; crate::borg_think::SAVEFILE_LEN] = [0; crate::borg_think::SAVEFILE_LEN];")
+        elif re.search(r"pub static (?:mut )?%s\b" % re.escape(s), headers):
             out.append(f"#[no_mangle]\nstatic mut {s}: [u64; 8] = [0; 8];")
         else:
             out.append(f'#[no_mangle]\nextern "C" fn {s}() -> ! {{\n    engine_called("{s}")\n}}')
     OUT.write_text("\n".join(out) + "\n")
 
 
-def main():
-    known = set(re.findall(r"(?:static mut|fn) (\w+)", OUT.read_text())) - {"engine_called"} if OUT.exists() else set()
+def discover():
+    known = set()
+    write(known)
     for profile, args in (("debug", []), ("release", ["--release"])):
-        while True:
-            missing, rc = undefined(args)
-            if not missing:
-                if rc != 0:
-                    raise SystemExit(f"engine_free: the {profile} tests do not build for another reason")
-                break
-            known |= missing
-            write(known)
-            print(f"engine_free: {len(known)} symbols after linking {profile} tests")
+        for features in ("", "track-o-read-check", "vanilla-angband,track-o-read-check"):
+            feature_args = ["--features", features] if features else []
+            while True:
+                missing, result = undefined([*args, *feature_args])
+                if result.returncode == 0:
+                    break
+                if not missing - known:
+                    raise SystemExit(
+                        f"engine_free: cannot link {profile} tests ({features or 'default'})\n{result.stderr}"
+                    )
+                known.update(missing)
+                write(known)
+    return OUT.read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="compare regenerated stubs with the current file")
+    args = parser.parse_args()
+    original = OUT.read_bytes()
+    try:
+        generated = discover()
+    finally:
+        OUT.write_bytes(original)
+
+    if args.check:
+        if generated != original:
+            raise SystemExit("engine_free: stubs are out of date; run harness/track-o/engine_free.py")
+    elif generated != original:
+        OUT.write_bytes(generated)
+        print(f"engine_free: regenerated {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
