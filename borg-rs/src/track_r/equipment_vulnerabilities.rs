@@ -1,4 +1,12 @@
-//! Elemental vulnerability closeout from 0136.
+//! Elemental vulnerability closeout from patch 0136 (C: angband/src/borg/borg-trait.c:2184-2214).
+//!
+//! A vulnerability trait can come from a curse or an item's elemental vulnerability.
+//! Unless immune, it cancels one level of permanent resistance. With no permanent
+//! resistance, it marks vulnerability, which the damage model rates at 4/3 damage.
+//! Temporary resistance is tracked separately.
+//!
+//! The Rust vanilla profile deliberately retains the existing Rust rule.
+//! Stock Angband omits this closeout.
 
 use super::equipment_traits::Write;
 use crate::borg_headers::borg_trait_h::{
@@ -11,8 +19,6 @@ pub(super) fn apply<S>(
     mut trait_value: impl FnMut(&S, u32) -> i32,
     mut write: impl FnMut(&mut S, Write),
 ) {
-    // An equipment curse removes the matching permanent resistance first.
-    // Temporary resistance is tracked separately.
     for (curse, immunity, resistance, vulnerability) in [
         (BI_CRSFVULN, BI_IFIRE, BI_RFIRE, BI_VFIRE),
         (BI_CRSCVULN, BI_ICOLD, BI_RCOLD, BI_VCOLD),
@@ -46,7 +52,8 @@ mod tests {
         events: RefCell<Vec<Event>>,
     }
 
-    // The inline 0136 block at beb8176a, with its trait accesses traced.
+    // Trace the inline 0136 block at beb8176a. The C counterpart is
+    // angband/src/borg/borg-trait.c:2184-2214.
     fn donor(
         state: &mut Fixture,
         trait_value: impl Fn(&Fixture, u32) -> i32,

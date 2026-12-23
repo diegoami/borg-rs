@@ -51,7 +51,7 @@ v13 files; the Rust carries the same nineteen units.
 | 0133 | 592 | 511 | fixed 20/40/60 heal amounts replace the 3.x percentages | `borg_caution.rs` |
 | 0134 | 596 | 513 | the stun and blindness cure lists drop what cannot cure | `borg_recover.rs` |
 | 0135 | 589 | 515 | protection from stun modelled separately (`BI_PSTUN`) | `borg_trait_h.rs`, `borg_trait.rs`, `borg_danger.rs` |
-| 0136 | 594 | 517 | a vulnerability cancels the matching permanent resistance | `borg_trait.rs` |
+| 0136 | 594 | 517 | a vulnerability cancels the matching permanent resistance | `track_r/equipment_vulnerabilities.rs` |
 | 0137 | 610 | 519 | unresisted elemental vulnerability x4/3 in `borg_danger` (stacked on 0136) | `borg_danger.rs` |
 
 `series.json` is the machine-readable unit list.
