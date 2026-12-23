@@ -19,6 +19,24 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class AmmoEnchantmentsDonorTests(unittest.TestCase):
+    def test_ammo_enchantments_donor_sources_are_pinned(self):
+        # Pin the patched C rule and the traced copy of the previous inline Rust rule.
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("    /* Only enchant ammo if we have a good shooter,",
+                        c.index("static void borg_notice_ammo"))
+        end = c.index("\n}", start)
+        rust = (root / "borg-rs/src/track_r/ammo_enchantments.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "071067cb763810c45f033eb2c6c258259b56bdbd8689ada5e86ca8e9101ff793",
+                         "C ammunition reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "13d308e7820eecb599b010df06174fafe856eaf88bee60d36d86d38bed6a43e3",
+                         "Rust ammunition reference changed")
+
+
 class EquipmentDefencesDonorTests(unittest.TestCase):
     def test_equipment_defences_donor_sources_are_pinned(self):
         # The C block and the Rust test transcription were verified against c6588377.
@@ -635,8 +653,9 @@ class GateTests(unittest.TestCase):
     def test_full_arm_must_reach_entries_added_after_the_reference(self):
         path = self.dirs["full"] / "track-r.json"
         row = json.loads(path.read_text())
-        for name in POST_REFERENCE_ENTRIES:
+        for name in sorted(POST_REFERENCE_ENTRIES.intersection(coverage_entries())):
             with self.subTest(entry=name):
+                original_calls = row["entries"][name]["calls"]
                 row["entries"][name]["calls"] = 0
                 path.write_text(json.dumps(row))
                 self.assertFalse(self.gate())
@@ -644,8 +663,12 @@ class GateTests(unittest.TestCase):
                 self.assertIn(f"full: {name} has no coverage", report["failures"])
                 self.assertNotIn(f"check: {name} has no coverage", report["failures"])
                 self.assertNotIn(f"switch: {name} has no coverage", report["failures"])
-                row["entries"][name]["calls"] = 42
+                row["entries"][name]["calls"] = original_calls
                 path.write_text(json.dumps(row))
+
+    def test_fresh_smoke_can_finish_without_eligible_ammunition(self):
+        self.write_receipt("full", 0, entry="ammo_enchantments")
+        self.assertTrue(self.gate())
 
     def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
         path = self.dirs["check"] / "track-r.json"

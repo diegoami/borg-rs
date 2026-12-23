@@ -28,7 +28,7 @@ and are carried in both:
 
 | Patch | Correction | C / Rust site |
 |---|---|---|
-| 0035 brand-240 | The brand-ammo need is counted once per stack (the duplicate block after the ammo-power test is removed) | `borg_notice_ammo` / `borg_trait.rs` |
+| 0035 brand-240 | The brand-ammo need is counted once per stack (the duplicate block after the ammo-power test is removed) | `borg_notice_ammo` / `borg-rs/src/track_r/ammo_enchantments.rs` |
 | 0036 stairtrack-232 | The "known up staircase" loop `break`s on a match, so a known staircase is not appended again | `borg_think_stair_scum` / `borg_think_dungeon_util.rs` |
 | 0037 acidarc-252 | Ball and arc blast loops include the south/east radius edges (`<=`) | `borg_launch_bolt_at_location`, `borg_launch_arc_at_location` / `borg_fight_attack.rs` |
 | 0038 outoflight-229 | A dying light (timeout <= 3, not `NO_FUEL`) starts the out-of-light maneuvers | `borg_think_dungeon_light` / `borg_think_dungeon_util.rs` |
@@ -55,7 +55,10 @@ seven files that hold the retained local corrections, the same set as milestone3
   all entries except that one, matching C's `i + 1 < size`.
 
 Per-fix removal units are in [removals](removals) (`git apply -R`). Each
-reverse-applies on its own on the final tree. Reversing all 16 in sequence
+reverse-applies on its own on the original milestone 4 tree. The 0035 Rust
+removal preserves the historical diff against `borg_trait.rs`. The current Rust
+rule lives in `borg-rs/src/track_r/ammo_enchantments.rs`.
+Reversing all 16 in sequence on the milestone 4 tree
 restores `4.2.6-impact-v3` exactly for the changed C and Rust files.
 
 ## Validation
