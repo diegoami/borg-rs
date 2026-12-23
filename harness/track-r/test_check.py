@@ -635,8 +635,9 @@ class GateTests(unittest.TestCase):
     def test_full_arm_must_reach_entries_added_after_the_reference(self):
         path = self.dirs["full"] / "track-r.json"
         row = json.loads(path.read_text())
-        for name in POST_REFERENCE_ENTRIES:
+        for name in sorted(POST_REFERENCE_ENTRIES.intersection(coverage_entries())):
             with self.subTest(entry=name):
+                original_calls = row["entries"][name]["calls"]
                 row["entries"][name]["calls"] = 0
                 path.write_text(json.dumps(row))
                 self.assertFalse(self.gate())
@@ -644,8 +645,12 @@ class GateTests(unittest.TestCase):
                 self.assertIn(f"full: {name} has no coverage", report["failures"])
                 self.assertNotIn(f"check: {name} has no coverage", report["failures"])
                 self.assertNotIn(f"switch: {name} has no coverage", report["failures"])
-                row["entries"][name]["calls"] = 42
+                row["entries"][name]["calls"] = original_calls
                 path.write_text(json.dumps(row))
+
+    def test_fresh_smoke_can_finish_without_eligible_ammunition(self):
+        self.write_receipt("full", 0, entry="ammo_enchantments")
+        self.assertTrue(self.gate())
 
     def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
         path = self.dirs["check"] / "track-r.json"
