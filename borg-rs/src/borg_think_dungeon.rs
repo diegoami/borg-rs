@@ -655,72 +655,102 @@ mod engine_free_tests {
     }
 
     #[test]
-    fn fleeing_downstairs_commits_at_the_check_boundary() {
+    fn the_final_down_stair_flows_commit_at_the_check_boundary() {
         use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
         use crate::borg_types::Dir;
         use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_MORE, FEAT_PERM};
         use crate::headers::z_type_h::loc;
 
-        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "flee_level").unwrap();
-        let super::Run::Draws(decide) = check.run else {
-            panic!("flee_level must use the drawing runner");
-        };
         let east = loc { x: 51, y: 30 };
         let stairs = loc { x: 52, y: 30 };
-        for refused in [false, true] {
-            let setup = || {
-                let mut st = crate::test_state::warrior_in_a_room();
-                st.borg.goal.set_fleeing(true);
-                st.stairs.more.num = 1;
-                st.stairs.more.x[0] = stairs.x;
-                st.stairs.more.y[0] = stairs.y;
-                st.cave.grid_mut(stairs).feat = FEAT_MORE as u8;
-                for y in 29..=31 {
-                    for x in 49..=51 {
-                        let at = loc { x, y };
-                        if at != st.borg.c && at != east {
-                            st.cave.grid_mut(at).feat = FEAT_PERM as u8;
+        for (name, goal, sneak, before) in [
+            ("broke_in_town", super::GOAL_FLEE, false, Some("# Nothing to sell in town (leaving).")),
+            ("flee_level", super::GOAL_FLEE, false, Some("# Fleeing and leaving the level. (Looking for any stair)")),
+            ("leave_level_goal", super::GOAL_FLEE, false, Some("# Fleeing and leaving the level (Looking for Up Stair).")),
+            ("power_dive", super::GOAL_BORE, true, None),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::Draws(decide) = check.run else {
+                panic!("{name} must use the drawing runner");
+            };
+            for refused in [false, true] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room_with(|game| {
+                        if name == "broke_in_town" {
+                            let player = game.notice.as_mut().unwrap();
+                            player.depth = 0;
+                            player.au = 0;
+                            player.lev = 5;
+                        }
+                    });
+                    match name {
+                        "broke_in_town" => {},
+                        "flee_level" => st.borg.goal.set_fleeing(true),
+                        "leave_level_goal" | "power_dive" => {
+                            // An empty dynamic formula table permits the descent.
+                            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+                            st.borg.ready_morgoth = 0;
+                            st.borg.goal.set_leaving(name == "leave_level_goal");
+                        }
+                        _ => unreachable!(),
+                    }
+                    st.stairs.more.num = 1;
+                    st.stairs.more.x[0] = stairs.x;
+                    st.stairs.more.y[0] = stairs.y;
+                    st.cave.grid_mut(stairs).feat = FEAT_MORE as u8;
+                    for y in 29..=31 {
+                        for x in 49..=51 {
+                            let at = loc { x, y };
+                            if at != st.borg.c && at != east {
+                                st.cave.grid_mut(at).feat = FEAT_PERM as u8;
+                            }
                         }
                     }
+                    if refused {
+                        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                    }
+                    st
+                };
+                let mut immediate = setup();
+                let mut old_rng = crate::rng::QuickRng { value: 0 };
+                if let Some(note) = before {
+                    crate::borg_io::borg_note(&immediate.log, note);
                 }
-                if refused {
-                    st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                let acted = super::borg_flow_stair_more(
+                    &mut immediate, goal, sneak, false, super::StairFlowCommit::Immediate, &mut old_rng,
+                );
+                assert_eq!(acted, !refused, "{name}");
+                if acted && name == "power_dive" {
+                    crate::borg_io::borg_note(&immediate.log, "# Powerdiving.");
                 }
-                st
-            };
-            let mut immediate = setup();
-            let mut old_rng = crate::rng::QuickRng { value: 0 };
-            crate::borg_io::borg_note(&immediate.log, "# Fleeing and leaving the level. (Looking for any stair)");
-            let acted = super::borg_flow_stair_more(
-                &mut immediate, super::GOAL_FLEE, false, false, super::StairFlowCommit::Immediate, &mut old_rng,
-            );
-            assert_eq!(acted, !refused);
-            crate::borg_execute::apply_records(&mut immediate);
+                crate::borg_execute::apply_records(&mut immediate);
 
-            let mut pending = setup();
-            let mut pending_rng = crate::rng::QuickRng { value: 0 };
-            assert_eq!(decide(&mut pending, &mut pending_rng), acted);
-            assert_eq!(pending.flow.data_flow[30][52], 255);
-            assert!(matches!(pending.cmds.records().first(),
-                Some(Record::FlowCommit { costs, kind })
-                    if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 2 && costs[30][52] == 0
-            ));
+                let mut pending = setup();
+                let mut pending_rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(decide(&mut pending, &mut pending_rng), acted, "{name}");
+                assert_eq!(pending.flow.data_flow[30][52], 255, "{name}");
+                assert!(matches!(pending.cmds.records().first(),
+                    Some(Record::FlowCommit { costs, kind })
+                        if *kind == goal as i16 && costs[30][50] == 2 && costs[30][52] == 0
+                ), "{name}");
 
-            let mut deferred = setup();
-            let mut rng = crate::rng::QuickRng { value: 0 };
-            assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted);
-            assert!(deferred.cmds.records().is_empty());
-            assert!(deferred.flow.data_flow == immediate.flow.data_flow);
-            assert_eq!(deferred.borg.goal.g, east);
-            assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
-            assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
-            assert_eq!(deferred.borg.goal.type_0, if refused { 0 } else { super::GOAL_FLEE as i16 });
-            assert_eq!(deferred.log.pending(), immediate.log.pending());
-            let expected = acted.then_some(Command::Move(Dir(6)));
-            assert_eq!(deferred.cmds.recorded(), expected.as_slice());
-            assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
-            assert_eq!(rng.value, old_rng.value);
-            assert_eq!(rng.value, if refused { 12345 } else { 0 });
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
+                assert!(deferred.cmds.records().is_empty());
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow);
+                assert_eq!(deferred.borg.goal.g, east);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.type_0, if refused { 0 } else { goal as i16 });
+                assert_eq!(deferred.log.pending(), immediate.log.pending(), "{name}");
+                let expected = acted.then_some(Command::Move(Dir(6)));
+                assert_eq!(deferred.cmds.recorded(), expected.as_slice());
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(rng.value, old_rng.value);
+                assert_eq!(rng.value, if refused { 12345 } else { 0 });
+            }
         }
     }
 

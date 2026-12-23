@@ -154,7 +154,7 @@ command log), `log` (the note log) and others.
   fallback.
   The return-to-stair and stair-hugging checks defer their final up-stair
   flows. The broke-in-town, flee-level, leave-level-goal, and power-dive
-  checks defer their final down-stair flows. They emit any success notes
+  checks defer their final down-stair flows. All six checks emit any success notes
   before returning.
   The vault and brave checks commit vein, monster, and object flows
   immediately. Each can try
