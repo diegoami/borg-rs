@@ -82,6 +82,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
+      - name: Engine-free stubs match debug and release test links
+        run: python3 harness/track-o/engine_free.py --check
       - name: Engine-free Rust tests (no C engine, no cmake)
         run: cargo test --release --manifest-path borg-rs/Cargo.toml
       - name: Every feature set compiles (test-only and diagnostic features included)
