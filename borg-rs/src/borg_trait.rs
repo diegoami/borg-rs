@@ -1131,45 +1131,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
         |st, write| tr(st).apply_write(write),
     );
 
-    /*** A vulnerability cancels the matching permanent resistance (0136) ***/
-    {
-        let mut t = tr(st);
-        /* A vulnerability (such as the burning up, chilled to the bone or
-         * steelskin curse) takes away one level of the permanent resistance
-         * to that element unless immune (calc_bonuses()), so a single
-         * resistance and a vulnerability leave none, and a vulnerability with
-         * no resistance leaves the player vulnerable (x4/3 damage,
-         * adjust_dam()).  Temporary resistance is counted separately
-         * (borg.temp). */
-        if t[BI_CRSFVULN] != 0 && t[BI_IFIRE] == 0 {
-            if t[BI_RFIRE] != 0 {
-                t[BI_RFIRE] = 0;
-            } else {
-                t[BI_VFIRE] = 1;
-            }
-        }
-        if t[BI_CRSCVULN] != 0 && t[BI_ICOLD] == 0 {
-            if t[BI_RCOLD] != 0 {
-                t[BI_RCOLD] = 0;
-            } else {
-                t[BI_VCOLD] = 1;
-            }
-        }
-        if t[BI_CRSEVULN] != 0 && t[BI_IELEC] == 0 {
-            if t[BI_RELEC] != 0 {
-                t[BI_RELEC] = 0;
-            } else {
-                t[BI_VELEC] = 1;
-            }
-        }
-        if t[BI_CRSAVULN] != 0 && t[BI_IACID] == 0 {
-            if t[BI_RACID] != 0 {
-                t[BI_RACID] = 0;
-            } else {
-                t[BI_VACID] = 1;
-            }
-        }
-    }
+    crate::track_r::equipment_vulnerabilities(st, t, |st, write| {
+        tr(st).apply_write(write);
+    });
 
     /*** Quiver needs to be evaluated ***/
 
