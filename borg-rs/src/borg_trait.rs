@@ -634,39 +634,14 @@ fn borg_notice_ammo(st: &mut BorgState, slot: i32) {
         }
     }
 
-    /* Only enchant ammo if we have a good shooter,
-     * otherwise, store the enchants in the home.
-     */
-    if t(st, BI_AMMO_POWER) >= 3 {
-        if (equips!(st, firebrand) || borg_spell_legal_fail(st, BRAND_AMMUNITION, 65))
-            && item.iqty >= 5
-            /* Skip artifacts and ego-items */
-            && item.ego_idx == 0
-            && item.art_idx == 0
-            && item.ident
-            && i32::from(item.tval) == t(st, BI_AMMO_TVAL)
-        {
-            tr(st)[BI_NEED_BRAND_WEAPON] += 10;
-        }
-
-        /* if we have loads of cash (as we will at level 35),  */
-        /* enchant missiles */
-        if t(st, BI_CLEVEL) > 35 {
-            let limit = if borg_spell_legal_fail(st, ENCHANT_WEAPON, 65) && item.iqty >= 5 {
-                10
-            } else {
-                8
-            };
-            let mut t = tr(st);
-            if i32::from(item.to_h) < limit {
-                t[BI_NEED_ENCHANT_TO_H] += limit - i32::from(item.to_h);
-            }
-
-            if i32::from(item.to_d) < limit {
-                t[BI_NEED_ENCHANT_TO_D] += limit - i32::from(item.to_d);
-            }
-        }
-    } /* Ammo Power > 3 */
+    crate::track_r::ammo_enchantments(
+        st,
+        &item,
+        t,
+        |st| equips!(st, firebrand) || borg_spell_legal_fail(st, BRAND_AMMUNITION, 65),
+        |st| borg_spell_legal_fail(st, ENCHANT_WEAPON, 65),
+        |st, write| tr(st).apply_write(write),
+    );
 }
 
 fn notice_main_weapon(

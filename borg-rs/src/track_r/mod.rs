@@ -133,6 +133,7 @@ pub(crate) mod equipment_armour;
 pub(crate) mod equipment_enchantments;
 pub(crate) mod equipment_senses;
 pub(crate) mod equipment_vulnerabilities;
+pub(crate) mod ammo_enchantments;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -495,6 +496,7 @@ enum Entry {
     EquipmentEnchantments,
     EquipmentSenses,
     EquipmentVulnerabilities,
+    AmmoEnchantments,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -857,6 +859,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentEnchantments,
     Entry::EquipmentSenses,
     Entry::EquipmentVulnerabilities,
+    Entry::AmmoEnchantments,
 ];
 
 impl Entry {
@@ -1221,6 +1224,7 @@ impl Entry {
             Self::EquipmentEnchantments => "equipment_enchantments",
             Self::EquipmentSenses => "equipment_senses",
             Self::EquipmentVulnerabilities => "equipment_vulnerabilities",
+            Self::AmmoEnchantments => "ammo_enchantments",
         }
     }
 }
@@ -3017,6 +3021,19 @@ pub(crate) fn equipment_vulnerabilities<S>(
 ) {
     decide(Entry::EquipmentVulnerabilities, || {
         equipment_vulnerabilities::apply(state, trait_value, write)
+    })
+}
+
+pub(crate) fn ammo_enchantments<S>(
+    state: &mut S,
+    item: &crate::borg_item::BorgItem,
+    trait_value: impl FnMut(&S, u32) -> i32,
+    can_brand: impl FnOnce(&mut S) -> bool,
+    can_enchant: impl FnOnce(&S) -> bool,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::AmmoEnchantments, || {
+        ammo_enchantments::apply(state, item, trait_value, can_brand, can_enchant, write)
     })
 }
 
