@@ -154,6 +154,10 @@ extern "C" fn square_isvault() -> ! {
     engine_called("square_isvault")
 }
 #[no_mangle]
+extern "C" fn square_iswarded() -> ! {
+    engine_called("square_iswarded")
+}
+#[no_mangle]
 extern "C" fn square_object() -> ! {
     engine_called("square_object")
 }

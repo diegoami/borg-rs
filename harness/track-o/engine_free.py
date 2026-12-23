@@ -8,9 +8,9 @@ references is defined here as a stub that aborts the test, naming itself,
 and every engine global as zero bytes: null for a pointer, so a read
 through it fails, but zero for a value (the turn, the map's place on the
 terminal), which a read does not reveal. The set is the
-symbols the linker reports undefined when the tests are linked without
-the stubs; when a change makes the tests reference another engine
-symbol, the link fails and names it, and this script is run again.
+symbols the linker reports undefined when linking the debug and release
+tests. When a change introduces a new engine reference, the link fails
+and names the symbol, and this script is run again.
 
     engine_free.py    link the tests, collect the undefined symbols, write
 """
@@ -41,9 +41,9 @@ fn engine_called(name: &str) -> ! {
 '''
 
 
-def undefined():
+def undefined(profile_args):
     env = dict(**__import__("os").environ, RUSTFLAGS="-C link-arg=-Wl,--error-limit=0")
-    r = subprocess.run(["cargo", "test", "--release", "--no-run"], cwd=ROOT, env=env,
+    r = subprocess.run(["cargo", "test", "--no-run", *profile_args], cwd=ROOT, env=env,
                        capture_output=True, text=True)
     return set(re.findall(r"undefined symbol: (\w+)", r.stderr)), r.returncode
 
@@ -61,15 +61,16 @@ def write(symbols):
 
 def main():
     known = set(re.findall(r"(?:static mut|fn) (\w+)", OUT.read_text())) - {"engine_called"} if OUT.exists() else set()
-    while True:
-        missing, rc = undefined()
-        if not missing:
-            if rc != 0:
-                raise SystemExit("engine_free: the tests do not build for another reason")
-            break
-        known |= missing
-        write(known)
-        print(f"engine_free: {len(known)} symbols")
+    for profile, args in (("debug", []), ("release", ["--release"])):
+        while True:
+            missing, rc = undefined(args)
+            if not missing:
+                if rc != 0:
+                    raise SystemExit(f"engine_free: the {profile} tests do not build for another reason")
+                break
+            known |= missing
+            write(known)
+            print(f"engine_free: {len(known)} symbols after linking {profile} tests")
 
 
 if __name__ == "__main__":
