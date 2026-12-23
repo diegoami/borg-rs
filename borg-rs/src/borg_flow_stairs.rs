@@ -440,6 +440,73 @@ mod tests {
     }
 
     #[test]
+    fn down_stair_eligibility_is_the_same_for_both_commit_modes() {
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_headers::borg_trait_h::BI_GOLD;
+        use crate::headers::list_terrain_h::{FEAT_LESS, FEAT_MORE};
+        use crate::rng::QuickRng;
+
+        const GOAL_FLEE: i32 = 7;
+
+        for case in ["eligible", "unprepared", "weak", "hungry", "low food", "sale hold", "dark", "recalling"] {
+            for mode in [StairFlowCommit::Immediate, StairFlowCommit::AtCheckEnd] {
+                let mut st = crate::test_state::warrior_in_a_room();
+                st.stairs.less.num = 1;
+                st.stairs.less.x[0] = 45;
+                st.stairs.less.y[0] = 30;
+                st.cave.grid_mut(loc { x: 45, y: 30 }).feat = FEAT_LESS as u8;
+                st.stairs.more.num = 1;
+                st.stairs.more.x[0] = 51;
+                st.stairs.more.y[0] = 30;
+                st.cave.grid_mut(loc { x: 51, y: 30 }).feat = FEAT_MORE as u8;
+
+                // Empty dynamic formulas allow the next depth. The static
+                // requirements reject this warrior, who lacks Phase Door.
+                st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = i32::from(case != "unprepared");
+                st.borg.trait_[BI_FOOD as usize] = 3;
+                // Keep inventory trials from recomputing the fixture's traits
+                // unless this case is testing the sale hold itself.
+                if case != "sale hold" {
+                    st.borg.trait_[BI_GOLD as usize] = 25_000;
+                }
+                match case {
+                    "weak" => st.borg.trait_[BI_ISWEAK as usize] = 1,
+                    "hungry" => st.borg.trait_[BI_ISHUNGRY as usize] = 1,
+                    "low food" => st.borg.trait_[BI_FOOD as usize] = 1,
+                    "sale hold" => {
+                        for slot in 0..13 {
+                            crate::test_state::carry(&mut st, slot, crate::test_tables::KIND_CLW, 10, "Cure Light Wounds");
+                            st.items.items[slot].value = 1000;
+                        }
+                        crate::test_state::snapshot(&mut st);
+                        crate::test_state::think_before_dungeon(&mut st);
+                        st.borg.trait_[BI_FOOD as usize] = 3;
+                        assert!(crate::borg_trip::legacy_sale_hold(&mut st));
+                    }
+                    "dark" => st.borg.trait_[BI_LIGHT as usize] = 0,
+                    "recalling" => st.borg.goal.recalling = 1,
+                    _ => {}
+                }
+
+                let mut rng = QuickRng { value: 0 };
+                let expected = case == "eligible";
+                let notes = st.log.pending().len();
+                assert_eq!(
+                    borg_flow_stair_more(&mut st, GOAL_FLEE, false, false, mode, &mut rng),
+                    expected, "{case}",
+                );
+                if !expected {
+                    assert!(st.cmds.records().is_empty(), "{case}");
+                    assert!(st.cmds.recorded().is_empty(), "{case}");
+                    assert_eq!(st.log.pending().len(), notes, "{case}");
+                    assert_eq!(st.flow.data_flow[30][51], 255, "{case}");
+                    assert_eq!(rng.value, 0, "{case}");
+                }
+            }
+        }
+    }
+
+    #[test]
     #[should_panic]
     fn at_past_num_panics() {
         let mut t = StairTrack::default();
