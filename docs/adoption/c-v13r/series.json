@@ -39,7 +39,7 @@
     {"patch": "0133", "source": "592", "name": "HEALAMOUNT-592", "consumer_pr": 511, "what": "fixed 20/40/60 heal amounts replace the 3.x percentages", "c_files": ["borg-caution.c"], "rust_files": ["borg_caution.rs"], "disposition": "carried"},
     {"patch": "0134", "source": "596", "name": "CURELIST-596", "consumer_pr": 513, "what": "the stun and blindness cure lists drop the items that cannot cure", "c_files": ["borg-recover.c"], "rust_files": ["borg_recover.rs"], "disposition": "carried"},
     {"patch": "0135", "source": "589", "name": "STUNPROT-589", "consumer_pr": 515, "what": "protection from stun is modelled separately (BI_PSTUN in the trait enum, prefix_pref, the notice and the danger stun cases)", "c_files": ["borg-trait.h", "borg-trait.c", "borg-danger.c"], "rust_files": ["borg_headers/borg_trait_h.rs", "borg_trait.rs", "borg_danger.rs"], "disposition": "carried"},
-    {"patch": "0136", "source": "594", "name": "VULNRES-594", "consumer_pr": 517, "what": "an elemental vulnerability cancels the matching permanent resistance", "c_files": ["borg-trait.c"], "rust_files": ["borg_trait.rs"], "disposition": "carried"},
+    {"patch": "0136", "source": "594", "name": "VULNRES-594", "consumer_pr": 517, "what": "an elemental vulnerability cancels the matching permanent resistance", "c_files": ["borg-trait.c"], "rust_files": ["track_r/equipment_vulnerabilities.rs"], "disposition": "carried"},
     {"patch": "0137", "source": "610", "name": "VULNMOD-610", "consumer_pr": 519, "what": "unresisted elemental vulnerability x4/3 and its temp-resistance interaction are modelled in borg_danger (stacked on 0136)", "c_files": ["borg-danger.c"], "rust_files": ["borg_danger.rs"], "disposition": "carried"}
   ],
   "local_deltas_preserved": {

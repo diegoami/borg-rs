@@ -91,7 +91,7 @@ ENTRIES = (
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -101,7 +101,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -328,9 +328,10 @@ def receipt(path, mode):
             if counts[entry] != counts["equipment_curses"]:
                 raise ValueError(f"{path}: {entry} must run once per equipment_curses call "
                                  f"({counts[entry]} vs {counts['equipment_curses']})")
-        if counts["equipment_senses"] != counts["equipment_closeout"]:
-            raise ValueError(f"{path}: equipment_senses must run once per equipment_closeout call "
-                             f"({counts['equipment_senses']} vs {counts['equipment_closeout']})")
+        for entry in ("equipment_senses", "equipment_vulnerabilities"):
+            if counts[entry] != counts["equipment_closeout"]:
+                raise ValueError(f"{path}: {entry} must run once per equipment_closeout call "
+                                 f"({counts[entry]} vs {counts['equipment_closeout']})")
         # Each equipment pass checks two weapon slots and six armour slots.
         enchantments = counts["equipment_enchantments"]
         expected_enchantments = 8 * counts["equipment_closeout"]

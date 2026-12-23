@@ -584,15 +584,16 @@ class GateTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f"{entry} must run once"):
                         check.receipt(self.dirs["full"] / "track-r.json", "full")
 
-    def test_equipment_senses_must_run_once_per_closeout(self):
+    def test_equipment_closeout_entries_must_run_once_per_closeout(self):
         path = self.dirs["full"] / "track-r.json"
-        for calls in (0, 41, 43):
-            with self.subTest(calls=calls):
-                self.write_receipt("full", calls, entry="equipment_senses")
-                with self.assertRaisesRegex(ValueError, "equipment_senses must run once"):
-                    check.receipt(path, "full")
-        self.write_receipt("full", 42, entry="equipment_senses")
-        self.assertEqual(check.receipt(path, "full")["equipment_senses"], 42)
+        for entry in ("equipment_senses", "equipment_vulnerabilities"):
+            for calls in (0, 41, 43):
+                with self.subTest(entry=entry, calls=calls):
+                    self.write_receipt("full", calls, entry=entry)
+                    with self.assertRaisesRegex(ValueError, f"{entry} must run once"):
+                        check.receipt(path, "full")
+            self.write_receipt("full", 42, entry=entry)
+            self.assertEqual(check.receipt(path, "full")[entry], 42)
 
     def test_equipment_enchantments_must_check_eight_slots_per_pass(self):
         path = self.dirs["full"] / "track-r.json"
