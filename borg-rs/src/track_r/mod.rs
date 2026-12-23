@@ -131,6 +131,7 @@ pub(crate) mod equipment_curses;
 pub(crate) mod equipment_defences;
 pub(crate) mod equipment_armour;
 pub(crate) mod equipment_enchantments;
+pub(crate) mod equipment_senses;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -491,6 +492,7 @@ enum Entry {
     EquipmentDefences,
     EquipmentArmour,
     EquipmentEnchantments,
+    EquipmentSenses,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -851,6 +853,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentDefences,
     Entry::EquipmentArmour,
     Entry::EquipmentEnchantments,
+    Entry::EquipmentSenses,
 ];
 
 impl Entry {
@@ -1213,6 +1216,7 @@ impl Entry {
             Self::EquipmentDefences => "equipment_defences",
             Self::EquipmentArmour => "equipment_armour",
             Self::EquipmentEnchantments => "equipment_enchantments",
+            Self::EquipmentSenses => "equipment_senses",
         }
     }
 }
@@ -2987,6 +2991,18 @@ pub(crate) fn equipment_enchantments(
 ) -> [Option<equipment_traits::Write>; 2] {
     decide(Entry::EquipmentEnchantments, || {
         slot.needs(item, limit, spell, trait_value)
+    })
+}
+
+pub(crate) fn equipment_senses<S>(
+    state: &mut S,
+    see_inv: i16,
+    trait_value: impl FnMut(&S, u32) -> i32,
+    sense_invisible_legal: impl FnOnce(&S) -> bool,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::EquipmentSenses, || {
+        equipment_senses::apply(state, see_inv, trait_value, sense_invisible_legal, write)
     })
 }
 
