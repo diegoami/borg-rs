@@ -1089,6 +1089,17 @@ fn notice_food(st: &mut BorgState, item: &borg_item) {
     );
 }
 
+fn notice_pack_scroll(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
+    let mut traits = Traits(&mut st.borg.trait_);
+    crate::track_r::inventory_scrolls(
+        i32::from(item.sval),
+        i32::from(item.iqty),
+        &st.item_val,
+        remove_hunger,
+        |write| traits.apply_write(write),
+    );
+}
+
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
 fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
@@ -1138,42 +1149,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
         }
 
         /* Scrolls */
-        TV_SCROLL => {
-            let v = &st.item_val;
-            let mut t = Traits(&mut st.borg.trait_);
-            if sval == v.sv_scroll_identify {
-                t[BI_AID] += iqty;
-            } else if sval == v.sv_scroll_satisfy_hunger {
-                *remove_hunger += iqty;
-            } else if sval == v.sv_scroll_recharging {
-                t[BI_ARECHARGE] += iqty;
-            } else if sval == v.sv_scroll_phase_door {
-                t[BI_APHASE] += iqty;
-            } else if sval == v.sv_scroll_teleport {
-                t[BI_ATELEPORT] += iqty;
-            } else if sval == v.sv_scroll_word_of_recall {
-                t[BI_RECALL] += iqty;
-            } else if sval == v.sv_scroll_enchant_armor {
-                t[BI_AENCH_ARM] += iqty;
-            } else if sval == v.sv_scroll_star_enchant_armor {
-                t[BI_AENCH_SARM] += iqty;
-            } else if sval == v.sv_scroll_enchant_weapon_to_hit {
-                t[BI_AENCH_TOH] += iqty;
-            } else if sval == v.sv_scroll_enchant_weapon_to_dam {
-                t[BI_AENCH_TOD] += iqty;
-            } else if sval == v.sv_scroll_star_enchant_weapon {
-                t[BI_AENCH_SWEP] += iqty;
-            } else if sval == v.sv_scroll_protection_from_evil {
-                t[BI_APFE] += iqty;
-            } else if sval == v.sv_scroll_rune_of_protection {
-                t[BI_AGLYPH] += iqty;
-            } else if sval == v.sv_scroll_teleport_level {
-                t[BI_ATELEPORTLVL] += iqty;
-                t[BI_ATELEPORT] += 1;
-            } else if sval == v.sv_scroll_mass_banishment {
-                t[BI_AMASSBAN] += iqty;
-            }
-        }
+        TV_SCROLL => notice_pack_scroll(st, item, remove_hunger),
 
         /* Rods */
         TV_ROD => {
@@ -2107,6 +2083,31 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn notice_pack_scroll_counts_stacks() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.item_val.sv_scroll_satisfy_hunger = 3;
+        st.item_val.sv_scroll_teleport_level = 7;
+
+        let mut scroll = blank_item();
+        scroll.tval = TV_SCROLL as u8;
+        scroll.sval = 3;
+        scroll.iqty = 4;
+        let mut hunger = 2;
+        notice_pack_scroll(&mut st, &scroll, &mut hunger);
+        scroll.iqty = 5;
+        notice_pack_scroll(&mut st, &scroll, &mut hunger);
+        assert_eq!(hunger, 11);
+
+        scroll.sval = 7;
+        tr(&mut st)[BI_ATELEPORT] = 9;
+        notice_pack_scroll(&mut st, &scroll, &mut hunger);
+        assert_eq!(t(&st, BI_ATELEPORTLVL), 5);
+        assert_eq!(t(&st, BI_ATELEPORT), 10);
+        assert_eq!(hunger, 11);
+    }
 
     #[test]
     fn notice_equipment_activations_counts_only_equipment_and_applies_magi_bonus() {

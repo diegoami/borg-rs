@@ -19,6 +19,22 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class InventoryScrollsDonorTests(unittest.TestCase):
+    def test_inventory_scrolls_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("        case TV_SCROLL:")
+        end = c.index("        /* Rods */", start)
+        rust = (root / "borg-rs/src/track_r/inventory_scrolls.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "6c2946ed71504c5b49126fb418f723b8ec457f71d2d9ddc2b4d0c316a2aad943",
+                         "C inventory scroll reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "1c1907d3c07aa35244f31c500eb5327a6c6ddb8442ff1d7e1c47084ea6729954",
+                         "Rust inventory scroll reference changed")
+
+
 class InventoryPotionsDonorTests(unittest.TestCase):
     def test_inventory_potions_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]
@@ -720,6 +736,10 @@ class GateTests(unittest.TestCase):
 
     def test_comparison_accepts_a_full_route_without_potions(self):
         self.write_receipt("full", 0, entry="inventory_potions")
+        self.assertTrue(self.gate())
+
+    def test_comparison_accepts_a_full_route_without_scrolls(self):
+        self.write_receipt("full", 0, entry="inventory_scrolls")
         self.assertTrue(self.gate())
 
     def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
