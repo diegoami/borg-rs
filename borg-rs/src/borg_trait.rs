@@ -68,7 +68,7 @@ use crate::headers::player_h::{
     STAT_MAX,
 };
 use crate::engine;
-use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
+use crate::track_r::equipment_traits::{add_i16, cursed_nonartifact, Write};
 use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
 
@@ -1087,11 +1087,6 @@ fn notice_food(st: &mut BorgState, item: &borg_item) {
         |effect, subtype| borg_obj_has_effect(item.kind, effect, subtype),
         |write| traits.apply_write(write),
     );
-}
-
-/// `int16_t += int` (truncating).
-fn add_i16(v: &mut i16, x: i32) {
-    *v = (i32::from(*v) + x) as i16;
 }
 
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).

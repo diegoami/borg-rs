@@ -718,6 +718,10 @@ class GateTests(unittest.TestCase):
         self.write_receipt("full", 0, entry="ammo_enchantments")
         self.assertTrue(self.gate())
 
+    def test_comparison_accepts_a_full_route_without_potions(self):
+        self.write_receipt("full", 0, entry="inventory_potions")
+        self.assertTrue(self.gate())
+
     def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
         path = self.dirs["check"] / "track-r.json"
         row = json.loads(path.read_text())

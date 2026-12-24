@@ -1,7 +1,7 @@
 //! Inventory healing, resistance, stat-gain and speed counters for potions.
 //! The corresponding potion rules are in `angband/src/borg/borg-trait.c:2369-2412`.
 
-use super::equipment_traits::Write;
+use super::equipment_traits::{add_i16, Write};
 use crate::borg_headers::borg_trait_h::{
     BI_ACCW, BI_ACLW, BI_ACSW, BI_ACUREPOIS, BI_AEZHEAL, BI_AHEAL, BI_ALIFE, BI_ARESCOLD,
     BI_ARESHEAT, BI_ARESPOIS, BI_ASPEED, BI_HASFIXEXP,
@@ -48,13 +48,12 @@ pub(super) fn observe(
         return;
     };
 
-    let add_stat = |gain: &mut i16| *gain = gain.wrapping_add(quantity as i16);
     match count {
         Count::Trait(trait_index) => write(Write::Add(trait_index, quantity)),
-        Count::Stat(stat) => add_stat(&mut stat_gains[stat as usize]),
+        Count::Stat(stat) => add_i16(&mut stat_gains[stat as usize], quantity),
         Count::AllStats => {
             for stat in [STAT_STR, STAT_INT, STAT_WIS, STAT_DEX, STAT_CON] {
-                add_stat(&mut stat_gains[stat as usize]);
+                add_i16(&mut stat_gains[stat as usize], quantity);
             }
         }
         Count::RestoreExperience => write(Write::Set(BI_HASFIXEXP, 1)),
