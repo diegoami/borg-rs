@@ -658,7 +658,8 @@ mod engine_free_tests {
     fn the_final_down_stair_flows_commit_at_the_check_boundary() {
         use crate::borg_execute::Record;
         use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
-        use crate::borg_types::Dir;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_LIGHT;
         use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_MORE, FEAT_PERM};
         use crate::headers::z_type_h::loc;
 
@@ -674,7 +675,7 @@ mod engine_free_tests {
             let super::Run::Draws(decide) = check.run else {
                 panic!("{name} must use the drawing runner");
             };
-            for refused in [false, true] {
+            for (refused, object) in [(false, false), (true, false), (false, true)] {
                 let setup = || {
                     let mut st = crate::test_state::warrior_in_a_room_with(|game| {
                         if name == "broke_in_town" {
@@ -710,6 +711,14 @@ mod engine_free_tests {
                     if refused {
                         st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
                     }
+                    if object {
+                        st.takes.takes[1] = crate::borg_flow_take::BorgTake {
+                            kidx: KindIdx(1), x: 51, y: 30, tval: TV_LIGHT as i32, value: 5, ..Default::default()
+                        };
+                        st.takes.cnt = 1;
+                        st.takes.nxt = 2;
+                        st.cave.grid_mut(east).take = 1;
+                    }
                     st
                 };
                 let mut immediate = setup();
@@ -724,6 +733,10 @@ mod engine_free_tests {
                 if acted && name == "power_dive" {
                     crate::borg_io::borg_note(&immediate.log, "# Powerdiving.");
                 }
+                if object {
+                    assert_eq!(immediate.takes.cnt, 0, "{name}");
+                    assert_eq!(immediate.cave.grid(east).take, 0, "{name}");
+                }
                 crate::borg_execute::apply_records(&mut immediate);
 
                 let mut pending = setup();
@@ -735,6 +748,12 @@ mod engine_free_tests {
                         if *kind == goal as i16 && costs[30][50] == 2 && costs[30][52] == 0
                 ), "{name}");
 
+                if object {
+                    assert_eq!(pending.takes.cnt, 1, "{name}");
+                    assert_eq!(pending.cave.grid(east).take, 1, "{name}");
+                    assert!(pending.cmds.records().iter().any(|record| matches!(record, Record::ForgetTake(1))), "{name}");
+                }
+
                 let mut deferred = setup();
                 let mut rng = crate::rng::QuickRng { value: 0 };
                 assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
@@ -744,6 +763,8 @@ mod engine_free_tests {
                 assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
                 assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
                 assert_eq!(deferred.borg.goal.type_0, if refused { 0 } else { goal as i16 });
+                assert_eq!(deferred.takes.cnt, immediate.takes.cnt, "{name}");
+                assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take, "{name}");
                 assert_eq!(deferred.log.pending(), immediate.log.pending(), "{name}");
                 let expected = acted.then_some(Command::Move(Dir(6)));
                 assert_eq!(deferred.cmds.recorded(), expected.as_slice());
