@@ -91,7 +91,7 @@ ENTRIES = (
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -101,7 +101,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -1009,6 +1009,8 @@ def effect_receipt(path, policy_calls):
 
 
 def coverage_entries(*, saved=False, zoo=False):
+    # Required inventory food coverage relies on the pinned fixtures carrying
+    # food through an inventory refresh. Preserve that when updating fixtures.
     return tuple(entry for entry in ENTRIES
                  if entry != "formula_adjustments" and entry not in OPTIONAL_DUNGEON_COVERAGE
                  and (saved or entry not in SAVED_COVERAGE)
