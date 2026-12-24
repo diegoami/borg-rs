@@ -52,6 +52,23 @@ retain fresh fixed-suite, saved-replay and Zoo evidence.
 | 0153 | `track_r/weapon_brands.rs` maps engine indices to weak and strong equipment brands. The engine adapter verifies the table at startup, preserves raw missile indices and reads racial acid resistance from acid. Typed melee, equipment and swap scoring use their donor weights, and existing strong or weak poison suppresses Venom precast. Track R appends the strong brands at engine IDs 270–274 to preserve existing trait IDs. The Rust donor inserts them at engine IDs 215–219. Both project the strong brands to town-record IDs 270–274. The v17 replay must use the pinned donor's formula configuration with strength-specific names. |
 | 0154 | The message and trait adapters collect haste, sprint, terror, slow and stone skin for the typed speed contribution. Player messages bypass the monster-pain suffix check. Threat assessment distinguishes a speed simulation from live haste. The manual step adapter refreshes items before notice. The monster-message block stays in its existing position, following the Rust carry's disposition of tracker #695. |
 
+
+### R10.1 inventory ownership
+
+| Rule | Typed owner |
+| --- | --- |
+| Ammunition counting and eligibility | `track_r/ammo_scan.rs` |
+| Ammunition branding and enchantment demand | `track_r/ammo_enchantments.rs` |
+| Food nutrition and cures | `track_r/inventory_food.rs` |
+| Potion supplies and stat gains | `track_r/inventory_potions.rs` |
+| Scroll supplies and Remove Hunger | `track_r/inventory_scrolls.rs` |
+
+Patched parity requires food coverage in each replay that emits a receipt. Scroll
+and potion coverage is required across each suite because individual fixtures
+can lack those item types. Receipts count entry calls. The donor tests compare
+ordered Rust operations and pin the Rust transcription and C source independently.
+The scroll dispatcher test exercises stack quantities through the real trait array.
+
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
