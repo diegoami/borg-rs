@@ -201,10 +201,12 @@ jobs:
                   raise ValueError(f"{path}: full route did not reach any typed policy entries")
               reached.update(covered)
               receipts += 1
-          if "ammo_scan" not in reached:
-              raise ValueError(f"{suite}: full route did not reach ammo_scan")
-          if suite in ("full", "options") and "ammo_enchantments" not in reached:
-              raise ValueError(f"{suite}: full route did not reach ammo_enchantments")
+          required = {"ammo_scan", "inventory_food"}
+          if suite in ("full", "options"):
+              required.add("ammo_enchantments")
+          missing = required - reached
+          if missing:
+              raise ValueError(f"{suite}: full route did not reach {', '.join(sorted(missing))}")
           print(f"Verified {receipts} full-route receipts for patched {suite}.")
           print(f"Patched {suite} reached {len(reached)} distinct typed policy entries.")
           PY

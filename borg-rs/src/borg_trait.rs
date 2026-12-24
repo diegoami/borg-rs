@@ -44,7 +44,6 @@ use crate::borg_headers::borg_h::{
 use crate::borg_headers::borg_item_h::*;
 use crate::borg_headers::borg_magic_h::*;
 use crate::borg_headers::borg_trait_h::*;
-use crate::headers::list_effects_h::{EF_CRUNCH, EF_CURE, EF_NOURISH, EF_TIMED_INC};
 #[cfg(test)]
 use crate::headers::list_elements_h::{ELEM_ACID, ELEM_FIRE, ELEM_POIS, ELEM_SHARD, ELEM_SOUND};
 #[cfg(test)]
@@ -1079,60 +1078,15 @@ fn borg_notice_equipment(st: &mut BorgState) {
 /// The food part of the inventory scan (C's `case TV_FOOD:`, also reached
 /// by falling through from `case TV_MUSHROOM:`).
 fn notice_food(st: &mut BorgState, item: &borg_item) {
-    let iqty = i32::from(item.iqty);
-
-    /* check for food that hurts us */
     let capability_mode = st.cfg(crate::borg_headers::borg_h::BORG_TOWN_PLAN) == 1;
-    if (!capability_mode && borg_obj_has_effect(item.kind, EF_CRUNCH as i32, -1))
-        || borg_obj_has_effect(item.kind, EF_TIMED_INC as i32, TMD_CONFUSED as i32)
-    {
-        return;
-    }
-
-    let sval = i32::from(item.sval);
-    let v = &st.item_val;
-    let mut t = Traits(&mut st.borg.trait_);
-
-    /* check for food that gives nutrition */
-    if capability_mode {
-        if borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0) || borg_obj_has_effect(item.kind, EF_NOURISH as i32, 3) {
-            t[BI_FOOD_LO] += iqty;
-        }
-    } else if u32::from(item.tval) == TV_MUSHROOM {
-        /* mushrooms that increase nutrition are low effect */
-        if borg_obj_has_effect(item.kind, EF_NOURISH as i32, 0) {
-            t[BI_FOOD_LO] += iqty;
-        }
-    } else
-    /* TV_FOOD */
-    {
-        if sval == v.sv_food_apple
-            || sval == v.sv_food_handful
-            || sval == v.sv_food_slime_mold
-            || sval == v.sv_food_pint
-            || sval == v.sv_food_sip
-        {
-            t[BI_FOOD_LO] += iqty;
-        } else if sval == v.sv_food_ration
-            || sval == v.sv_food_slice
-            || sval == v.sv_food_honey_cake
-            || sval == v.sv_food_waybread
-            || sval == v.sv_food_draught
-        {
-            t[BI_FOOD_HI] += iqty;
-        }
-    }
-
-    /* check for food that does stuff */
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_POISONED as i32) {
-        t[BI_ACUREPOIS] += iqty;
-    }
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_CONFUSED as i32) {
-        t[BI_FOOD_CURE_CONF] += iqty;
-    }
-    if borg_obj_has_effect(item.kind, EF_CURE as i32, TMD_BLIND as i32) {
-        t[BI_FOOD_CURE_BLIND] += iqty;
-    }
+    let mut traits = Traits(&mut st.borg.trait_);
+    crate::track_r::inventory_food(
+        item,
+        &st.item_val,
+        capability_mode,
+        |effect, subtype| borg_obj_has_effect(item.kind, effect, subtype),
+        |write| traits.apply_write(write),
+    );
 }
 
 /// `int16_t += int` (truncating).
