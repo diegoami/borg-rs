@@ -29,7 +29,7 @@ use crate::borg_danger::{borg_danger, borg_danger_one_kill};
 use crate::borg_escape::{borg_allow_teleport, borg_safe_to_phase, borg_shadow_shift};
 use crate::borg_flow::{
     borg_can_dig, borg_flow_clear, borg_flow_commit, borg_flow_enqueue_grid, borg_flow_old,
-    borg_flow_spread, flow_commit,
+    borg_flow_spread,
 };
 use crate::borg_flow_stairs::{borg_flow_cost_stair, StairTrack};
 use crate::borg_execute::{borg_execute, borg_record, Command, Record};
@@ -59,7 +59,7 @@ const GOAL_TAKE: i32 = 2;
 const GOAL_MISC: i32 = 3;
 const GOAL_XTRA: i32 = 5;
 const GOAL_VAULT: i32 = 8;
-const GOAL_RECOVER: i32 = 9;
+pub(crate) const GOAL_RECOVER: i32 = 9;
 
 /// `BORG_GLOW` (borg-cave.h grid info bit).
 const BORG_GLOW: u16 = 0x02;
@@ -832,6 +832,65 @@ pub fn borg_free_flow_misc(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shop_entry_records_the_flow_before_its_first_step() {
+        use crate::headers::list_terrain_h::FEAT_STORE_GENERAL;
+
+        let mut st = crate::test_state::warrior_in_a_room_knowing(
+            |knowledge| {
+                knowledge.store_feat_names = vec![b"General Store".to_vec()];
+                knowledge.feat_shop[FEAT_STORE_GENERAL as usize] = true;
+            },
+            |_| {},
+        );
+        let entrance = loc { x: 51, y: 30 };
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        st.flow_misc.track_shop_x[0] = entrance.x;
+        st.flow_misc.track_shop_y[0] = entrance.y;
+        st.cave.grid_mut(entrance).feat = FEAT_STORE_GENERAL as u8;
+        let previous_cost = st.flow.data_flow[30][50];
+        let previous_goal = st.borg.goal.type_0;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(borg_flow_shop_entry(&st, 0, &mut rng));
+        assert_eq!(st.borg.goal.type_0, previous_goal);
+        assert_eq!(st.flow.data_flow[30][50], previous_cost);
+        let records = st.cmds.records();
+        assert!(matches!(
+            &records[0],
+            Record::FlowCommit { costs, kind }
+                if *kind == GOAL_MISC as i16 && costs[30][50] == 1 && costs[30][51] == 0
+        ));
+        assert_eq!(records[1..], [Record::Goal(GoalChange::Aim(entrance))]);
+        assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+        assert_eq!(&st.log.pending()[before..], [
+            "# Flowing toward General Store at cost 1",
+            "# Entering a '0' shop",
+        ]);
+
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!(st.borg.goal.type_0, GOAL_MISC as i16);
+        assert_eq!(st.borg.goal.g, entrance);
+        assert_eq!(st.flow.data_flow[30][50], 1);
+        assert_eq!(st.flow.data_flow[30][51], 0);
+    }
+
+    #[test]
+    fn shop_reentry_queues_staying_in_place_without_a_flow_commit() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        st.flow_misc.track_shop_x[0] = st.borg.c.x;
+        st.flow_misc.track_shop_y[0] = st.borg.c.y;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(borg_flow_shop_entry(&st, 0, &mut rng));
+        assert!(st.cmds.records().is_empty());
+        assert_eq!(st.cmds.recorded(), [Command::StayInPlace]);
+        assert_eq!(&st.log.pending()[before..], ["# Re-entering a shop"]);
+    }
 
     #[test]
     fn extract_dir_matches_c() {

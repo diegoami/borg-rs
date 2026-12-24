@@ -372,12 +372,9 @@ pub(super) fn dungeon_continue_take_first(st: &BorgState, rng: &mut dyn crate::r
     false
 }
 
-pub(super) fn dungeon_take_close_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_close_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, true, 5, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, true, 5, rng)
 }
 
 pub(super) fn dungeon_repair_rings(st: &mut BorgState) -> bool {
@@ -431,13 +428,10 @@ pub(super) fn dungeon_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw
     false
 }
 
-pub(super) fn dungeon_flow_recover(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_flow_recover(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to find a grid which is safe and I can recover on it.  This
      * should work closely with borg_recover. */
-    if borg_flow_recover(st, 50, rng) {
-        return true;
-    }
-    false
+    borg_flow_recover(st, 50, rng)
 }
 
 pub(super) fn dungeon_perma_spell(st: &BorgState) -> bool {
@@ -519,7 +513,7 @@ pub(super) fn dungeon_stair_hug(st: &mut BorgState, rng: &mut dyn crate::rng::Dr
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, true, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, true, StairFlowCommit::AtCheckEnd, rng) {
             borg_note(&st.log, "# Looking for stairs. Stair hugging.");
             return true;
         }

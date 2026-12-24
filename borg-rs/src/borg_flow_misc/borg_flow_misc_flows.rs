@@ -10,11 +10,11 @@ use super::*;
 /// battle, a borg needs to heal up. He will attempt to heal up right where the
 /// fight was, but if he cannot, then he needs to retreat a bit. This will help
 /// him find a good safe place to hide.
-pub fn borg_flow_recover(st: &mut BorgState, dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_flow_recover(st: &BorgState, dist: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_recover_map(st, w, dist)) else {
         return false;
     };
-    commit_and_step(st, &map, c"Recover Grid", GOAL_RECOVER, rng)
+    crate::borg_flow::flow_start(st, &map, b"Recover Grid", GOAL_RECOVER, rng)
 }
 
 /// The map of [`borg_flow_recover`] (Track O3, O17): `None` where the donor
@@ -147,6 +147,14 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
         return false;
     };
     commit_and_step(st, &map, c"vein", GOAL_TAKE, rng)
+}
+
+/// Start a vein flow as the final attempt in a dungeon check.
+pub(crate) fn flow_vein_at_check_end(st: &BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_vein_map(st, w, viewable, nearness)) else {
+        return false;
+    };
+    crate::borg_flow::flow_start(st, &map, b"vein", GOAL_TAKE, rng)
 }
 
 /// The map of [`borg_flow_vein`] (Track O3, O17): `None` where the donor
@@ -317,25 +325,76 @@ pub(super) fn spastic_value(borg: &crate::borg::Borg, nb: &[BorgGrid; 8], xtra: 
     Some(v)
 }
 
-/// Search carefully for secret doors and such
+/// Search for secret doors within a check that can continue afterward.
 pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+    match spastic_plan(st, bored) {
+        Some(SpasticPlan::Arrived(at)) => {
+            finish_spastic_search(&mut st.flow_misc, &mut st.cave, at);
+            false
+        }
+        Some(SpasticPlan::Travel(at, map)) => {
+            set_spastic_target(&mut st.flow_misc, at);
+            commit_and_step(st, &map, c"spastic", GOAL_XTRA, rng)
+        }
+        None => false,
+    }
+}
+
+/// Search for secret doors as the final attempt in a dungeon check.
+pub(crate) fn flow_spastic_at_check_end(st: &BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+    match spastic_plan(st, bored) {
+        Some(SpasticPlan::Arrived(at)) => {
+            borg_record(&st.cmds, Record::SpasticSearch(at));
+            false
+        }
+        Some(SpasticPlan::Travel(at, map)) => {
+            borg_record(&st.cmds, Record::SpasticTarget(at));
+            crate::borg_flow::flow_start(st, &map, b"spastic", GOAL_XTRA, rng)
+        }
+        None => false,
+    }
+}
+
+enum SpasticPlan {
+    Arrived(loc),
+    Travel(loc, crate::borg_flow::FlowMap),
+}
+
+pub(crate) fn set_spastic_target(misc: &mut FlowMiscState, at: loc) {
+    misc.spastic_x = at.x as u8;
+    misc.spastic_y = at.y as u8;
+}
+
+pub(crate) fn finish_spastic_search(misc: &mut FlowMiscState, cave: &mut crate::borg_cave::CaveState, at: loc) {
+    set_spastic_target(misc, loc { x: 0, y: 0 });
+    for i in 0..9 {
+        let x = at.x + i32::from(crate::knowledge::ddx_ddd(i));
+        let y = at.y + i32::from(crate::knowledge::ddy_ddd(i));
+        let ag = cave.grid_mut(loc { x, y });
+        if ag.xtra < 100 {
+            ag.xtra += 5;
+        }
+    }
+}
+
+fn spastic_plan(st: &BorgState, bored: bool) -> Option<SpasticPlan> {
     let mut b_x = st.borg.c.x;
     let mut b_y = st.borg.c.y;
     let mut b_v = -1;
 
     /* Not in town */
     if st.borg.tr(BI_CDEPTH) == 0 {
-        return false;
+        return None;
     }
 
     /* Not if starving */
     if st.borg.tr(BI_ISWEAK) != 0 {
-        return false;
+        return None;
     }
 
     /* Not if hopeless unless twitchy */
     if borg_timer(&st.borg, st.borg.time.level) > 3000 && i32::from(st.borg.avoidance) <= st.borg.tr(BI_CURHP) {
-        return false;
+        return None;
     }
 
     /* Not bored */
@@ -345,7 +404,7 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
 
         /* Avoid searching when in danger */
         if p > i32::from(st.borg.avoidance) / 4 {
-            return false;
+            return None;
         }
     }
 
@@ -356,33 +415,13 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     if i32::from(st.flow_misc.spastic_x) == st.borg.c.x
         && i32::from(st.flow_misc.spastic_y) == st.borg.c.y
     {
-        /* Cancel */
-        st.flow_misc.spastic_x = 0;
-        st.flow_misc.spastic_y = 0;
-
         let (cx, cy) = (st.borg.c.x, st.borg.c.y);
         let xtra = st.cave.grid(loc { x: cx, y: cy }).xtra;
 
         /* Take note */
         borg_note(&st.log, &format!("# Spastic Searching at ({cx},{cy})...value:{xtra}"));
 
-        /* Count searching */
-        for i in 0..9 {
-            /* Extract the location */
-            let xx = cx + i32::from(crate::knowledge::ddx_ddd(i));
-            let yy = cy + i32::from(crate::knowledge::ddy_ddd(i));
-
-            /* Current grid */
-            let ag = st.cave.grid_mut(loc { x: xx, y: yy });
-
-            /* Tweak -- Remember the search */
-            if ag.xtra < 100 {
-                ag.xtra += 5;
-            }
-        }
-
-        /* we searched here */
-        return false;
+        return Some(SpasticPlan::Arrived(st.borg.c));
     }
 
     /* Reverse flow, not optimized: it starts at the borg's own grid (cost 0)
@@ -508,28 +547,20 @@ pub fn borg_flow_spastic(st: &mut BorgState, bored: bool, rng: &mut dyn crate::r
     }
 
     /* Clear the flow codes */
-    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
-
-    /* Nothing found */
-    if b_v < 0 {
-        return false;
-    }
-
-    /* Memorize */
-    st.flow_misc.spastic_x = b_x as u8;
-    st.flow_misc.spastic_y = b_y as u8;
-
-    /* Enqueue the grid */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, loc { y: b_y, x: b_x }));
-
-    /* Spread the flow */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
-
-    commit_and_step(st, &map, c"spastic", GOAL_XTRA, rng)
+    let at = loc { y: b_y, x: b_x };
+    crate::borg_flow::with_work(st, |st, w| {
+        let mut map = borg_flow_clear(&st.flow, w);
+        if b_v < 0 {
+            return None;
+        }
+        borg_flow_enqueue_grid(st, w, &mut map, at);
+        borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false);
+        Some(SpasticPlan::Travel(at, map))
+    })
 }
 
 /// Prepare to "flow" towards a specific shop entry
-pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_flow_shop_entry(st: &BorgState, i: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Must be in town */
     if st.borg.tr(BI_CDEPTH) != 0 {
         return false;
@@ -556,83 +587,47 @@ pub fn borg_flow_shop_entry(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng
         return true;
     }
 
-    /* Clear the flow codes */
-    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
-
-    /* Enqueue the grid */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x }));
-
-    /* Spread the flow */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
-
-    /* Attempt to Commit the flow (as the store's feature name) */
+    let map = crate::borg_flow::with_work(st, |st, w| {
+        let mut map = borg_flow_clear(&st.flow, w);
+        borg_flow_enqueue_grid(st, w, &mut map, loc { x, y });
+        borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false);
+        map
+    });
     let name = crate::knowledge::store_feat_name(i as usize);
-    if !flow_commit(st, &map, Some(&name), GOAL_MISC) {
-        return false;
-    }
-
-    /* Take one step */
-    if !borg_flow_old(st, GOAL_MISC, rng) {
-        return false;
-    }
-
-    /* Success */
-    true
+    crate::borg_flow::flow_start(st, &map, &name, GOAL_MISC, rng)
 }
 
-/// Prepare to flow towards light
-pub fn borg_flow_light(st: &mut BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+/// Start a flow towards permanent light as the last attempt in the low-light check.
+pub fn borg_flow_light(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> bool {
     let (screen_hgt, screen_wid) = screen_hgt_wid(&st.game);
     let (w_x, w_y) = (st.core.w_x, st.core.w_y);
+    let mut glow = Vec::new();
 
-    /* reset counters */
-    st.light.glow_n = 0;
-
-    /* build the glow array */
-    /* Scan map (a large terminal can show more than the map) */
-    for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
+    // Keep the donor's row-major scan and target limit.
+    'panel: for y in w_y..(w_y + screen_hgt).min(AUTO_MAX_Y) {
         for x in w_x..(w_x + screen_wid).min(AUTO_MAX_X) {
-            /* Not a perma-lit, and not our spot. */
-            if st.cave.grid(loc { x: x, y: y }).info & BORG_GLOW == 0 {
-                continue;
+            let at = loc { x, y };
+            if st.cave.grid(at).info & BORG_GLOW != 0 {
+                glow.push(at);
+                if glow.len() == AUTO_LIGHT_MAX {
+                    break 'panel;
+                }
             }
-
-            /* Stop when the glow arrays are full: the panel can hold
-             * more glowing grids than AUTO_LIGHT_MAX. */
-            if st.light.glow_n as usize >= AUTO_LIGHT_MAX {
-                continue;
-            }
-
-            /* keep count */
-            let l = &mut st.light;
-            let n = l.glow_n as usize;
-            l.glow_y[n] = y as u8;
-            l.glow_x[n] = x as u8;
-            l.glow_n += 1;
         }
     }
-    /* None to flow to */
-    if st.light.glow_n == 0 {
+    if glow.is_empty() {
         return false;
     }
 
-    /* Clear the flow codes */
-    let mut map = crate::borg_flow::with_work(st, |st, w| borg_flow_clear(&st.flow, w));
-
-    /* Enqueue useful grids */
-    let mut i = 0;
-    while i < i32::from(st.light.glow_n) {
-        /* Enqueue the grid */
-        let y = i32::from(st.light.glow_y[i as usize]);
-        let x = i32::from(st.light.glow_x[i as usize]);
-        crate::borg_flow::with_work(st, |st, w| borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x }));
-        i += 1;
-    }
-
-    /* Spread the flow */
-    crate::borg_flow::with_work(st, |st, w| borg_flow_spread(st, w, &mut map, 250, true, false, false, None, false));
-
-    commit_and_step(st, &map, c"a lighted area", why, rng)
+    let map = crate::borg_flow::with_work(st, |st, work| {
+        let mut map = borg_flow_clear(&st.flow, work);
+        for at in glow {
+            borg_flow_enqueue_grid(st, work, &mut map, at);
+        }
+        borg_flow_spread(st, work, &mut map, 250, true, false, false, None, false);
+        map
+    });
+    crate::borg_flow::flow_start(st, &map, b"a lighted area", why, rng)
 }
 
 /// Prepare to flow towards a vault grid which can be excavated

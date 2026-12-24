@@ -94,9 +94,9 @@ pub(super) fn nearest_free_stair(borg: &crate::borg::Borg, cave: &crate::borg_ca
 pub(super) fn desperate_flow(st: &mut BorgState, up: bool, why: &str, rng: &mut dyn crate::rng::Draw) -> bool {
     st.borg.status.desperate = true;
     let ok = if up {
-        borg_flow_stair_less(st, GOAL_FLEE, false, rng)
+        borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng)
     } else {
-        borg_flow_stair_more(st, GOAL_FLEE, false, false, rng)
+        borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::Immediate, rng)
     };
     if ok {
         // Note

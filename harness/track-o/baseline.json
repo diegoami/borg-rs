@@ -476,6 +476,131 @@
     ],
     "fn_ref_state": [
       {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "spastic_plan",
+        "reason": "Selects a secret-door search target and builds a flow shared by immediate and deferred callers, or reports arrival"
+      },
+      {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "flow_spastic_at_check_end",
+        "reason": "Records a secret-door search arrival or a search target and flow for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_spastic_close",
+        "reason": "The check returns immediately after attempting a secret-door search. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_spastic",
+        "reason": "The check returns immediately after attempting a secret-door search. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_direct_first",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_direct",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_dig_to_center",
+        "reason": "The check returns immediately after attempting a direct digging flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_flow_take.rs",
+        "fn": "flow_take_at_check_end",
+        "reason": "Builds the object flow using the same builder as the immediate path and records the commit and first step for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_take_close_5",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_near_5",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_mid_10",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_far_250",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_take_old",
+        "reason": "The last action in this check is an object flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_flow_kill/borg_flow_kill_flow.rs",
+        "fn": "flow_kill_at_check_end",
+        "reason": "Builds the monster flow using the same builder as the immediate path and records the commit and first step for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_near_20",
+        "reason": "The last action in this check is a monster flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_kill_old",
+        "reason": "The last action in this check is a monster flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "flow_start",
+        "reason": "Logs the commit, snapshots the candidate costs, selects and attempts the first step, and records the result for a check that returns immediately"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "attempt_flow_step",
+        "reason": "Shared by new and continued flows: calls borg_play_step and computes the anti-summon mark from the attempted step and the flow's effective goal"
+      },
+      {
+        "file": "borg_flow/borg_flow_step.rs",
+        "fn": "record_flow_step",
+        "reason": "Shared by new and continued flows: records the step's aim, forgotten object and goal, and anti-summon mark, while noting a forgotten object at the call site"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_first.rs",
+        "fn": "dungeon_flow_recover",
+        "reason": "The check returns immediately after attempting the recovery flow and applies its writes through the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_flow_misc/borg_flow_misc_flows.rs",
+        "fn": "flow_vein_at_check_end",
+        "reason": "Builds the vein flow using the same builder as the immediate path and records the commit and first step for checks that end there"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_vein_near_5",
+        "reason": "The last action in this check is a vein flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_vein_mid_10",
+        "reason": "The last action in this check is a vein flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_vein_far_250",
+        "reason": "The last action in this check is a vein flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
+        "file": "borg_think_dungeon/borg_think_dungeon_checks_then.rs",
+        "fn": "dungeon_vein_old",
+        "reason": "The last action in this check is a vein flow. Its records are applied by the executor. The dungeon_* exception already excluded it from fn_mut_state"
+      },
+      {
         "file": "borg_flow_dark.rs",
         "fn": "*_map",
         "reason": "O17: the map half of a flow decision, split from its commit: it builds the flow map on `&BorgState` and the flow work (`&mut FlowWork`) and returns it; the decision (a `&mut BorgState` wrapper of the same name) commits it, as the donor did; the commit takes a step (`borg_flow_old`, `borg_play_step`), which O18 left for O20/O21. A new function, not one that stopped writing, so the trade with fn_mut_state does not cover it"
@@ -714,8 +839,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 349,
-    "fn_ref_state": 332,
+    "fn_mut_state": 340,
+    "fn_ref_state": 339,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

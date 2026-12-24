@@ -22,7 +22,7 @@ pub(super) fn dungeon_broke_in_town(st: &mut BorgState, rng: &mut dyn crate::rng
         }
 
         /* Try to find some stairs down */
-        if borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -45,7 +45,7 @@ pub(super) fn dungeon_return_to_stair(st: &mut BorgState, rng: &mut dyn crate::r
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::AtCheckEnd, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_less, Fleeing.");
             return true;
         }
@@ -76,13 +76,13 @@ pub(super) fn dungeon_flee_level(st: &mut BorgState, rng: &mut dyn crate::rng::D
         }
 
         /* Try to find some stairs up */
-        if borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Fleeing.");
             return true;
         }
 
         /* Try to find some stairs down */
-        if borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -120,19 +120,13 @@ pub(super) fn dungeon_continue_take_near(st: &BorgState, rng: &mut dyn crate::rn
     false
 }
 
-pub(super) fn dungeon_take_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_near_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, false, 5, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 5, rng)
 }
 
-pub(super) fn dungeon_vein_near_5(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, true, 5, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_near_5(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, true, 5, rng)
 }
 
 pub(super) fn dungeon_continue_kill_near(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -143,12 +137,9 @@ pub(super) fn dungeon_continue_kill_near(st: &BorgState, rng: &mut dyn crate::rn
     false
 }
 
-pub(super) fn dungeon_kill_near_20(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_near_20(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close monster */
-    if borg_flow_kill(st, true, 20, rng) {
-        return true;
-    }
-    false
+    flow_kill_at_check_end(st, true, 20, rng)
 }
 
 pub(super) fn dungeon_continue_take_mid(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -159,19 +150,13 @@ pub(super) fn dungeon_continue_take_mid(st: &BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_take_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_mid_10(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a really close object */
-    if borg_flow_take(st, false, 10, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 10, rng)
 }
 
-pub(super) fn dungeon_vein_mid_10(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, false, 10, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_mid_10(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, false, 10, rng)
 }
 
 pub(super) fn dungeon_continue_kill(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -269,19 +254,13 @@ pub(super) fn dungeon_continue_take_far(st: &BorgState, rng: &mut dyn crate::rng
     false
 }
 
-pub(super) fn dungeon_take_far_250(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_far_250(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Find a (viewable) object */
-    if borg_flow_take(st, true, 250, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, true, 250, rng)
 }
 
-pub(super) fn dungeon_vein_far_250(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, true, 250, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_far_250(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, true, 250, rng)
 }
 
 pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -308,7 +287,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, rng) {
+        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_Leaving.");
 
             return true;
@@ -320,7 +299,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs down */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, rng) {
+        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -354,7 +333,7 @@ pub(super) fn dungeon_power_dive(st: &mut BorgState, rng: &mut dyn crate::rng::D
         }
 
         /* Attempt to use those stairs */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false, rng) {
+        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false, StairFlowCommit::AtCheckEnd, rng) {
             /* Leave a note */
             borg_note(&st.log, "# Powerdiving.");
             return true;
@@ -432,42 +411,29 @@ pub(super) fn dungeon_vault(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) 
         }
 
         /* Explore close interesting grids */
-        if borg_flow_dark(st, true, rng) {
+        if borg_flow_dark(st, true, DarkFlowCommit::Immediate, rng) {
             return true;
         }
     }
     false
 }
 
-pub(super) fn dungeon_kill_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Chase old monsters */
-    if borg_flow_kill(st, false, 250, rng) {
-        return true;
-    }
-    false
+    flow_kill_at_check_end(st, false, 250, rng)
 }
 
-pub(super) fn dungeon_take_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_take_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Chase old objects */
-    if borg_flow_take(st, false, 250, rng) {
-        return true;
-    }
-    false
+    flow_take_at_check_end(st, false, 250, rng)
 }
 
-pub(super) fn dungeon_vein_old(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    if borg_flow_vein(st, false, 250, rng) {
-        return true;
-    }
-    false
+pub(super) fn dungeon_vein_old(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+    flow_vein_at_check_end(st, false, 250, rng)
 }
 
 pub(super) fn dungeon_dark_close(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    /* Explore interesting grids */
-    if borg_flow_dark(st, true, rng) {
-        return true;
-    }
-    false
+    borg_flow_dark(st, true, DarkFlowCommit::AtCheckEnd, rng)
 }
 
 pub(super) fn dungeon_leave_level_unless_scumming(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -485,11 +451,7 @@ pub(super) fn dungeon_leave_level_unless_scumming(st: &mut BorgState, rng: &mut 
 }
 
 pub(super) fn dungeon_dark_far(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
-    /* Explore interesting grids */
-    if borg_flow_dark(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_dark(st, false, DarkFlowCommit::AtCheckEnd, rng)
 }
 
 pub(super) fn dungeon_visit_shops(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
@@ -525,20 +487,14 @@ pub(super) fn dungeon_door_light_first(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_spastic_close(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_spastic_close(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Search for secret doors */
-    if borg_flow_spastic(st, false, rng) {
-        return true;
-    }
-    false
+    flow_spastic_at_check_end(st, false, rng)
 }
 
-pub(super) fn dungeon_kill_direct_first(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_direct_first(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Flow directly to a monster if not able to be spastic */
-    if borg_flow_kill_direct(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, false, rng)
 }
 
 pub(super) fn dungeon_wear_recharge(st: &BorgState) -> bool {
@@ -576,20 +532,14 @@ pub(super) fn dungeon_door_light(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_spastic(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_spastic(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Search for secret doors */
-    if borg_flow_spastic(st, true, rng) {
-        return true;
-    }
-    false
+    flow_spastic_at_check_end(st, true, rng)
 }
 
-pub(super) fn dungeon_kill_direct(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_kill_direct(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Flow directly to a monster if not able to be spastic */
-    if borg_flow_kill_direct(st, false, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, false, rng)
 }
 
 pub(super) fn dungeon_wait_for_recall(st: &BorgState) -> bool {
@@ -809,12 +759,9 @@ pub(super) fn dungeon_jumpstart(st: &mut BorgState) -> bool {
     false
 }
 
-pub(super) fn dungeon_dig_to_center(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(super) fn dungeon_dig_to_center(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* Attempt to dig to the center of the dungeon */
-    if borg_flow_kill_direct(st, true, rng) {
-        return true;
-    }
-    false
+    borg_flow_kill_direct(st, true, rng)
 }
 
 pub(super) fn dungeon_twitchy(st: &BorgState, rng: &mut dyn crate::rng::Draw) -> bool {

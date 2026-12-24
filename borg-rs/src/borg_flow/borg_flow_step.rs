@@ -322,7 +322,7 @@ impl Step {
 }
 
 /// Take one "step" towards the given location, return true if possible.
-pub(super) fn borg_play_step(st: &BorgState, at2: loc, rng: &mut dyn crate::rng::Draw) -> Step {
+pub(super) fn borg_play_step(st: &BorgState, at2: loc, kind: i32, rng: &mut dyn crate::rng::Draw) -> Step {
     let (y2, x2) = (at2.y, at2.x);
     /* Breeder levels, close all doors */
     if st.borg.near.breeder && close_breeder_door(st, loc { y: y2, x: x2 }) {
@@ -486,7 +486,7 @@ pub(super) fn borg_play_step(st: &BorgState, at2: loc, rng: &mut dyn crate::rng:
     /* HACK depends on FEAT order, kinda evil. */
     if (FEAT_SECRET..=FEAT_GRANITE).contains(&feat) {
         /* Don't dig walls and seams when exploring (do dig rubble) */
-        if feat != FEAT_RUBBLE && i32::from(st.borg.goal.type_0) == GOAL_DARK {
+        if feat != FEAT_RUBBLE && kind == GOAL_DARK {
             return Step::new(false, aimed);
         }
 
@@ -615,6 +615,26 @@ pub fn flow_continue(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -
         /* Nothing to do */
         return false;
     };
+    record_flow_step(st, go)
+}
+
+/// Commit a candidate flow and try its first step as the last action in a
+/// check. The step uses the candidate cost map and goal while the executor
+/// holds the commit for application after the check.
+pub(crate) fn flow_start(st: &BorgState, map: &FlowMap, who: &[u8], kind: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    if !note_flow_commit(&st.log, map.cost_at(st.borg.c), Some(who)) {
+        return false;
+    }
+
+    // The working map can be reused. Record a snapshot of its costs.
+    let costs = map.data.borrow().cost.clone();
+    let next = select_step(&st.borg, &costs, kind, st.work.get().first(), rng);
+    borg_record(&st.cmds, Record::FlowCommit { costs, kind: kind as i16 });
+    let step = attempt_flow_step(st, next, kind, rng);
+    record_flow_step(st, step)
+}
+
+fn record_flow_step(st: &BorgState, go: Continued) -> bool {
     let goal = |change| borg_record(&st.cmds, Record::Goal(change));
     if let Some(g) = go.step.aimed {
         /* before the step's own records, where the donor aimed (#564
@@ -660,21 +680,24 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
         return None;
     }
 
-    let b_i = select_step(&st.borg, &st.flow, st.work.get(), rng);
+    let next = select_step(&st.borg, &st.flow.data_flow, why, st.work.get().first(), rng);
+    Some(attempt_flow_step(st, next, why, rng))
+}
 
+fn attempt_flow_step(st: &BorgState, next: i32, mut kind: i32, rng: &mut dyn crate::rng::Draw) -> Continued {
     /* Try it */
     let mut step = Step::new(false, None);
     let mark = st.cmds.mark();
-    if b_i >= 0 {
+    if next >= 0 {
         /* Access the location */
-        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(b_i as usize));
-        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(b_i as usize));
+        let x = st.borg.c.x + i32::from(crate::knowledge::ddx_ddd(next as usize));
+        let y = st.borg.c.y + i32::from(crate::knowledge::ddy_ddd(next as usize));
 
         /* Attempt motion */
-        step = borg_play_step(st, loc { y: y, x: x }, rng);
+        step = borg_play_step(st, loc { y: y, x: x }, kind, rng);
     }
     if step.taken {
-        return Some(Continued { step: step, antisummon: false, mark: mark });
+        return Continued { step, antisummon: false, mark };
     }
 
     /* The goal's kind after the step: forgetting the object wipes a take
@@ -682,7 +705,6 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
      * the step may have forgotten the goal. Only the second can change the
      * anti-summon answer below: a take goal is never a digging goal; the
      * first is kept so `kind` is the donor's (#560 review, N1). */
-    let mut kind = i32::from(st.borg.goal.type_0);
     if let Some(i) = step.forget_take {
         if st.takes.takes[i as usize].kidx != crate::borg_types::KindIdx(0) && kind == i32::from(borg_flow_take::GOAL_TAKE) {
             kind = 0;
@@ -693,17 +715,17 @@ fn continue_flow(st: &BorgState, why: i32, rng: &mut dyn crate::rng::Draw) -> Op
     }
     let (fy, fx) = st.work.get().first();
     let antisummon = kind == GOAL_DIGGING && st.borg.c.y == fy && st.borg.c.x == fx;
-    Some(Continued { step: step, antisummon: antisummon, mark: mark })
+    Continued { step, antisummon, mark }
 }
 
 /// The "Look around" part of `borg_flow_old()`: the direction index
 /// (`ddx_ddd`) of the best next grid along the committed flow, or -1.
-pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::FlowState, work: &crate::borg_flow::FlowWork, rng: &mut dyn crate::rng::Draw) -> i32 {
+fn select_step(borg: &crate::borg::Borg, costs: &BorgData, kind: i32, queue_first: (i32, i32), rng: &mut dyn crate::rng::Draw) -> i32 {
     let mut b_n = 0;
     let mut b_i: i32 = -1;
 
     /* Flow cost of current grid */
-    let mut b_c = i32::from(flow.data_flow[borg.c.y as usize][borg.c.x as usize]) * 10;
+    let mut b_c = i32::from(costs[borg.c.y as usize][borg.c.x as usize]) * 10;
 
     /* Prevent loops */
     b_c -= 5;
@@ -715,7 +737,7 @@ pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::Flo
         let y = borg.c.y + i32::from(crate::knowledge::ddy_ddd(i));
 
         /* Flow cost at that grid */
-        let c = i32::from(flow.data_flow[y as usize][x as usize]) * 10;
+        let c = i32::from(costs[y as usize][x as usize]) * 10;
 
         /* Never backtrack */
         if c > b_c {
@@ -746,11 +768,11 @@ pub(super) fn select_step(borg: &crate::borg::Borg, flow: &crate::borg_flow::Flo
         }
 
         /* Special case when digging anti-summon corridor */
-        if i32::from(borg.goal.type_0) == GOAL_DIGGING
+        if kind == GOAL_DIGGING
             && (crate::knowledge::ddx_ddd(i) == 0 || crate::knowledge::ddy_ddd(i) == 0)
         {
             /* No straight lines */
-            let (fy, fx) = work.first();
+            let (fy, fx) = queue_first;
             if crate::knowledge::distance(borg.c, loc { x: fx, y: fy }) <= 2 {
                 continue;
             }

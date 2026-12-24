@@ -35,6 +35,14 @@ pub fn borg_flow_kill(st: &mut BorgState, viewable: bool, nearness: i32, rng: &m
     true
 }
 
+/// Start a monster flow as the final attempt in a dungeon check.
+pub(crate) fn flow_kill_at_check_end(st: &BorgState, viewable: bool, nearness: i32, rng: &mut dyn crate::rng::Draw) -> bool {
+    let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_kill_map(st, w, viewable, nearness)) else {
+        return false;
+    };
+    borg_flow::flow_start(st, &map, b"kill", i32::from(GOAL_KILL), rng)
+}
+
 /// The map of [`borg_flow_kill`] (Track O3, O17): `None` where the donor
 /// returned false before its commit.
 fn borg_flow_kill_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewable: bool, nearness: i32) -> Option<crate::borg_flow::FlowMap> {
@@ -710,7 +718,7 @@ pub fn borg_flow_kill_corridor(st: &mut BorgState, rng: &mut dyn crate::rng::Dra
 }
 
 /// Dig a straight Tunnel to a close monster (`borg_flow_kill_direct`)
-pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub fn borg_flow_kill_direct(st: &BorgState, twitchy: bool, rng: &mut dyn crate::rng::Draw) -> bool {
     let mut b_i: i32 = -1;
     let mut b_d = i32::from(crate::knowledge::z_info().max_sight);
 
@@ -781,36 +789,13 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool, rng: &mut dyn cr
     false
 }
 
-/// The flow of `borg_flow_kill_direct` (no `digging` flag).
-pub(super) fn dig_to_direct(st: &mut BorgState, at: loc, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
-    let Some(map) = crate::borg_flow::with_work(st, |st, w| dig_to_direct_map(st, w, at, depth)) else {
-        return false;
-    };
-    // Attempt to Commit the flow
-    if !borg_flow::borg_flow_commit(st, &map, who, GOAL_DIGGING) {
-        return false;
-    }
-
-    // Take one step
-    if !borg_flow::borg_flow_old(st, GOAL_DIGGING, rng) {
-        return false;
-    }
-
-    true
-}
-
-/// The map of [`dig_to_direct`] (Track O3, O17): `None` where the donor
-/// returned false before its commit.
-fn dig_to_direct_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, at: loc, depth: i32) -> Option<crate::borg_flow::FlowMap> {
-    let (y, x) = (at.y, at.x);
-    // Clear the flow codes
-    let mut map = borg_flow::borg_flow_clear(&st.flow, w);
-
-    // Enqueue the grid
-    borg_flow::borg_flow_enqueue_grid(st, w, &mut map, loc { y: y, x: x });
-
-    // Spread the flow
-    borg_flow::borg_flow_spread(st, w, &mut map, depth, true, false, true, None, false);
-
-    Some(map)
+/// Start a direct digging flow as the final attempt in a dungeon check.
+fn dig_to_direct(st: &BorgState, at: loc, depth: i32, who: &CStr, rng: &mut dyn crate::rng::Draw) -> bool {
+    let map = borg_flow::with_work(st, |st, work| {
+        let mut map = borg_flow::borg_flow_clear(&st.flow, work);
+        borg_flow::borg_flow_enqueue_grid(st, work, &mut map, at);
+        borg_flow::borg_flow_spread(st, work, &mut map, depth, true, false, true, None, false);
+        map
+    });
+    borg_flow::flow_start(st, &map, who.to_bytes(), GOAL_DIGGING, rng)
 }

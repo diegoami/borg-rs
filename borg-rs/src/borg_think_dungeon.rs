@@ -30,18 +30,18 @@ use crate::borg_escape::{borg_allow_teleport, borg_dimension_door, borg_recall, 
 use crate::borg_fight_defend::borg_defend;
 use crate::borg_fight_perm::borg_perma_spell;
 use crate::borg_flow::borg_flow_old;
-use crate::borg_flow_dark::borg_flow_dark;
+use crate::borg_flow_dark::{borg_flow_dark, DarkFlowCommit};
 use crate::borg_flow_glyph::borg_flow_glyph;
 use crate::borg_flow_kill::{
     borg_delete_kill, borg_flow_kill, borg_flow_kill_aim, borg_flow_kill_corridor,
-    borg_flow_kill_direct, borg_near_monster_type,
+    borg_flow_kill_direct, borg_near_monster_type, flow_kill_at_check_end,
 };
 use crate::borg_flow_misc::{
     borg_flow_recover, borg_flow_shop_entry, borg_flow_spastic, borg_flow_vault,
-    borg_flow_vein, borg_twitchy,
+    borg_flow_vein, borg_twitchy, flow_spastic_at_check_end, flow_vein_at_check_end,
 };
-use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more};
-use crate::borg_flow_take::{borg_delete_take, borg_flow_take};
+use crate::borg_flow_stairs::{borg_flow_stair_both, borg_flow_stair_less, borg_flow_stair_more, StairFlowCommit};
+use crate::borg_flow_take::{borg_delete_take, borg_flow_take, flow_take_at_check_end};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_think::{Check, Run};
 use crate::borg_io::borg_note;
@@ -251,14 +251,14 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "swap_rings", run: Run::Plain(dungeon_swap_rings) },
     Check { name: "wear_rings", run: Run::Plain(dungeon_wear_rings) },
     Check { name: "continue_take_first", run: Run::ReadsDraws(dungeon_continue_take_first) },
-    Check { name: "take_close_5", run: Run::Draws(dungeon_take_close_5) },
+    Check { name: "take_close_5", run: Run::ReadsDraws(dungeon_take_close_5) },
     Check { name: "repair_rings", run: Run::Plain(dungeon_repair_rings) },
     Check { name: "remove_stuff", run: Run::Plain(dungeon_remove_stuff) },
     Check { name: "dump_quiver", run: Run::Reads(dungeon_dump_quiver) },
     Check { name: "check_light", run: Run::Reads(dungeon_check_light) },
     Check { name: "continue_recover", run: Run::ReadsDraws(dungeon_continue_recover) },
     Check { name: "recover", run: Run::Draws(dungeon_recover) },
-    Check { name: "flow_recover", run: Run::Draws(dungeon_flow_recover) },
+    Check { name: "flow_recover", run: Run::ReadsDraws(dungeon_flow_recover) },
     Check { name: "perma_spell", run: Run::Reads(dungeon_perma_spell) },
     Check { name: "stair_hug", run: Run::Draws(dungeon_stair_hug) },
     Check { name: "broke_in_town", run: Run::Draws(dungeon_broke_in_town) },
@@ -266,13 +266,13 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "flee_level", run: Run::Draws(dungeon_flee_level) },
     Check { name: "morgoth_glyph", run: Run::Draws(dungeon_morgoth_glyph) },
     Check { name: "continue_take_near", run: Run::ReadsDraws(dungeon_continue_take_near) },
-    Check { name: "take_near_5", run: Run::Draws(dungeon_take_near_5) },
-    Check { name: "vein_near_5", run: Run::Draws(dungeon_vein_near_5) },
+    Check { name: "take_near_5", run: Run::ReadsDraws(dungeon_take_near_5) },
+    Check { name: "vein_near_5", run: Run::ReadsDraws(dungeon_vein_near_5) },
     Check { name: "continue_kill_near", run: Run::ReadsDraws(dungeon_continue_kill_near) },
-    Check { name: "kill_near_20", run: Run::Draws(dungeon_kill_near_20) },
+    Check { name: "kill_near_20", run: Run::ReadsDraws(dungeon_kill_near_20) },
     Check { name: "continue_take_mid", run: Run::ReadsDraws(dungeon_continue_take_mid) },
-    Check { name: "take_mid_10", run: Run::Draws(dungeon_take_mid_10) },
-    Check { name: "vein_mid_10", run: Run::Draws(dungeon_vein_mid_10) },
+    Check { name: "take_mid_10", run: Run::ReadsDraws(dungeon_take_mid_10) },
+    Check { name: "vein_mid_10", run: Run::ReadsDraws(dungeon_vein_mid_10) },
     Check { name: "continue_kill", run: Run::ReadsDraws(dungeon_continue_kill) },
     Check { name: "continue_vault_first", run: Run::ReadsDraws(dungeon_continue_vault_first) },
     Check { name: "kill_aim", run: Run::Draws(dungeon_kill_aim) },
@@ -284,8 +284,8 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "drop_hole", run: Run::Plain(dungeon_drop_hole) },
     Check { name: "drop_slow", run: Run::Plain(dungeon_drop_slow) },
     Check { name: "continue_take_far", run: Run::ReadsDraws(dungeon_continue_take_far) },
-    Check { name: "take_far_250", run: Run::Draws(dungeon_take_far_250) },
-    Check { name: "vein_far_250", run: Run::Draws(dungeon_vein_far_250) },
+    Check { name: "take_far_250", run: Run::ReadsDraws(dungeon_take_far_250) },
+    Check { name: "vein_far_250", run: Run::ReadsDraws(dungeon_vein_far_250) },
     Check { name: "leave_level_goal", run: Run::Draws(dungeon_leave_level_goal) },
     Check { name: "power_dive", run: Run::Draws(dungeon_power_dive) },
     Check { name: "continue_misc", run: Run::ReadsDraws(dungeon_continue_misc) },
@@ -294,22 +294,22 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "continue_bore", run: Run::ReadsDraws(dungeon_continue_bore) },
     Check { name: "continue_vault", run: Run::ReadsDraws(dungeon_continue_vault) },
     Check { name: "vault", run: Run::Draws(dungeon_vault) },
-    Check { name: "kill_old", run: Run::Draws(dungeon_kill_old) },
-    Check { name: "take_old", run: Run::Draws(dungeon_take_old) },
-    Check { name: "vein_old", run: Run::Draws(dungeon_vein_old) },
+    Check { name: "kill_old", run: Run::ReadsDraws(dungeon_kill_old) },
+    Check { name: "take_old", run: Run::ReadsDraws(dungeon_take_old) },
+    Check { name: "vein_old", run: Run::ReadsDraws(dungeon_vein_old) },
     Check { name: "dark_close", run: Run::Draws(dungeon_dark_close) },
     Check { name: "leave_level_unless_scumming", run: Run::Draws(dungeon_leave_level_unless_scumming) },
     Check { name: "dark_far", run: Run::Draws(dungeon_dark_far) },
     Check { name: "visit_shops", run: Run::Draws(dungeon_visit_shops) },
     Check { name: "play_magic", run: Run::Reads(dungeon_play_magic) },
     Check { name: "door_light_first", run: Run::Plain(dungeon_door_light_first) },
-    Check { name: "spastic_close", run: Run::Draws(dungeon_spastic_close) },
-    Check { name: "kill_direct_first", run: Run::Draws(dungeon_kill_direct_first) },
+    Check { name: "spastic_close", run: Run::ReadsDraws(dungeon_spastic_close) },
+    Check { name: "kill_direct_first", run: Run::ReadsDraws(dungeon_kill_direct_first) },
     Check { name: "wear_recharge", run: Run::Reads(dungeon_wear_recharge) },
     Check { name: "leave_level_or_scum", run: Run::Draws(dungeon_leave_level_or_scum) },
     Check { name: "door_light", run: Run::Plain(dungeon_door_light) },
-    Check { name: "spastic", run: Run::Draws(dungeon_spastic) },
-    Check { name: "kill_direct", run: Run::Draws(dungeon_kill_direct) },
+    Check { name: "spastic", run: Run::ReadsDraws(dungeon_spastic) },
+    Check { name: "kill_direct", run: Run::ReadsDraws(dungeon_kill_direct) },
     Check { name: "wait_for_recall", run: Run::Reads(dungeon_wait_for_recall) },
     Check { name: "reset_stale_level", run: Run::Decides(dungeon_reset_stale_level) },
     Check { name: "no_retreat_5", run: Run::Decides(dungeon_no_retreat_5) },
@@ -323,7 +323,7 @@ pub(crate) const DUNGEON_CHECKS: &[Check] = &[
     Check { name: "twitch_teleport", run: Run::Plain(dungeon_twitch_teleport) },
     Check { name: "twitch_recall", run: Run::Reads(dungeon_twitch_recall) },
     Check { name: "jumpstart", run: Run::Plain(dungeon_jumpstart) },
-    Check { name: "dig_to_center", run: Run::Draws(dungeon_dig_to_center) },
+    Check { name: "dig_to_center", run: Run::ReadsDraws(dungeon_dig_to_center) },
     Check { name: "twitchy", run: Run::ReadsDraws(dungeon_twitchy) },
 ];
 
@@ -362,6 +362,853 @@ mod engine_free_tests {
     #[test]
     fn the_think_is_a_function_of_the_state_and_the_seed() {
         assert_eq!(think(12345), think(12345));
+    }
+
+    #[test]
+    fn the_recovery_check_commits_its_flow_before_the_next_check() {
+        use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_FOOD};
+        use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_LESS};
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_CURHP as usize] = 10;
+        st.borg.trait_[BI_FOOD as usize] = 3;
+        st.cave.grid_mut(loc { x: 56, y: 30 }).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(loc { x: 57, y: 30 }).feat = FEAT_LESS as u8;
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "flow_recover").unwrap();
+        assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!(i32::from(st.borg.goal.type_0), crate::borg_flow_misc::GOAL_RECOVER);
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][57]), (7, 0));
+        assert!(matches!(st.cmds.recorded().as_slice(), [Command::Move(_)]));
+        assert!(st.cmds.records().is_empty());
+    }
+
+    #[test]
+    fn the_vein_check_commits_the_take_goal_before_forgetting_an_object() {
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_terrain_h::FEAT_QUARTZ_K;
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.borg.trait_[BI_DIG as usize] = 100;
+        st.core.cfg[BORG_VERBOSE as usize] = 1;
+        let east = loc { x: 51, y: 30 };
+        let vein = loc { x: 52, y: 30 };
+        st.cave.grid_mut(vein).feat = FEAT_QUARTZ_K as u8;
+        st.flow_misc.track_vein.num = 1;
+        st.flow_misc.track_vein.x[0] = vein.x;
+        st.flow_misc.track_vein.y[0] = vein.y;
+        st.takes.takes[1] = crate::borg_flow_take::BorgTake {
+            kidx: KindIdx(1), x: 51, y: 30, ..Default::default()
+        };
+        st.takes.cnt = 1;
+        st.takes.nxt = 2;
+        st.cave.grid_mut(east).take = 1;
+        let before = st.log.pending().len();
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "vein_near_5").unwrap();
+        assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][52]), (2, 0));
+        assert_eq!(st.borg.goal.g, east);
+        assert_eq!(st.borg.goal.type_0, 0);
+        assert_eq!((st.takes.cnt, st.cave.grid(east).take), (0, 0));
+        assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+        let notes = st.log.pending();
+        let notes = &notes[before..];
+        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert_eq!(notes[0], "# Flowing toward vein at cost 2");
+        assert!(notes[1].starts_with("# Walking onto and deleting a '"), "{notes:?}");
+        assert!(notes[2].starts_with("# Forgetting an object '"), "{notes:?}");
+    }
+
+    #[test]
+    fn low_light_check_records_a_flow_even_when_the_first_step_fails() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::{BI_LIGHT, BI_RECALL};
+        use crate::borg_types::Dir;
+        use crate::headers::z_type_h::loc;
+
+        const BORG_GLOW: u16 = 0x02;
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "light").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("expected the low-light check to use the drawing runner");
+        };
+        let east = loc { x: 51, y: 30 };
+        for (lit, blocked) in [(false, false), (true, false), (true, true)] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.trait_[BI_LIGHT as usize] = 0;
+            st.borg.trait_[BI_RECALL as usize] = 1;
+            let light_slot = crate::borg_item::inven_wield() as usize + 5;
+            st.items.items[light_slot].timeout = 1;
+            st.core.w_y = 20;
+            for y in 26..=34 {
+                for grid in st.cave.row_mut(y) {
+                    grid.info &= !BORG_GLOW;
+                }
+            }
+            if lit {
+                st.cave.grid_mut(east).info |= BORG_GLOW;
+            }
+            if blocked {
+                st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+                st.cave.grid_mut(east).kill = 1;
+            }
+            let before = st.log.pending().len();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+
+            assert_eq!(decide(&mut st, &mut rng), lit && !blocked);
+            assert_eq!(st.flow.data_flow[30][51], 255);
+            assert_eq!(st.cmds.records().iter().any(|record| matches!(record,
+                Record::FlowCommit { costs, kind }
+                    if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 1 && costs[30][51] == 0
+            )), lit);
+            crate::borg_execute::apply_records(&mut st);
+            assert_eq!(st.borg.goal.type_0, if lit && !blocked { super::GOAL_FLEE as i16 } else { 0 });
+            if lit {
+                assert_eq!(st.borg.goal.g, east);
+                assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][51]), (1, 0));
+                assert!(st.log.pending()[before..].iter().any(|note| note == "# Flowing toward a lighted area at cost 1"));
+            } else {
+                assert_eq!(st.flow.data_flow[30][51], 255);
+            }
+            let expected = (lit && !blocked).then_some(Command::Move(Dir(6)));
+            assert_eq!(st.cmds.recorded(), expected.as_slice());
+        }
+    }
+
+    #[test]
+    fn the_final_exploration_attempt_matches_the_immediate_flow() {
+        use crate::borg_execute::Record;
+        use crate::borg_flow_dark::{borg_flow_dark, DarkFlowCommit};
+        use crate::borg_goal::GoalChange;
+        use crate::borg_types::Dir;
+        use crate::headers::list_terrain_h::FEAT_CLOSED;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        for (name, near, label) in [("dark_close", true, "dark-3"), ("dark_far", false, "dark-5")] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::Draws(decide) = check.run else {
+                panic!("{name} must use the drawing runner");
+            };
+            for blocked in [false, true] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room();
+                    // Skip the torch-lit scan and the vault-sensitive method 4.
+                    st.light.light_n = 0;
+                    st.borg.status.vault = !near;
+                    let door = st.cave.grid_mut(east);
+                    door.feat = FEAT_CLOSED as u8;
+                    if blocked {
+                        st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+                        st.cave.grid_mut(east).kill = 1;
+                    }
+                    st
+                };
+                let mut immediate = setup();
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                assert_eq!(borg_flow_dark(&mut immediate, near, DarkFlowCommit::Immediate, &mut old_rng), !blocked);
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup();
+                let before = deferred.log.pending().len();
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                assert_eq!(decide(&mut deferred, &mut rng), !blocked, "{name}");
+                assert_eq!(deferred.flow.data_flow[30][51], 255, "{name}");
+                let records = deferred.cmds.records();
+                assert!(matches!(records.first(),
+                    Some(Record::FlowCommit { costs, kind })
+                        if *kind == super::GOAL_DARK as i16 && costs[30][50] == 1 && costs[30][51] == 0
+                ), "{name}");
+                let step_record = if blocked {
+                    Record::Goal(GoalChange::Forget)
+                } else {
+                    Record::QueueDirection(Dir(6))
+                };
+                assert_eq!(records[1..], [Record::Goal(GoalChange::Aim(east)), step_record], "{name}");
+                assert_eq!(deferred.log.pending()[before], format!("# Flowing toward {label} at cost 1"));
+                crate::borg_execute::apply_records(&mut deferred);
+
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name}");
+                assert_eq!(deferred.borg.goal.g, east);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.type_0, if blocked { 0 } else { super::GOAL_DARK as i16 });
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.cmds.recorded().is_empty(), blocked);
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+            }
+        }
+    }
+
+    #[test]
+    fn vault_exploration_commits_before_the_executor_runs() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::headers::list_terrain_h::FEAT_CLOSED;
+        use crate::headers::z_type_h::loc;
+
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "vault").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("expected the vault check to use the drawing runner");
+        };
+        let mut st = crate::test_state::warrior_in_a_room();
+        let east = loc { x: 51, y: 30 };
+        st.borg.status.vault = true;
+        st.borg.trait_[BI_DIG as usize] = 0;
+        st.light.light_n = 0;
+        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(decide(&mut st, &mut rng));
+        assert_eq!(st.log.pending()[before], "# Flowing toward dark-3 at cost 1");
+        assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][51]), (1, 0));
+        assert_eq!(st.borg.goal.type_0, super::GOAL_DARK as i16);
+        assert_eq!(st.borg.goal.g, east);
+        assert!(!st.cmds.records().iter().any(|record| matches!(record, Record::FlowCommit { .. })));
+    }
+
+    #[test]
+    fn the_final_up_stair_flows_match_the_immediate_flow() {
+        use crate::borg_execute::Record;
+        use crate::borg_flow_take::BorgTake;
+        use crate::borg_goal::GoalChange;
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
+        use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_MAXSP};
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_POTION;
+        use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_LESS, FEAT_PERM};
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let stairs = loc { x: 52, y: 30 };
+        let take = BorgTake {
+            kidx: KindIdx(crate::test_tables::KIND_CLW as u16),
+            x: east.x as u8,
+            y: east.y as u8,
+            tval: TV_POTION as i32,
+            value: 5,
+            ..Default::default()
+        };
+        for (name, sneak, note) in [
+            ("return_to_stair", false, "# Looking for stairs. Goal_less, Fleeing."),
+            ("stair_hug", true, "# Looking for stairs. Stair hugging."),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::Draws(decide) = check.run else {
+                panic!("{name} must use the drawing runner");
+            };
+            for (blocked, object, verbose) in [
+                (false, false, false),
+                (true, false, false),
+                (false, true, true),
+                (true, true, true),
+                (false, true, false),
+            ] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room();
+                    st.borg.goal.set_less(!sneak);
+                    st.borg.trait_[BI_CLEVEL as usize] = 9;
+                    st.borg.trait_[BI_MAXSP as usize] = 1;
+                    st.stairs.less.num = 1;
+                    st.stairs.less.x[0] = stairs.x;
+                    st.stairs.less.y[0] = stairs.y;
+                    st.cave.grid_mut(stairs).feat = FEAT_LESS as u8;
+                    for y in 29..=31 {
+                        for x in 49..=51 {
+                            let at = loc { x, y };
+                            if at != st.borg.c && at != east {
+                                st.cave.grid_mut(at).feat = FEAT_PERM as u8;
+                            }
+                        }
+                    }
+                    if blocked && object {
+                        // A stale monster record refuses the step before the
+                        // object is considered. Door handling comes after it.
+                        // Boost bravery so even sneaking can reach the grid.
+                        st.borg.avoidance += 1;
+                        st.cave.grid_mut(east).kill = 1;
+                    } else if blocked {
+                        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                    }
+                    if object {
+                        st.core.cfg[BORG_VERBOSE as usize] = i32::from(verbose);
+                        st.takes.takes[1] = take;
+                        st.takes.cnt = 1;
+                        st.takes.nxt = 2;
+                        st.cave.grid_mut(east).take = 1;
+                    }
+                    st
+                };
+                let mut immediate = setup();
+                // Seed zero makes the first draw refuse the closed door.
+                let mut old_rng = crate::rng::QuickRng { value: 0 };
+                let acted = super::borg_flow_stair_less(
+                    &mut immediate, super::GOAL_FLEE, sneak, super::StairFlowCommit::Immediate, &mut old_rng,
+                );
+                assert_eq!(acted, !blocked, "{name}");
+                if acted {
+                    crate::borg_io::borg_note(&immediate.log, note);
+                }
+                let expected_take = if blocked { take } else { BorgTake::default() };
+                if object {
+                    assert_eq!(immediate.takes.cnt, i16::from(blocked), "{name}");
+                    assert_eq!(immediate.cave.grid(east).take, u8::from(blocked), "{name}");
+                    assert_eq!(immediate.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(immediate.takes.nxt, 2, "{name}");
+                }
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut pending = setup();
+                let mut pending_rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(decide(&mut pending, &mut pending_rng), acted, "{name}");
+                assert_eq!(pending.flow.data_flow[30][52], 255, "{name}");
+                assert!(matches!(pending.cmds.records().first(),
+                    Some(Record::FlowCommit { costs, kind })
+                        if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 2 && costs[30][52] == 0
+                ), "{name}");
+                if object {
+                    assert_eq!(pending.takes.cnt, 1, "{name}");
+                    assert_eq!(pending.cave.grid(east).take, 1, "{name}");
+                    assert_eq!(pending.takes.takes[1], take, "{name}");
+                    let last = if blocked {
+                        Record::Goal(GoalChange::Forget)
+                    } else {
+                        Record::ForgetTake(1)
+                    };
+                    assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
+                    let notes = pending.log.pending();
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !blocked, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !blocked && verbose, "{name}");
+                }
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
+                assert!(deferred.cmds.records().is_empty());
+
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name}");
+                assert_eq!(deferred.borg.goal.g, east);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.type_0, if blocked { 0 } else { super::GOAL_FLEE as i16 });
+                if object {
+                    assert_eq!(deferred.takes.cnt, immediate.takes.cnt, "{name}");
+                    assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take, "{name}");
+                    assert_eq!(deferred.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(deferred.takes.nxt, immediate.takes.nxt, "{name}");
+                }
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                let expected = acted.then_some(Command::Move(Dir(6)));
+                assert_eq!(deferred.cmds.recorded(), expected.as_slice());
+                assert_eq!(rng.value, old_rng.value);
+                assert_eq!(rng.value, if blocked && !object { 12345 } else { 0 });
+            }
+        }
+    }
+
+    #[test]
+    fn the_final_down_stair_flows_commit_at_the_check_boundary() {
+        use crate::borg_execute::Record;
+        use crate::borg_flow_take::BorgTake;
+        use crate::borg_goal::GoalChange;
+        use crate::borg_headers::borg_h::{BORG_USES_DYNAMIC_CALCS, BORG_VERBOSE};
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_POTION;
+        use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_MORE, FEAT_PERM};
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let stairs = loc { x: 52, y: 30 };
+        let take = BorgTake {
+            kidx: KindIdx(crate::test_tables::KIND_CLW as u16),
+            x: east.x as u8,
+            y: east.y as u8,
+            tval: TV_POTION as i32,
+            value: 5,
+            ..Default::default()
+        };
+        for (name, goal, sneak, before) in [
+            ("broke_in_town", super::GOAL_FLEE, false, Some("# Nothing to sell in town (leaving).")),
+            ("flee_level", super::GOAL_FLEE, false, Some("# Fleeing and leaving the level. (Looking for any stair)")),
+            ("leave_level_goal", super::GOAL_FLEE, false, Some("# Fleeing and leaving the level (Looking for Up Stair).")),
+            ("power_dive", super::GOAL_BORE, true, None),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::Draws(decide) = check.run else {
+                panic!("{name} must use the drawing runner");
+            };
+            for (refused, object, verbose) in [
+                (false, false, false),
+                (true, false, false),
+                (false, true, true),
+                (true, true, true),
+                (false, true, false),
+            ] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room_with(|game| {
+                        if name == "broke_in_town" {
+                            let player = game.notice.as_mut().unwrap();
+                            player.depth = 0;
+                            player.au = 0;
+                            player.lev = 5;
+                        }
+                    });
+                    match name {
+                        "broke_in_town" => {},
+                        "flee_level" => st.borg.goal.set_fleeing(true),
+                        "leave_level_goal" | "power_dive" => {
+                            // An empty dynamic formula table permits the descent.
+                            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+                            st.borg.ready_morgoth = 0;
+                            st.borg.goal.set_leaving(name == "leave_level_goal");
+                        }
+                        _ => unreachable!(),
+                    }
+                    st.stairs.more.num = 1;
+                    st.stairs.more.x[0] = stairs.x;
+                    st.stairs.more.y[0] = stairs.y;
+                    st.cave.grid_mut(stairs).feat = FEAT_MORE as u8;
+                    for y in 29..=31 {
+                        for x in 49..=51 {
+                            let at = loc { x, y };
+                            if at != st.borg.c && at != east {
+                                st.cave.grid_mut(at).feat = FEAT_PERM as u8;
+                            }
+                        }
+                    }
+                    if refused && object {
+                        // A stale monster record refuses the step before the
+                        // object is considered. Door handling comes after it.
+                        // Boost bravery so even sneaking can reach the grid.
+                        st.borg.avoidance += 1;
+                        st.cave.grid_mut(east).kill = 1;
+                    } else if refused {
+                        st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                    }
+                    if object {
+                        st.core.cfg[BORG_VERBOSE as usize] = i32::from(verbose);
+                        st.takes.takes[1] = take;
+                        st.takes.cnt = 1;
+                        st.takes.nxt = 2;
+                        st.cave.grid_mut(east).take = 1;
+                    }
+                    st
+                };
+                let mut immediate = setup();
+                let mut old_rng = crate::rng::QuickRng { value: 0 };
+                if let Some(note) = before {
+                    crate::borg_io::borg_note(&immediate.log, note);
+                }
+                let acted = super::borg_flow_stair_more(
+                    &mut immediate, goal, sneak, false, super::StairFlowCommit::Immediate, &mut old_rng,
+                );
+                assert_eq!(acted, !refused, "{name}");
+                if acted && name == "power_dive" {
+                    crate::borg_io::borg_note(&immediate.log, "# Powerdiving.");
+                }
+                let expected_take = if refused { take } else { BorgTake::default() };
+                if object {
+                    assert_eq!(immediate.takes.cnt, i16::from(refused), "{name}");
+                    assert_eq!(immediate.cave.grid(east).take, u8::from(refused), "{name}");
+                    assert_eq!(immediate.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(immediate.takes.nxt, 2, "{name}");
+                }
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut pending = setup();
+                let mut pending_rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(decide(&mut pending, &mut pending_rng), acted, "{name}");
+                assert_eq!(pending.flow.data_flow[30][52], 255, "{name}");
+                assert!(matches!(pending.cmds.records().first(),
+                    Some(Record::FlowCommit { costs, kind })
+                        if *kind == goal as i16 && costs[30][50] == 2 && costs[30][52] == 0
+                ), "{name}");
+
+                if object {
+                    assert_eq!(pending.takes.cnt, 1, "{name}");
+                    assert_eq!(pending.cave.grid(east).take, 1, "{name}");
+                    assert_eq!(pending.takes.takes[1], take, "{name}");
+                    let last = if refused {
+                        Record::Goal(GoalChange::Forget)
+                    } else {
+                        Record::ForgetTake(1)
+                    };
+                    assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
+                    let notes = pending.log.pending();
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !refused, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !refused && verbose, "{name}");
+                }
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
+                assert!(deferred.cmds.records().is_empty());
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow);
+                assert_eq!(deferred.borg.goal.g, east);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.type_0, if refused { 0 } else { goal as i16 });
+                assert_eq!(deferred.takes.cnt, immediate.takes.cnt, "{name}");
+                assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take, "{name}");
+                if object {
+                    assert_eq!(deferred.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(deferred.takes.nxt, immediate.takes.nxt, "{name}");
+                }
+                assert_eq!(deferred.log.pending(), immediate.log.pending(), "{name}");
+                let expected = acted.then_some(Command::Move(Dir(6)));
+                assert_eq!(deferred.cmds.recorded(), expected.as_slice());
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(rng.value, old_rng.value);
+                assert_eq!(rng.value, if refused && !object { 12345 } else { 0 });
+            }
+        }
+    }
+
+    #[test]
+    fn the_monster_checks_match_the_immediate_flow() {
+        use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_FOOD};
+        use crate::borg_types::RaceIdx;
+
+        let setup = || {
+            let mut st = crate::test_state::warrior_in_a_room();
+            // A level 20 Borg can pursue the monster without an up stair.
+            st.borg.trait_[BI_CLEVEL as usize] = 20;
+            st.borg.trait_[BI_FOOD as usize] = 3;
+            crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+            st
+        };
+
+        for (name, viewable, nearness) in [("kill_near_20", true, 20), ("kill_old", false, 250)] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+
+            let mut immediate = setup();
+            let mut old_rng = crate::rng::QuickRng { value: 7 };
+            assert!(super::borg_flow_kill(&mut immediate, viewable, nearness, &mut old_rng));
+            crate::borg_execute::apply_records(&mut immediate);
+
+            let mut deferred = setup();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            assert!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()));
+            assert_eq!(i32::from(deferred.borg.goal.type_0), super::GOAL_KILL);
+            assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+            assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+            assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+            assert!(matches!(deferred.cmds.recorded().as_slice(), [Command::Move(_)]));
+            assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+            assert_eq!(deferred.log.pending(), immediate.log.pending());
+            assert_eq!(rng.value, old_rng.value);
+        }
+    }
+
+    #[test]
+    fn the_shop_checks_match_the_immediate_flow() {
+        use crate::borg_flow::{borg_flow_clear, borg_flow_enqueue_grid, borg_flow_old, borg_flow_spread, flow_commit, with_work};
+        use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_FOOD};
+        use crate::borg_types::{Dir, ShopIdx};
+        use crate::headers::list_terrain_h::FEAT_STORE_GENERAL;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        for name in ["visit_shops", "bad_shape"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            for (reenter, blocked, expected_command) in [
+                (false, false, Some(Command::Move(Dir(6)))),
+                (false, true, None),
+                (true, false, Some(Command::StayInPlace)),
+            ] {
+                let setup = || {
+                    let mut st = crate::test_state::warrior_in_a_room_knowing(
+                        |knowledge| {
+                            knowledge.store_feat_names = vec![b"General Store".to_vec()];
+                            knowledge.feat_shop[FEAT_STORE_GENERAL as usize] = true;
+                        },
+                        |_| {},
+                    );
+                    st.borg.trait_[BI_CDEPTH as usize] = 0;
+                    // Out of food, with no other condition for recovery to treat.
+                    st.borg.trait_[BI_FOOD as usize] = 0;
+                    st.borg.shop_override = Some(ShopIdx(0));
+                    let entrance = if reenter { st.borg.c } else { east };
+                    st.flow_misc.track_shop_x[0] = entrance.x;
+                    st.flow_misc.track_shop_y[0] = entrance.y;
+                    st.cave.grid_mut(entrance).feat = FEAT_STORE_GENERAL as u8;
+                    if blocked {
+                        // A player ghost lets the flow reach the entrance but refuses the step.
+                        st.kills.kills[1] = crate::borg_flow_kill::BorgKill::BLANK;
+                        st.cave.grid_mut(entrance).kill = 1;
+                    }
+                    st
+                };
+
+                let mut immediate = setup();
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                if name == "bad_shape" {
+                    assert!(!crate::borg_recover::borg_recover(&mut immediate, &mut old_rng));
+                }
+                assert!(crate::borg_think_store::borg_choose_shop(&mut immediate));
+                assert!(!crate::borg_town_live::execute_outside(&mut immediate));
+                if reenter {
+                    crate::borg_io::borg_note(&immediate.log, "# Re-entering a shop");
+                    crate::borg_execute::borg_execute(&immediate.cmds, Command::StayInPlace);
+                } else {
+                    let map = with_work(&immediate, |st, work| {
+                        let mut map = borg_flow_clear(&st.flow, work);
+                        borg_flow_enqueue_grid(st, work, &mut map, east);
+                        borg_flow_spread(st, work, &mut map, 250, true, false, false, None, false);
+                        map
+                    });
+                    assert!(flow_commit(&mut immediate, &map, Some(b"General Store"), super::GOAL_MISC));
+                    assert_eq!(borg_flow_old(&mut immediate, super::GOAL_MISC, &mut old_rng), !blocked);
+                }
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), !blocked, "{name}");
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.cmds.recorded(), expected_command.as_slice());
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+                if blocked {
+                    assert_eq!(deferred.borg.goal.type_0, 0);
+                    assert_eq!(deferred.borg.goal.g, east);
+                    assert_eq!(deferred.flow.data_flow[30][50], 1);
+                    assert_eq!(deferred.flow.data_flow[30][51], 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_object_checks_match_immediate_pickup_and_respect_visibility() {
+        use crate::borg_cave_view::BORG_VIEW;
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
+        use crate::borg_headers::borg_trait_h::BI_CLEVEL;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_LIGHT;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let setup = |visible| {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.trait_[BI_CLEVEL as usize] = 20;
+            st.borg.goal.flow(super::GOAL_KILL as i16);
+            st.core.cfg[BORG_VERBOSE as usize] = 1;
+            st.takes.takes[1] = crate::borg_flow_take::BorgTake {
+                kidx: KindIdx(1), x: 51, y: 30, tval: TV_LIGHT as i32, value: 5, ..Default::default()
+            };
+            st.takes.cnt = 1;
+            st.takes.nxt = 2;
+            let grid = st.cave.grid_mut(east);
+            grid.take = 1;
+            if visible {
+                grid.info |= BORG_VIEW;
+            } else {
+                grid.info &= !BORG_VIEW;
+            }
+            st
+        };
+
+        for (name, viewable, nearness) in [
+            ("take_close_5", true, 5),
+            ("take_near_5", false, 5),
+            ("take_mid_10", false, 10),
+            ("take_far_250", true, 250),
+            ("take_old", false, 250),
+        ] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+            for visible in [true, false] {
+                let mut immediate = setup(visible);
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                let old_acted = super::borg_flow_take(&mut immediate, viewable, nearness, &mut old_rng);
+                crate::borg_execute::apply_records(&mut immediate);
+
+                let mut deferred = setup(visible);
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                let acted = check.run.call(&mut deferred, &mut rng, &mut Recorded::default());
+                assert_eq!(acted, visible || !viewable, "{name}, visible={visible}");
+                assert_eq!(acted, old_acted);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert_eq!(deferred.takes.cnt, immediate.takes.cnt);
+                assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take);
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+
+                if acted {
+                    assert_eq!(deferred.borg.goal.type_0, 0);
+                    assert_eq!(deferred.takes.cnt, 0);
+                    assert_eq!(deferred.cmds.recorded(), [Command::Move(Dir(6))]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_direct_digging_checks_keep_the_map_after_a_failed_step() {
+        use crate::borg_headers::borg_trait_h::{BI_DIG, BI_FOOD};
+        use crate::borg_types::{Dir, RaceIdx};
+        use crate::headers::list_terrain_h::FEAT_CLOSED;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        for name in ["kill_direct_first", "kill_direct"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            assert!(matches!(check.run, super::Run::ReadsDraws(_)));
+            for door in [false, true] {
+                let mut st = crate::test_state::warrior_in_a_room();
+                st.borg.trait_[BI_DIG as usize] = 100;
+                st.borg.trait_[BI_FOOD as usize] = 3;
+                st.borg.times_twitch = 5;
+                st.borg.avoidance = 1000;
+                st.borg.goal.flow(super::GOAL_KILL as i16);
+                crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+                if door {
+                    st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                }
+                let before = st.log.pending().len();
+                // The first randint0(100) is zero, so a closed door refuses the step.
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                let acted = check.run.call(&mut st, &mut rng, &mut Recorded::default());
+                assert_eq!(acted, !door, "{name}, door={door}: {:?}", &st.log.pending()[before..]);
+                assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][53]), (3, 0), "{name}");
+                assert_eq!(st.borg.goal.g, east, "{name}");
+                assert_eq!(st.log.pending()[before], "# Flowing toward kill direct at cost 3");
+                if door {
+                    assert_eq!(st.borg.goal.type_0, 0);
+                    assert!(st.cmds.recorded().is_empty());
+                    assert_eq!(rng.value, 12_345);
+                } else {
+                    assert_eq!(i32::from(st.borg.goal.type_0), super::GOAL_DIGGING);
+                    assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+                    assert_eq!(rng.value, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn direct_digging_targets_the_map_center_after_jumpstart() {
+        use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
+        use crate::borg_headers::borg_trait_h::BI_DIG;
+        use crate::borg_types::{Dir, RaceIdx};
+        use crate::headers::list_terrain_h::FEAT_FLOOR;
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let center = loc { x: AUTO_MAX_X / 2, y: AUTO_MAX_Y / 2 };
+        st.borg.c = loc { x: center.x - 3, y: center.y };
+        st.game.player_grid = st.borg.c;
+        st.borg.trait_[BI_DIG as usize] = 100;
+        for y in center.y - 2..=center.y + 2 {
+            for x in center.x - 4..=center.x + 1 {
+                st.cave.grid_mut(loc { x, y }).feat = FEAT_FLOOR as u8;
+            }
+        }
+        crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+        assert!(!super::dungeon_jumpstart(&mut st));
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "dig_to_center").unwrap();
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 0 };
+        assert!(check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!(st.log.pending()[before], "# Flowing toward center direct at cost 3");
+        assert_eq!(st.flow.data_flow[center.y as usize][center.x as usize], 0);
+        assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+    }
+
+    #[test]
+    fn secret_door_search_records_arrival_even_when_the_check_returns_false() {
+        use crate::headers::z_type_h::loc;
+
+        for name in ["spastic_close", "spastic"] {
+            let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
+            let super::Run::ReadsDraws(decide) = check.run else {
+                panic!("{name} must record its writes");
+            };
+            let mut st = crate::test_state::warrior_in_a_room();
+            let at = st.borg.c;
+            let east = loc { x: at.x + 1, y: at.y };
+            st.flow_misc.spastic_x = at.x as u8;
+            st.flow_misc.spastic_y = at.y as u8;
+            st.cave.grid_mut(at).xtra = 99;
+            st.cave.grid_mut(east).xtra = 100;
+            let before = st.log.pending().len();
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            assert!(!decide(&st, &mut rng));
+            assert_eq!(st.cave.grid(at).xtra, 99);
+            assert_eq!(st.cmds.records(), [crate::borg_execute::Record::SpasticSearch(at)]);
+            assert_eq!(&st.log.pending()[before..], ["# Spastic Searching at (50,30)...value:99"]);
+
+            crate::borg_execute::apply_records(&mut st);
+            assert_eq!((st.flow_misc.spastic_x, st.flow_misc.spastic_y), (0, 0));
+            assert_eq!(st.cave.grid(at).xtra, 104);
+            assert_eq!(st.cave.grid(east).xtra, 100);
+            assert!(st.cmds.recorded().is_empty());
+        }
+    }
+
+    #[test]
+    fn brave_secret_door_search_applies_arrival_immediately() {
+        use crate::headers::z_type_h::loc;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let at = st.borg.c;
+        st.flow_misc.spastic_x = at.x as u8;
+        st.flow_misc.spastic_y = at.y as u8;
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                st.cave.grid_mut(loc { x, y }).xtra = 40;
+            }
+        }
+        let before = st.log.pending().len();
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(!crate::borg_flow_misc::borg_flow_spastic(&mut st, true, &mut rng));
+        assert_eq!((st.flow_misc.spastic_x, st.flow_misc.spastic_y), (0, 0));
+        for y in at.y - 1..=at.y + 1 {
+            for x in at.x - 1..=at.x + 1 {
+                assert_eq!(st.cave.grid(loc { x, y }).xtra, 45, "grid ({x},{y})");
+            }
+        }
+        assert!(st.cmds.records().is_empty());
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(&st.log.pending()[before..], ["# Spastic Searching at (50,30)...value:40"]);
+    }
+
+    #[cfg(not(feature = "vanilla-angband"))]
+    #[test]
+    fn secret_door_search_records_the_target_before_the_flow_commit() {
+        use crate::borg_execute::Record;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut rng = crate::rng::QuickRng { value: 1 };
+        assert!(super::flow_spastic_at_check_end(&st, true, &mut rng));
+        let records = st.cmds.records();
+        let [Record::SpasticTarget(at), Record::FlowCommit { .. }, ..] = records.as_slice() else {
+            panic!("expected the search target before the flow commit");
+        };
+        assert_ne!(*at, st.borg.c);
+        crate::borg_execute::apply_records(&mut st);
+        assert_eq!((i32::from(st.flow_misc.spastic_x), i32::from(st.flow_misc.spastic_y)), (at.x, at.y));
+        assert_eq!(st.flow.data_flow[at.y as usize][at.x as usize], 0);
     }
 
     /// The check of the table that acts on `st`, as `borg_think_dungeon`

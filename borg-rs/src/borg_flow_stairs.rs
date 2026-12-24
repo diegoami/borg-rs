@@ -203,12 +203,23 @@ fn borg_flow_stair_both_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, 
     Some(map)
 }
 
+/// When a stair flow writes its cost map and goal.
+pub(crate) enum StairFlowCommit {
+    Immediate,
+    AtCheckEnd,
+}
+
 /// Prepare to flow towards "up" stairs.
-pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(crate) fn borg_flow_stair_less(
+    st: &mut BorgState, why: i32, sneak: bool, commit: StairFlowCommit, rng: &mut dyn crate::rng::Draw,
+) -> bool {
     let Some(map) = crate::borg_flow::with_work(st, |st, w| borg_flow_stair_less_map(st, w, sneak)) else {
         return false;
     };
-    commit_and_step(st, &map, c"up-stairs", why, rng)
+    match commit {
+        StairFlowCommit::Immediate => commit_and_step(st, &map, c"up-stairs", why, rng),
+        StairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"up-stairs", why, rng),
+    }
 }
 
 /// The map of [`borg_flow_stair_less`] (Track O3, O17): `None` where the donor
@@ -243,7 +254,9 @@ fn borg_flow_stair_less_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, 
 }
 
 /// Prepare to flow towards "down" stairs.
-pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool, rng: &mut dyn crate::rng::Draw) -> bool {
+pub(crate) fn borg_flow_stair_more(
+    st: &mut BorgState, why: i32, sneak: bool, brave: bool, commit: StairFlowCommit, rng: &mut dyn crate::rng::Draw,
+) -> bool {
     /* None to flow to */
     if st.stairs.more.num == 0 {
         return false;
@@ -296,7 +309,10 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     /* Spread the flow */
     crate::borg_flow::with_work(st, |st, w| borg_flow::borg_flow_spread(st, w, &mut map, 250, true, false, false, None, sneak));
 
-    commit_and_step(st, &map, c"down-stairs", why, rng)
+    match commit {
+        StairFlowCommit::Immediate => commit_and_step(st, &map, c"down-stairs", why, rng),
+        StairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"down-stairs", why, rng),
+    }
 }
 
 /// Note a spell cast before leaving the level and keep from resting.
@@ -421,6 +437,111 @@ mod tests {
         assert_eq!(t.at(0), (7, 5));
         t.free();
         assert_eq!(t, StairTrack::default());
+    }
+
+    #[test]
+    fn down_stair_eligibility_is_the_same_for_both_commit_modes() {
+        use crate::borg_execute::Command;
+        use crate::borg_types::Dir;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_headers::borg_trait_h::BI_GOLD;
+        use crate::headers::list_terrain_h::{FEAT_LESS, FEAT_MORE};
+        use crate::rng::QuickRng;
+
+        const GOAL_FLEE: i32 = 7;
+
+        let flow_goal = |st: &BorgState| (st.borg.goal.type_0, st.borg.goal.g, st.borg.goal.rising);
+        let down_stair = loc { x: 51, y: 30 };
+        for case in ["eligible", "unprepared", "weak", "hungry", "low food", "sale hold", "dark", "recalling"] {
+            let mut immediate = None;
+            for mode in [StairFlowCommit::Immediate, StairFlowCommit::AtCheckEnd] {
+                let mut st = crate::test_state::warrior_in_a_room();
+                st.stairs.less.num = 1;
+                st.stairs.less.x[0] = 45;
+                st.stairs.less.y[0] = 30;
+                st.cave.grid_mut(loc { x: 45, y: 30 }).feat = FEAT_LESS as u8;
+                st.stairs.more.num = 1;
+                st.stairs.more.x[0] = down_stair.x;
+                st.stairs.more.y[0] = down_stair.y;
+                st.cave.grid_mut(down_stair).feat = FEAT_MORE as u8;
+
+                // Empty dynamic formulas allow the next depth. The static
+                // restock check rejects this warrior, who lacks Phase Door.
+                st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = i32::from(case != "unprepared");
+                st.borg.trait_[BI_FOOD as usize] = 3;
+                // Keep inventory trials from recomputing the fixture's traits
+                // unless this case is testing the sale hold itself.
+                if case != "sale hold" {
+                    st.borg.trait_[BI_GOLD as usize] = 25_000;
+                }
+                match case {
+                    "weak" => st.borg.trait_[BI_ISWEAK as usize] = 1,
+                    "hungry" => st.borg.trait_[BI_ISHUNGRY as usize] = 1,
+                    "low food" => st.borg.trait_[BI_FOOD as usize] = 1,
+                    "sale hold" => {
+                        for slot in 0..13 {
+                            crate::test_state::carry(&mut st, slot, crate::test_tables::KIND_CLW, 10, "Cure Light Wounds");
+                            st.items.items[slot].value = 1000;
+                        }
+                        crate::test_state::snapshot(&mut st);
+                        crate::test_state::think_before_dungeon(&mut st);
+                        assert!(crate::borg_trip::legacy_sale_hold(&mut st));
+                        // The sale trial recomputes food from the pack.
+                        st.borg.trait_[BI_FOOD as usize] = 3;
+                    }
+                    "dark" => st.borg.trait_[BI_LIGHT as usize] = 0,
+                    "recalling" => st.borg.goal.recalling = 1,
+                    _ => {}
+                }
+
+                let mut rng = QuickRng { value: 0 };
+                let expected = case == "eligible";
+                let notes = st.log.pending().len();
+                let costs_before = st.flow.data_flow.clone();
+                let goal_before = flow_goal(&st);
+                let first_before = st.work.get().first();
+                let deferred = matches!(mode, StairFlowCommit::AtCheckEnd);
+                assert_eq!(
+                    borg_flow_stair_more(&mut st, GOAL_FLEE, false, false, mode, &mut rng),
+                    expected, "{case}",
+                );
+                if !expected {
+                    assert!(st.cmds.records().is_empty(), "{case}");
+                    assert!(st.cmds.recorded().is_empty(), "{case}");
+                    assert_eq!(st.log.pending().len(), notes, "{case}");
+                    assert_eq!(st.flow.data_flow, costs_before, "{case}");
+                    assert_eq!(flow_goal(&st), goal_before, "{case}");
+                    assert_eq!(st.work.get().first(), first_before, "{case}");
+                    assert_eq!(rng.value, 0, "{case}");
+                    continue;
+                }
+
+                if deferred {
+                    assert_eq!(st.flow.data_flow, costs_before);
+                    assert!(matches!(st.cmds.records().first(),
+                        Some(Record::FlowCommit { costs, kind })
+                            if *kind == GOAL_FLEE as i16 && costs[30][51] == 0
+                    ));
+                }
+                crate::borg_execute::apply_records(&mut st);
+                assert_eq!((st.flow.data_flow[30][50], st.flow.data_flow[30][51]), (1, 0));
+                assert_eq!(st.flow.data_flow[30][45], 255);
+                assert_eq!(st.borg.goal.type_0, GOAL_FLEE as i16);
+                assert_eq!(st.borg.goal.g, down_stair);
+                assert_eq!(st.work.get().first(), (30, 51));
+                assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))]);
+
+                let outcome = (
+                    st.flow.data_flow.clone(), flow_goal(&st), st.cmds.recorded(),
+                    st.log.pending(), rng.value,
+                );
+                if let Some(immediate) = &immediate {
+                    assert_eq!(&outcome, immediate);
+                } else {
+                    immediate = Some(outcome);
+                }
+            }
+        }
     }
 
     #[test]
