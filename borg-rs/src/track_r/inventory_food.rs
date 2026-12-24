@@ -1,7 +1,7 @@
 //! Inventory nutrition and cure counts for food and mushrooms.
 //!
-//! The standard route follows the food scan in `angband/src/borg/borg-trait.c`.
-//! The Rust town-capability route counts nourishment effects directly.
+//! The standard route follows `angband/src/borg/borg-trait.c:2331-2367`.
+//! The Rust-only town-capability route counts nourishment effects directly.
 
 use super::equipment_traits::Write;
 use crate::borg_headers::borg_trait_h::{
@@ -76,7 +76,14 @@ mod tests {
     use crate::headers::list_tvals_h::TV_FOOD;
     use std::cell::RefCell;
 
-    // Inline Rust scan at 3d55c763, including the town-capability branch.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Event {
+        Effect(i32, i32),
+        Write(Write),
+    }
+
+    // Inline Rust scan at 3d55c763. The standard path follows the C block above.
+    // The town-capability branch has no C counterpart.
     fn donor(
         item: &BorgItem,
         v: &ItemValState,
@@ -137,12 +144,6 @@ mod tests {
         }
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum Event {
-        Effect(i32, i32),
-        Write(Write),
-    }
-
     fn trace(
         item: &BorgItem,
         kinds: &ItemValState,
@@ -175,6 +176,57 @@ mod tests {
             crate::track_r::inventory_food(item, kinds, capability_mode, has_effect, write);
         }
         events.into_inner()
+    }
+
+    #[test]
+    fn harmful_food_skips_nutrition_and_all_cures() {
+        let kinds = ItemValState {
+            sv_food_ration: 6,
+            ..ItemValState::default()
+        };
+        let mut item = blank_item();
+        item.tval = TV_FOOD as u8;
+        item.sval = 6;
+        item.iqty = 7;
+
+        let crunch = Event::Effect(EF_CRUNCH as i32, -1);
+        let confusion = Event::Effect(EF_TIMED_INC as i32, TMD_CONFUSED as i32);
+        assert_eq!(trace(&item, &kinds, false, 0b111_1111, false), [crunch]);
+        assert_eq!(
+            trace(&item, &kinds, false, 0b111_1110, false),
+            [Event::Effect(EF_CRUNCH as i32, -1), confusion],
+        );
+        assert_eq!(
+            trace(&item, &kinds, true, 0b111_1111, false),
+            [Event::Effect(EF_TIMED_INC as i32, TMD_CONFUSED as i32)],
+        );
+    }
+
+    #[test]
+    fn nourishing_mushrooms_count_as_low_even_with_a_high_food_subtype() {
+        let kinds = ItemValState {
+            sv_food_ration: 6,
+            ..ItemValState::default()
+        };
+        let mut item = blank_item();
+        item.tval = TV_MUSHROOM as u8;
+        item.sval = 6;
+        item.iqty = 7;
+
+        for (capability_mode, effects) in [(false, 0b100), (true, 0b100), (true, 0b1000)] {
+            let writes = trace(&item, &kinds, capability_mode, effects, false)
+                .into_iter()
+                .filter_map(|event| match event {
+                    Event::Write(write) => Some(write),
+                    Event::Effect(..) => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(writes, [Write::Add(BI_FOOD_LO, 7)]);
+        }
+        let stock_without_nourish = trace(&item, &kinds, false, 0b1000, false);
+        assert!(stock_without_nourish
+            .iter()
+            .all(|event| matches!(event, Event::Effect(..))));
     }
 
     #[test]

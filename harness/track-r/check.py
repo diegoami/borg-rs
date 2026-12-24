@@ -1009,6 +1009,8 @@ def effect_receipt(path, policy_calls):
 
 
 def coverage_entries(*, saved=False, zoo=False):
+    # Required inventory food coverage relies on the pinned fixtures carrying
+    # food through an inventory refresh. Preserve that when updating fixtures.
     return tuple(entry for entry in ENTRIES
                  if entry != "formula_adjustments" and entry not in OPTIONAL_DUNGEON_COVERAGE
                  and (saved or entry not in SAVED_COVERAGE)

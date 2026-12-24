@@ -26,7 +26,7 @@ class InventoryFoodDonorTests(unittest.TestCase):
         start = c.index("                /* check for food that hurts us */")
         end = c.index("        /* Potions */", start)
         rust = (root / "borg-rs/src/track_r/inventory_food.rs").read_text()
-        donor = rust.split("    fn donor(", 1)[1].split("    #[derive(Debug, PartialEq, Eq)]", 1)[0]
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
         self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
                          "805bfebe1d9340da3b930f9d9e551535685c5202fa53e0d639a351fa865e92a9",
                          "C inventory food reference changed")
