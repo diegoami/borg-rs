@@ -201,6 +201,8 @@ jobs:
                   raise ValueError(f"{path}: full route did not reach any typed policy entries")
               reached.update(covered)
               receipts += 1
+          if "ammo_scan" not in reached:
+              raise ValueError(f"{suite}: full route did not reach ammo_scan")
           if suite in ("full", "options") and "ammo_enchantments" not in reached:
               raise ValueError(f"{suite}: full route did not reach ammo_enchantments")
           print(f"Verified {receipts} full-route receipts for patched {suite}.")

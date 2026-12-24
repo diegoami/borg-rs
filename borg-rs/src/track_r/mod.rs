@@ -134,7 +134,7 @@ pub(crate) mod equipment_enchantments;
 pub(crate) mod equipment_senses;
 pub(crate) mod equipment_vulnerabilities;
 pub(crate) mod ammo_enchantments;
-mod ammo_scan;
+pub(crate) mod ammo_scan;
 
 #[derive(Clone, Copy)]
 enum Entry {
