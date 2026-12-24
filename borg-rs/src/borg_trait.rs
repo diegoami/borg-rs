@@ -68,13 +68,9 @@ use crate::headers::player_h::{
     STAT_MAX,
 };
 use crate::engine;
-use crate::track_r::equipment_traits::{add_i16, cursed_nonartifact, Write};
+use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
 use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
-
-/// `BORG_DIG` (borg-flow.h): the digging skill below which a digger is
-/// not worth carrying.
-const BORG_DIG: i32 = 10;
 
 /// The globals of borg-trait.c (`st.traits`).
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -1113,14 +1109,12 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     match tval {
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
-            /* Skip incorrect books (if we can browse this book, it is good) */
-            if !engine::obj_kind_can_browse(item.kind as usize) {
-                return;
-            }
-            /* Count the books (a book number of -1 panics where C writes
-             * out of bounds) */
-            let n = borg_get_book_num(sval);
-            add_i16(&mut st.borg.amt_book[n as usize], iqty);
+            crate::track_r::inventory_books(
+                &mut st.borg.amt_book,
+                iqty,
+                || engine::obj_kind_can_browse(item.kind as usize),
+                || borg_get_book_num(sval),
+            );
         }
 
         /* Food */
@@ -1181,21 +1175,17 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
             );
         }
 
-        /* Flasks */
-        TV_FLASK => {
-            /* Use as fuel if we equip a lantern */
-            if i32::from(st.items.items[light].sval) == st.item_val.sv_light_lantern {
-                tr(st)[BI_AFUEL] += iqty;
-            }
-        }
+        /* Fuel */
+        TV_FLASK | TV_LIGHT => {
+            use crate::track_r::inventory_pack_supplies::Fuel;
 
-        /* Torches */
-        TV_LIGHT => {
-            let torch = st.item_val.sv_light_torch;
-            let l = &st.items.items[light];
-            /* Use as fuel if it is a torch and we carry a torch */
-            if (sval == torch && item.timeout >= 1) && i32::from(l.sval) == torch && l.iqty != 0 {
-                tr(st)[BI_AFUEL] += iqty;
+            let source = if tval == TV_FLASK {
+                Fuel::Oil { lantern_sval: st.item_val.sv_light_lantern }
+            } else {
+                Fuel::Torch { torch_sval: st.item_val.sv_light_torch, item }
+            };
+            if let Some(write) = crate::track_r::inventory_fuel(source, &st.items.items[light], iqty) {
+                tr(st).apply_write(write);
             }
         }
 
@@ -1208,20 +1198,9 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
 
         /* Shovels and such */
         TV_DIGGING => {
-            /* Ignore worthless ones (including cursed) */
-            if item.value <= 0 {
-                return;
+            if let Some(write) = crate::track_r::inventory_diggers(item, || t(st, BI_DIG)) {
+                tr(st).apply_write(write);
             }
-            if item.cursed {
-                return;
-            }
-
-            /* Do not carry if weak, won't be able to dig anyway */
-            if t(st, BI_DIG) < BORG_DIG {
-                return;
-            }
-
-            tr(st)[BI_ADIGGER] += iqty;
         }
 
         _ => {}

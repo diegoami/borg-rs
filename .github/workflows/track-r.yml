@@ -206,6 +206,9 @@ jobs:
           required = {"ammo_scan", "inventory_potions", "inventory_scrolls"}
           if suite in ("full", "options"):
               required.add("ammo_enchantments")
+          if suite == "full":
+              required.update({"inventory_rods", "inventory_wands", "inventory_staves",
+                               "inventory_books", "inventory_fuel"})
           missing = required - reached
           if missing:
               raise ValueError(f"{suite}: full route did not reach {', '.join(sorted(missing))}")

@@ -742,6 +742,14 @@ class GateTests(unittest.TestCase):
         self.write_receipt("full", 0, entry="inventory_scrolls")
         self.assertTrue(self.gate())
 
+    def test_comparison_accepts_a_full_route_without_pack_devices_or_supplies(self):
+        for entry in ("inventory_rods", "inventory_wands", "inventory_staves",
+                      "inventory_books", "inventory_fuel", "inventory_diggers"):
+            with self.subTest(entry=entry):
+                self.write_receipt("full", 0, entry=entry)
+                self.assertTrue(self.gate())
+                self.write_receipt("full", 42, entry=entry)
+
     def test_frozen_arms_reject_entries_the_reference_cannot_emit(self):
         path = self.dirs["check"] / "track-r.json"
         row = json.loads(path.read_text())
