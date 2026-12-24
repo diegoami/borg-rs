@@ -91,7 +91,7 @@ ENTRIES = (
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -101,7 +101,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -127,6 +127,8 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     # Targeted fixtures may have no potion in the pack. Patched parity checks
     # aggregate potion coverage in each gameplay suite.
     "inventory_potions",
+    # A fixture can reach the inventory scan without carrying any scrolls.
+    "inventory_scrolls",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})

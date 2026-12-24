@@ -1139,40 +1139,14 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
 
         /* Scrolls */
         TV_SCROLL => {
-            let v = &st.item_val;
-            let mut t = Traits(&mut st.borg.trait_);
-            if sval == v.sv_scroll_identify {
-                t[BI_AID] += iqty;
-            } else if sval == v.sv_scroll_satisfy_hunger {
-                *remove_hunger += iqty;
-            } else if sval == v.sv_scroll_recharging {
-                t[BI_ARECHARGE] += iqty;
-            } else if sval == v.sv_scroll_phase_door {
-                t[BI_APHASE] += iqty;
-            } else if sval == v.sv_scroll_teleport {
-                t[BI_ATELEPORT] += iqty;
-            } else if sval == v.sv_scroll_word_of_recall {
-                t[BI_RECALL] += iqty;
-            } else if sval == v.sv_scroll_enchant_armor {
-                t[BI_AENCH_ARM] += iqty;
-            } else if sval == v.sv_scroll_star_enchant_armor {
-                t[BI_AENCH_SARM] += iqty;
-            } else if sval == v.sv_scroll_enchant_weapon_to_hit {
-                t[BI_AENCH_TOH] += iqty;
-            } else if sval == v.sv_scroll_enchant_weapon_to_dam {
-                t[BI_AENCH_TOD] += iqty;
-            } else if sval == v.sv_scroll_star_enchant_weapon {
-                t[BI_AENCH_SWEP] += iqty;
-            } else if sval == v.sv_scroll_protection_from_evil {
-                t[BI_APFE] += iqty;
-            } else if sval == v.sv_scroll_rune_of_protection {
-                t[BI_AGLYPH] += iqty;
-            } else if sval == v.sv_scroll_teleport_level {
-                t[BI_ATELEPORTLVL] += iqty;
-                t[BI_ATELEPORT] += 1;
-            } else if sval == v.sv_scroll_mass_banishment {
-                t[BI_AMASSBAN] += iqty;
-            }
+            let mut traits = Traits(&mut st.borg.trait_);
+            crate::track_r::inventory_scrolls(
+                sval,
+                iqty,
+                &st.item_val,
+                remove_hunger,
+                |write| traits.apply_write(write),
+            );
         }
 
         /* Rods */
