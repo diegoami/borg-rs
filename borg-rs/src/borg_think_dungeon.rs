@@ -657,14 +657,24 @@ mod engine_free_tests {
     #[test]
     fn the_final_down_stair_flows_commit_at_the_check_boundary() {
         use crate::borg_execute::Record;
-        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_flow_take::BorgTake;
+        use crate::borg_goal::GoalChange;
+        use crate::borg_headers::borg_h::{BORG_USES_DYNAMIC_CALCS, BORG_VERBOSE};
         use crate::borg_types::{Dir, KindIdx};
-        use crate::headers::list_tvals_h::TV_LIGHT;
+        use crate::headers::list_tvals_h::TV_POTION;
         use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_MORE, FEAT_PERM};
         use crate::headers::z_type_h::loc;
 
         let east = loc { x: 51, y: 30 };
         let stairs = loc { x: 52, y: 30 };
+        let take = BorgTake {
+            kidx: KindIdx(crate::test_tables::KIND_CLW as u16),
+            x: east.x as u8,
+            y: east.y as u8,
+            tval: TV_POTION as i32,
+            value: 5,
+            ..Default::default()
+        };
         for (name, goal, sneak, before) in [
             ("broke_in_town", super::GOAL_FLEE, false, Some("# Nothing to sell in town (leaving).")),
             ("flee_level", super::GOAL_FLEE, false, Some("# Fleeing and leaving the level. (Looking for any stair)")),
@@ -675,7 +685,7 @@ mod engine_free_tests {
             let super::Run::Draws(decide) = check.run else {
                 panic!("{name} must use the drawing runner");
             };
-            for (refused, object) in [(false, false), (true, false), (false, true)] {
+            for (refused, object) in [(false, false), (true, false), (false, true), (true, true)] {
                 let setup = || {
                     let mut st = crate::test_state::warrior_in_a_room_with(|game| {
                         if name == "broke_in_town" {
@@ -708,13 +718,18 @@ mod engine_free_tests {
                             }
                         }
                     }
-                    if refused {
+                    if refused && object {
+                        // A stale monster record refuses the step before the
+                        // object is considered. Door handling comes after it.
+                        // Boost bravery so even sneaking can reach the grid.
+                        st.borg.avoidance += 1;
+                        st.cave.grid_mut(east).kill = 1;
+                    } else if refused {
                         st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
                     }
                     if object {
-                        st.takes.takes[1] = crate::borg_flow_take::BorgTake {
-                            kidx: KindIdx(1), x: 51, y: 30, tval: TV_LIGHT as i32, value: 5, ..Default::default()
-                        };
+                        st.core.cfg[BORG_VERBOSE as usize] = 1;
+                        st.takes.takes[1] = take;
                         st.takes.cnt = 1;
                         st.takes.nxt = 2;
                         st.cave.grid_mut(east).take = 1;
@@ -733,9 +748,12 @@ mod engine_free_tests {
                 if acted && name == "power_dive" {
                     crate::borg_io::borg_note(&immediate.log, "# Powerdiving.");
                 }
+                let expected_take = if refused { take } else { BorgTake::default() };
                 if object {
-                    assert_eq!(immediate.takes.cnt, 0, "{name}");
-                    assert_eq!(immediate.cave.grid(east).take, 0, "{name}");
+                    assert_eq!(immediate.takes.cnt, i16::from(refused), "{name}");
+                    assert_eq!(immediate.cave.grid(east).take, u8::from(refused), "{name}");
+                    assert_eq!(immediate.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(immediate.takes.nxt, 2, "{name}");
                 }
                 crate::borg_execute::apply_records(&mut immediate);
 
@@ -751,7 +769,16 @@ mod engine_free_tests {
                 if object {
                     assert_eq!(pending.takes.cnt, 1, "{name}");
                     assert_eq!(pending.cave.grid(east).take, 1, "{name}");
-                    assert!(pending.cmds.records().iter().any(|record| matches!(record, Record::ForgetTake(1))), "{name}");
+                    assert_eq!(pending.takes.takes[1], take, "{name}");
+                    let last = if refused {
+                        Record::Goal(GoalChange::Forget)
+                    } else {
+                        Record::ForgetTake(1)
+                    };
+                    assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
+                    let notes = pending.log.pending();
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !refused, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !refused, "{name}");
                 }
 
                 let mut deferred = setup();
@@ -765,12 +792,16 @@ mod engine_free_tests {
                 assert_eq!(deferred.borg.goal.type_0, if refused { 0 } else { goal as i16 });
                 assert_eq!(deferred.takes.cnt, immediate.takes.cnt, "{name}");
                 assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take, "{name}");
+                if object {
+                    assert_eq!(deferred.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(deferred.takes.nxt, immediate.takes.nxt, "{name}");
+                }
                 assert_eq!(deferred.log.pending(), immediate.log.pending(), "{name}");
                 let expected = acted.then_some(Command::Move(Dir(6)));
                 assert_eq!(deferred.cmds.recorded(), expected.as_slice());
                 assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
                 assert_eq!(rng.value, old_rng.value);
-                assert_eq!(rng.value, if refused { 12345 } else { 0 });
+                assert_eq!(rng.value, if refused && !object { 12345 } else { 0 });
             }
         }
     }
