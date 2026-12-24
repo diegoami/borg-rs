@@ -607,7 +607,13 @@ mod engine_free_tests {
             let super::Run::Draws(decide) = check.run else {
                 panic!("{name} must use the drawing runner");
             };
-            for (blocked, object) in [(false, false), (true, false), (false, true), (true, true)] {
+            for (blocked, object, verbose) in [
+                (false, false, false),
+                (true, false, false),
+                (false, true, true),
+                (true, true, true),
+                (false, true, false),
+            ] {
                 let setup = || {
                     let mut st = crate::test_state::warrior_in_a_room();
                     st.borg.goal.set_less(!sneak);
@@ -626,15 +632,16 @@ mod engine_free_tests {
                         }
                     }
                     if blocked && object {
-                        // Let the flow reach the stale monster record that
-                        // refuses the step before the object is considered.
+                        // A stale monster record refuses the step before the
+                        // object is considered. Door handling comes after it.
+                        // Boost bravery so even sneaking can reach the grid.
                         st.borg.avoidance += 1;
                         st.cave.grid_mut(east).kill = 1;
                     } else if blocked {
                         st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
                     }
                     if object {
-                        st.core.cfg[BORG_VERBOSE as usize] = 1;
+                        st.core.cfg[BORG_VERBOSE as usize] = i32::from(verbose);
                         st.takes.takes[1] = take;
                         st.takes.cnt = 1;
                         st.takes.nxt = 2;
@@ -680,7 +687,8 @@ mod engine_free_tests {
                     };
                     assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
                     let notes = pending.log.pending();
-                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !blocked, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !blocked, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !blocked && verbose, "{name}");
                 }
 
                 let mut deferred = setup();
@@ -740,7 +748,13 @@ mod engine_free_tests {
             let super::Run::Draws(decide) = check.run else {
                 panic!("{name} must use the drawing runner");
             };
-            for (refused, object) in [(false, false), (true, false), (false, true), (true, true)] {
+            for (refused, object, verbose) in [
+                (false, false, false),
+                (true, false, false),
+                (false, true, true),
+                (true, true, true),
+                (false, true, false),
+            ] {
                 let setup = || {
                     let mut st = crate::test_state::warrior_in_a_room_with(|game| {
                         if name == "broke_in_town" {
@@ -783,7 +797,7 @@ mod engine_free_tests {
                         st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
                     }
                     if object {
-                        st.core.cfg[BORG_VERBOSE as usize] = 1;
+                        st.core.cfg[BORG_VERBOSE as usize] = i32::from(verbose);
                         st.takes.takes[1] = take;
                         st.takes.cnt = 1;
                         st.takes.nxt = 2;
@@ -833,7 +847,7 @@ mod engine_free_tests {
                     assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
                     let notes = pending.log.pending();
                     assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !refused, "{name}");
-                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !refused, "{name}");
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !refused && verbose, "{name}");
                 }
 
                 let mut deferred = setup();

@@ -196,6 +196,9 @@ impl WorkSlot {
 
 /// Lend the flow's scratch work exclusively while the builder reads the
 /// state. Later loans see the work as the builder left it.
+///
+/// A nested loan or a read through the slot during the loan panics.
+/// The Borg's own builds abort on panic. The Cargo test harness unwinds.
 pub fn with_work<R>(st: &BorgState, f: impl FnOnce(&BorgState, &mut FlowWork) -> R) -> R {
     let mut work = st.work.0.try_borrow_mut().expect("the flow work is already borrowed");
     f(st, &mut work)
