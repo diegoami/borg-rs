@@ -1153,110 +1153,32 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
 
         /* Rods */
         TV_ROD => {
-            let v = rod_svals(&st.item_val);
-            /* Analyze */
-            if sval == v.recall {
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 100
-                } else {
-                    iqty
-                };
-                tr(st)[BI_RECALL] += n;
-            } else if sval == v.detection {
-                let mut t = tr(st);
-                t[BI_ADETTRAP] += iqty * 100;
-                t[BI_ADETDOOR] += iqty * 100;
-                t[BI_ADETEVIL] += iqty * 100;
-            } else if sval == v.illumination {
-                tr(st)[BI_ALITE] += iqty * 100;
-            } else if sval == v.speed {
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 100
-                } else {
-                    iqty
-                };
-                tr(st)[BI_ASPEED] += n;
-            } else if sval == v.tele_other {
-                /* Counted like a wand of teleport other */
-                tr(st)[BI_ATPORTOTHER] += iqty;
-            } else if sval == v.mapping {
-                tr(st)[BI_AMAGICMAP] += iqty * 100;
-            } else if sval == v.healing {
-                /* only +2 per rod because of long charge time. */
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 3
-                } else {
-                    iqty + 1
-                };
-                tr(st)[BI_AHEAL] += n;
-            } else if sval == v.light
-                || sval == v.fire_bolt
-                || sval == v.elec_bolt
-                || sval == v.cold_bolt
-                || sval == v.acid_bolt
-            {
-                tr(st)[BI_AROD1] += iqty;
-            } else if sval == v.drain_life
-                || sval == v.fire_ball
-                || sval == v.elec_ball
-                || sval == v.cold_ball
-                || sval == v.acid_ball
-            {
-                tr(st)[BI_AROD2] += iqty;
-            }
+            let kinds = crate::track_r::inventory_devices::rod_svals(&st.item_val);
+            crate::track_r::inventory_rods(
+                st, &kinds, sval, iqty,
+                |st| borg_activate_failure(st, TV_ROD as i32, sval),
+                |st, write| tr(st).apply_write(write),
+            );
         }
 
         /* Wands */
         TV_WAND => {
-            let v = &st.item_val;
-            let mut t = Traits(&mut st.borg.trait_);
-            /* Analyze each */
-            if sval == v.sv_wand_teleport_away {
-                t[BI_ATPORTOTHER] += pval;
-            }
-
-            if sval == v.sv_wand_stinking_cloud && t[BI_MAXDEPTH] < 30 {
-                t[BI_GOOD_W_CHG] += pval;
-            }
-
-            if sval == v.sv_wand_magic_missile && t[BI_MAXDEPTH] < 30 {
-                t[BI_GOOD_W_CHG] += pval;
-            }
-
-            if sval == v.sv_wand_annihilation {
-                t[BI_GOOD_W_CHG] += pval;
-            }
+            let mut traits = Traits(&mut st.borg.trait_);
+            crate::track_r::inventory_wands(
+                &mut traits, &st.item_val, sval, pval,
+                |traits| traits[BI_MAXDEPTH],
+                |traits, write| traits.apply_write(write),
+            );
         }
 
-        /* Staffs */
+        /* Staves */
         TV_STAFF => {
-            let v = &st.item_val;
-            /* Analyze */
-            if sval == v.sv_staff_teleportation {
-                tr(st)[BI_AESCAPE] += iqty;
-                if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    tr(st)[BI_AESCAPE] += pval;
-                }
-            } else {
-                let mut t = Traits(&mut st.borg.trait_);
-                if sval == v.sv_staff_speed {
-                    t[BI_ASPEED] += pval;
-                } else if sval == v.sv_staff_healing {
-                    t[BI_AHEAL] += pval;
-                } else if sval == v.sv_staff_the_magi {
-                    t[BI_ASTFMAGI] += pval;
-                } else if sval == v.sv_staff_destruction {
-                    t[BI_ASTFDEST] += pval;
-                } else if sval == v.sv_staff_power {
-                    t[BI_GOOD_S_CHG] += iqty;
-                } else if sval == v.sv_staff_holiness {
-                    t[BI_GOOD_S_CHG] += iqty;
-                    t[BI_AHEAL] += pval;
-                }
-            }
+            let kinds = crate::track_r::inventory_devices::staff_svals(&st.item_val);
+            crate::track_r::inventory_staves(
+                st, &kinds, sval, iqty, pval,
+                |st| borg_activate_failure(st, TV_STAFF as i32, sval),
+                |st, write| tr(st).apply_write(write),
+            );
         }
 
         /* Flasks */
@@ -1303,50 +1225,6 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
         }
 
         _ => {}
-    }
-}
-
-/// The rod svals `borg_notice_inventory` compares (copied, so the state
-/// can be borrowed mutably for `borg_activate_failure` in between).
-struct RodSvals {
-    recall: i32,
-    detection: i32,
-    illumination: i32,
-    speed: i32,
-    tele_other: i32,
-    mapping: i32,
-    healing: i32,
-    light: i32,
-    fire_bolt: i32,
-    elec_bolt: i32,
-    cold_bolt: i32,
-    acid_bolt: i32,
-    drain_life: i32,
-    fire_ball: i32,
-    elec_ball: i32,
-    cold_ball: i32,
-    acid_ball: i32,
-}
-
-fn rod_svals(v: &crate::borg_item_val::ItemValState) -> RodSvals {
-    RodSvals {
-        recall: v.sv_rod_recall,
-        detection: v.sv_rod_detection,
-        illumination: v.sv_rod_illumination,
-        speed: v.sv_rod_speed,
-        tele_other: v.sv_rod_teleport_other,
-        mapping: v.sv_rod_mapping,
-        healing: v.sv_rod_healing,
-        light: v.sv_rod_light,
-        fire_bolt: v.sv_rod_fire_bolt,
-        elec_bolt: v.sv_rod_elec_bolt,
-        cold_bolt: v.sv_rod_cold_bolt,
-        acid_bolt: v.sv_rod_acid_bolt,
-        drain_life: v.sv_rod_drain_life,
-        fire_ball: v.sv_rod_fire_ball,
-        elec_ball: v.sv_rod_elec_ball,
-        cold_ball: v.sv_rod_cold_ball,
-        acid_ball: v.sv_rod_acid_ball,
     }
 }
 

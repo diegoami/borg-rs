@@ -91,7 +91,7 @@ ENTRIES = (
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls", "inventory_rods", "inventory_wands", "inventory_staves",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -101,7 +101,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_closeout", "racial_traits", "bow_shots", "stat_modifiers", "main_weapon",
     "equipment_speed", "equipment_activations", "equipment_item", "equipment_stats_slays",
     "equipment_modifiers", "equipment_curses", "equipment_defences", "equipment_armour",
-    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls",
+    "equipment_enchantments", "equipment_senses", "equipment_vulnerabilities", "ammo_enchantments", "ammo_scan", "inventory_food", "inventory_potions", "inventory_scrolls", "inventory_rods", "inventory_wands", "inventory_staves",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -129,6 +129,10 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "inventory_potions",
     # A fixture can reach the inventory scan without carrying any scrolls.
     "inventory_scrolls",
+    # Device and supply availability varies across fixtures.
+    "inventory_rods",
+    "inventory_wands",
+    "inventory_staves",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})

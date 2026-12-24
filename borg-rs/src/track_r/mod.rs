@@ -138,6 +138,7 @@ pub(crate) mod ammo_scan;
 pub(crate) mod inventory_food;
 pub(crate) mod inventory_potions;
 pub(crate) mod inventory_scrolls;
+pub(crate) mod inventory_devices;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -505,6 +506,9 @@ enum Entry {
     InventoryFood,
     InventoryPotions,
     InventoryScrolls,
+    InventoryRods,
+    InventoryWands,
+    InventoryStaves,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -872,6 +876,9 @@ const ENTRIES: &[Entry] = &[
     Entry::InventoryFood,
     Entry::InventoryPotions,
     Entry::InventoryScrolls,
+    Entry::InventoryRods,
+    Entry::InventoryWands,
+    Entry::InventoryStaves,
 ];
 
 impl Entry {
@@ -1241,6 +1248,9 @@ impl Entry {
             Self::InventoryFood => "inventory_food",
             Self::InventoryPotions => "inventory_potions",
             Self::InventoryScrolls => "inventory_scrolls",
+            Self::InventoryRods => "inventory_rods",
+            Self::InventoryWands => "inventory_wands",
+            Self::InventoryStaves => "inventory_staves",
         }
     }
 }
@@ -3037,6 +3047,46 @@ pub(crate) fn equipment_vulnerabilities<S>(
 ) {
     decide(Entry::EquipmentVulnerabilities, || {
         equipment_vulnerabilities::apply(state, trait_value, write)
+    })
+}
+
+pub(crate) fn inventory_rods<S>(
+    state: &mut S,
+    kinds: &inventory_devices::RodSvals,
+    sval: i32,
+    quantity: i32,
+    failure: impl FnOnce(&mut S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryRods, || {
+        inventory_devices::rods(state, kinds, sval, quantity, failure, write)
+    })
+}
+
+pub(crate) fn inventory_wands<S>(
+    state: &mut S,
+    kinds: &crate::borg_item_val::ItemValState,
+    sval: i32,
+    charges: i32,
+    max_depth: impl FnMut(&S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryWands, || {
+        inventory_devices::wands(state, kinds, sval, charges, max_depth, write)
+    })
+}
+
+pub(crate) fn inventory_staves<S>(
+    state: &mut S,
+    kinds: &inventory_devices::StaffSvals,
+    sval: i32,
+    quantity: i32,
+    charges: i32,
+    failure: impl FnOnce(&mut S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryStaves, || {
+        inventory_devices::staves(state, kinds, sval, quantity, charges, failure, write)
     })
 }
 
