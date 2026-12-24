@@ -19,6 +19,22 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class AmmoScanDonorTests(unittest.TestCase):
+    def test_ammo_scan_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("static void borg_notice_ammo(int slot)")
+        end = c.index("    /* Only enchant ammo", start)
+        rust = (root / "borg-rs/src/track_r/ammo_scan.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "9d3c3ea322011aa53f9e7a22c6fa24e568a5158c2bb401a45d0cfb97b896c331",
+                         "C ammunition scan reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "0e7d6f58c0b3c2a2f239eab1dc23635feb08221f13b30b363e41124474427940",
+                         "Rust ammunition scan reference changed")
+
+
 class AmmoEnchantmentsDonorTests(unittest.TestCase):
     def test_ammo_enchantments_donor_sources_are_pinned(self):
         # Pin the patched C rule and the traced copy of the previous inline Rust rule.

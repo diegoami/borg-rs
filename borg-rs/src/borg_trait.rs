@@ -586,52 +586,10 @@ pub fn borg_calc_blows(st: &BorgState, item: &borg_item) -> i32 {
 fn borg_notice_ammo(st: &mut BorgState, slot: i32) {
     let item = st.items.items[slot as usize];
 
-    /* Skip empty items */
-    if item.iqty == 0 {
+    if !crate::track_r::ammo_scan(st, &item, slot, quiver_start, t, |st, write| {
+        tr(st).apply_write(write);
+    }) {
         return;
-    }
-
-    let iqty = i32::from(item.iqty);
-    {
-        let mut t = tr(st);
-
-        /* number of inventory slots the quiver used  */
-        if slot >= quiver_start() {
-            t[BI_QUIVER_SLOTS] += 1;
-        }
-
-        /* total up the weight of the items */
-        t[BI_WEIGHT] += i32::from(borg_item_weight(&item));
-
-        /* Count all ammo */
-        t[BI_AMMO_COUNT] += iqty;
-
-        if i32::from(item.tval) != t[BI_AMMO_TVAL] {
-            return;
-        }
-
-        /* Count missiles that fit your bow */
-        t[BI_AMISSILES] += iqty;
-
-        /* track first uncursable item */
-        if item.uncursable {
-            t[BI_WHERE_CURSED] |= BORG_QUILL as i32;
-            if t[BI_FIRST_CURSED] == 0 {
-                t[BI_FIRST_CURSED] = slot + 1;
-            }
-
-            t[BI_AMISSILES_CURSED] += iqty;
-            return;
-        }
-
-        if item.ego_idx != 0 {
-            t[BI_AMISSILES_SPECIAL] += iqty;
-        }
-
-        /* Ignore worthless missiles */
-        if item.value <= 0 {
-            return;
-        }
     }
 
     crate::track_r::ammo_enchantments(

@@ -134,6 +134,7 @@ pub(crate) mod equipment_enchantments;
 pub(crate) mod equipment_senses;
 pub(crate) mod equipment_vulnerabilities;
 pub(crate) mod ammo_enchantments;
+pub(crate) mod ammo_scan;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -497,6 +498,7 @@ enum Entry {
     EquipmentSenses,
     EquipmentVulnerabilities,
     AmmoEnchantments,
+    AmmoScan,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -860,6 +862,7 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentSenses,
     Entry::EquipmentVulnerabilities,
     Entry::AmmoEnchantments,
+    Entry::AmmoScan,
 ];
 
 impl Entry {
@@ -1225,6 +1228,7 @@ impl Entry {
             Self::EquipmentSenses => "equipment_senses",
             Self::EquipmentVulnerabilities => "equipment_vulnerabilities",
             Self::AmmoEnchantments => "ammo_enchantments",
+            Self::AmmoScan => "ammo_scan",
         }
     }
 }
@@ -3021,6 +3025,19 @@ pub(crate) fn equipment_vulnerabilities<S>(
 ) {
     decide(Entry::EquipmentVulnerabilities, || {
         equipment_vulnerabilities::apply(state, trait_value, write)
+    })
+}
+
+pub(crate) fn ammo_scan<S>(
+    state: &mut S,
+    item: &crate::borg_item::BorgItem,
+    slot: i32,
+    quiver_start: impl FnOnce() -> i32,
+    trait_value: impl FnMut(&S, u32) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) -> bool {
+    decide(Entry::AmmoScan, || {
+        ammo_scan::observe(state, item, slot, quiver_start, trait_value, write)
     })
 }
 
