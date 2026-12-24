@@ -876,16 +876,27 @@ mod engine_free_tests {
     }
 
     #[test]
-    fn the_monster_checks_match_the_immediate_flow() {
+    fn the_monster_checks_match_the_immediate_flow_and_respect_visibility() {
+        use crate::borg_cave_view::BORG_VIEW;
         use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_FOOD};
         use crate::borg_types::RaceIdx;
+        use crate::headers::z_type_h::loc;
 
-        let setup = || {
+        let target = loc { x: 53, y: 30 };
+        let setup = |visible| {
             let mut st = crate::test_state::warrior_in_a_room();
             // A level 20 Borg can pursue the monster without an up stair.
             st.borg.trait_[BI_CLEVEL as usize] = 20;
             st.borg.trait_[BI_FOOD as usize] = 3;
-            crate::test_state::add_monster(&mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), 53, 30, 7, false);
+            crate::test_state::add_monster(
+                &mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), target.x, target.y, 7, false,
+            );
+            let grid = st.cave.grid_mut(target);
+            if visible {
+                grid.info |= BORG_VIEW;
+            } else {
+                grid.info &= !BORG_VIEW;
+            }
             st
         };
 
@@ -893,22 +904,30 @@ mod engine_free_tests {
             let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
             assert!(matches!(check.run, super::Run::ReadsDraws(_)));
 
-            let mut immediate = setup();
-            let mut old_rng = crate::rng::QuickRng { value: 7 };
-            assert!(super::borg_flow_kill(&mut immediate, viewable, nearness, &mut old_rng));
-            crate::borg_execute::apply_records(&mut immediate);
+            for visible in [true, false] {
+                let mut immediate = setup(visible);
+                let mut old_rng = crate::rng::QuickRng { value: 7 };
+                let old_acted = super::borg_flow_kill(&mut immediate, viewable, nearness, &mut old_rng);
+                crate::borg_execute::apply_records(&mut immediate);
 
-            let mut deferred = setup();
-            let mut rng = crate::rng::QuickRng { value: 7 };
-            assert!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()));
-            assert_eq!(i32::from(deferred.borg.goal.type_0), super::GOAL_KILL);
-            assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
-            assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
-            assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
-            assert!(matches!(deferred.cmds.recorded().as_slice(), [Command::Move(_)]));
-            assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
-            assert_eq!(deferred.log.pending(), immediate.log.pending());
-            assert_eq!(rng.value, old_rng.value);
+                let mut deferred = setup(visible);
+                let mut rng = crate::rng::QuickRng { value: 7 };
+                let acted = check.run.call(&mut deferred, &mut rng, &mut Recorded::default());
+                assert_eq!(acted, visible || !viewable, "{name}, visible={visible}");
+                assert_eq!(acted, old_acted);
+                assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
+                assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
+                assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name} committed different costs");
+                assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
+                assert_eq!(deferred.log.pending(), immediate.log.pending());
+                assert_eq!(rng.value, old_rng.value);
+                if acted {
+                    assert_eq!(i32::from(deferred.borg.goal.type_0), super::GOAL_KILL);
+                    assert!(matches!(deferred.cmds.recorded().as_slice(), [Command::Move(_)]));
+                } else {
+                    assert!(deferred.cmds.recorded().is_empty());
+                }
+            }
         }
     }
 
