@@ -580,13 +580,25 @@ mod engine_free_tests {
     #[test]
     fn the_final_up_stair_flows_match_the_immediate_flow() {
         use crate::borg_execute::Record;
+        use crate::borg_flow_take::BorgTake;
+        use crate::borg_goal::GoalChange;
+        use crate::borg_headers::borg_h::BORG_VERBOSE;
         use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_MAXSP};
-        use crate::borg_types::Dir;
+        use crate::borg_types::{Dir, KindIdx};
+        use crate::headers::list_tvals_h::TV_POTION;
         use crate::headers::list_terrain_h::{FEAT_CLOSED, FEAT_LESS, FEAT_PERM};
         use crate::headers::z_type_h::loc;
 
         let east = loc { x: 51, y: 30 };
         let stairs = loc { x: 52, y: 30 };
+        let take = BorgTake {
+            kidx: KindIdx(crate::test_tables::KIND_CLW as u16),
+            x: east.x as u8,
+            y: east.y as u8,
+            tval: TV_POTION as i32,
+            value: 5,
+            ..Default::default()
+        };
         for (name, sneak, note) in [
             ("return_to_stair", false, "# Looking for stairs. Goal_less, Fleeing."),
             ("stair_hug", true, "# Looking for stairs. Stair hugging."),
@@ -595,7 +607,7 @@ mod engine_free_tests {
             let super::Run::Draws(decide) = check.run else {
                 panic!("{name} must use the drawing runner");
             };
-            for blocked in [false, true] {
+            for (blocked, object) in [(false, false), (true, false), (false, true), (true, true)] {
                 let setup = || {
                     let mut st = crate::test_state::warrior_in_a_room();
                     st.borg.goal.set_less(!sneak);
@@ -613,8 +625,20 @@ mod engine_free_tests {
                             }
                         }
                     }
-                    if blocked {
+                    if blocked && object {
+                        // Let the flow reach the stale monster record that
+                        // refuses the step before the object is considered.
+                        st.borg.avoidance += 1;
+                        st.cave.grid_mut(east).kill = 1;
+                    } else if blocked {
                         st.cave.grid_mut(east).feat = FEAT_CLOSED as u8;
+                    }
+                    if object {
+                        st.core.cfg[BORG_VERBOSE as usize] = 1;
+                        st.takes.takes[1] = take;
+                        st.takes.cnt = 1;
+                        st.takes.nxt = 2;
+                        st.cave.grid_mut(east).take = 1;
                     }
                     st
                 };
@@ -628,28 +652,59 @@ mod engine_free_tests {
                 if acted {
                     crate::borg_io::borg_note(&immediate.log, note);
                 }
+                let expected_take = if blocked { take } else { BorgTake::default() };
+                if object {
+                    assert_eq!(immediate.takes.cnt, i16::from(blocked), "{name}");
+                    assert_eq!(immediate.cave.grid(east).take, u8::from(blocked), "{name}");
+                    assert_eq!(immediate.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(immediate.takes.nxt, 2, "{name}");
+                }
                 crate::borg_execute::apply_records(&mut immediate);
 
-                let mut deferred = setup();
-                let mut rng = crate::rng::QuickRng { value: 0 };
-                assert_eq!(decide(&mut deferred, &mut rng), acted, "{name}");
-                assert_eq!(deferred.flow.data_flow[30][52], 255, "{name}");
-                assert!(matches!(deferred.cmds.records().first(),
+                let mut pending = setup();
+                let mut pending_rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(decide(&mut pending, &mut pending_rng), acted, "{name}");
+                assert_eq!(pending.flow.data_flow[30][52], 255, "{name}");
+                assert!(matches!(pending.cmds.records().first(),
                     Some(Record::FlowCommit { costs, kind })
                         if *kind == super::GOAL_FLEE as i16 && costs[30][50] == 2 && costs[30][52] == 0
                 ), "{name}");
-                crate::borg_execute::apply_records(&mut deferred);
+                if object {
+                    assert_eq!(pending.takes.cnt, 1, "{name}");
+                    assert_eq!(pending.cave.grid(east).take, 1, "{name}");
+                    assert_eq!(pending.takes.takes[1], take, "{name}");
+                    let last = if blocked {
+                        Record::Goal(GoalChange::Forget)
+                    } else {
+                        Record::ForgetTake(1)
+                    };
+                    assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
+                    let notes = pending.log.pending();
+                    assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !blocked, "{name}");
+                }
+
+                let mut deferred = setup();
+                let mut rng = crate::rng::QuickRng { value: 0 };
+                assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
+                assert!(deferred.cmds.records().is_empty());
 
                 assert!(deferred.flow.data_flow == immediate.flow.data_flow, "{name}");
                 assert_eq!(deferred.borg.goal.g, east);
                 assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
                 assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
                 assert_eq!(deferred.borg.goal.type_0, if blocked { 0 } else { super::GOAL_FLEE as i16 });
+                if object {
+                    assert_eq!(deferred.takes.cnt, immediate.takes.cnt, "{name}");
+                    assert_eq!(deferred.cave.grid(east).take, immediate.cave.grid(east).take, "{name}");
+                    assert_eq!(deferred.takes.takes[1], expected_take, "{name}");
+                    assert_eq!(deferred.takes.nxt, immediate.takes.nxt, "{name}");
+                }
                 assert_eq!(deferred.log.pending(), immediate.log.pending());
                 assert_eq!(deferred.cmds.recorded(), immediate.cmds.recorded());
                 let expected = acted.then_some(Command::Move(Dir(6)));
                 assert_eq!(deferred.cmds.recorded(), expected.as_slice());
                 assert_eq!(rng.value, old_rng.value);
+                assert_eq!(rng.value, if blocked && !object { 12345 } else { 0 });
             }
         }
     }
