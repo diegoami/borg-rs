@@ -68,7 +68,7 @@ use crate::headers::player_h::{
     STAT_MAX,
 };
 use crate::engine;
-use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
+use crate::track_r::equipment_traits::{add_i16, cursed_nonartifact, Write};
 use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
 
@@ -1089,11 +1089,6 @@ fn notice_food(st: &mut BorgState, item: &borg_item) {
     );
 }
 
-/// `int16_t += int` (truncating).
-fn add_i16(v: &mut i16, x: i32) {
-    *v = (i32::from(*v) + x) as i16;
-}
-
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
 fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
@@ -1131,50 +1126,15 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
 
         /* Potions */
         TV_POTION => {
-            let v = &st.item_val;
             let b = &mut st.borg;
-            let mut t = Traits(&mut b.trait_);
-            let g = &mut b.amt_statgain;
-            /* Analyze */
-            if sval == v.sv_potion_healing {
-                t[BI_AHEAL] += iqty;
-            } else if sval == v.sv_potion_star_healing {
-                t[BI_AEZHEAL] += iqty;
-            } else if sval == v.sv_potion_life {
-                t[BI_ALIFE] += iqty;
-            } else if sval == v.sv_potion_cure_critical {
-                t[BI_ACCW] += iqty;
-            } else if sval == v.sv_potion_cure_serious {
-                t[BI_ACSW] += iqty;
-            } else if sval == v.sv_potion_cure_light {
-                t[BI_ACLW] += iqty;
-            } else if sval == v.sv_potion_cure_poison {
-                t[BI_ACUREPOIS] += iqty;
-            } else if sval == v.sv_potion_resist_heat {
-                t[BI_ARESHEAT] += iqty;
-            } else if sval == v.sv_potion_resist_cold {
-                t[BI_ARESCOLD] += iqty;
-            } else if sval == v.sv_potion_resist_pois {
-                t[BI_ARESPOIS] += iqty;
-            } else if sval == v.sv_potion_inc_str {
-                add_i16(&mut g[STAT_STR as usize], iqty);
-            } else if sval == v.sv_potion_inc_int {
-                add_i16(&mut g[STAT_INT as usize], iqty);
-            } else if sval == v.sv_potion_inc_wis {
-                add_i16(&mut g[STAT_WIS as usize], iqty);
-            } else if sval == v.sv_potion_inc_dex {
-                add_i16(&mut g[STAT_DEX as usize], iqty);
-            } else if sval == v.sv_potion_inc_con {
-                add_i16(&mut g[STAT_CON as usize], iqty);
-            } else if sval == v.sv_potion_inc_all {
-                for s in [STAT_STR, STAT_INT, STAT_WIS, STAT_DEX, STAT_CON] {
-                    add_i16(&mut g[s as usize], iqty);
-                }
-            } else if sval == v.sv_potion_restore_life {
-                t[BI_HASFIXEXP] = 1;
-            } else if sval == v.sv_potion_speed {
-                t[BI_ASPEED] += iqty;
-            }
+            let mut traits = Traits(&mut b.trait_);
+            crate::track_r::inventory_potions(
+                sval,
+                iqty,
+                &st.item_val,
+                &mut b.amt_statgain,
+                |write| traits.apply_write(write),
+            );
         }
 
         /* Scrolls */
