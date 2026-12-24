@@ -19,6 +19,22 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class InventoryPotionsDonorTests(unittest.TestCase):
+    def test_inventory_potions_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("        case TV_POTION:")
+        end = c.index("        /* Scrolls */", start)
+        rust = (root / "borg-rs/src/track_r/inventory_potions.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "c5343f4a0eced92751c54488b7220cf8ee97842bd7b13a61f8a57bbc07e5161b",
+                         "C inventory potion reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "29fb667aec769e95d3feb5f5d331c5a84faeb8472db1797fae679438c9b229aa",
+                         "Rust inventory potion reference changed")
+
+
 class InventoryFoodDonorTests(unittest.TestCase):
     def test_inventory_food_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

@@ -203,7 +203,7 @@ jobs:
                   raise ValueError(f"{path}: full route did not reach inventory_food")
               reached.update(covered)
               receipts += 1
-          required = {"ammo_scan"}
+          required = {"ammo_scan", "inventory_potions"}
           if suite in ("full", "options"):
               required.add("ammo_enchantments")
           missing = required - reached
