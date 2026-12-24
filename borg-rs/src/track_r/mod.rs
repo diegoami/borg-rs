@@ -135,7 +135,6 @@ pub(crate) mod equipment_senses;
 pub(crate) mod equipment_vulnerabilities;
 pub(crate) mod ammo_enchantments;
 pub(crate) mod ammo_scan;
-pub(crate) mod inventory_food;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -500,7 +499,6 @@ enum Entry {
     EquipmentVulnerabilities,
     AmmoEnchantments,
     AmmoScan,
-    InventoryFood,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -865,7 +863,6 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentVulnerabilities,
     Entry::AmmoEnchantments,
     Entry::AmmoScan,
-    Entry::InventoryFood,
 ];
 
 impl Entry {
@@ -1232,7 +1229,6 @@ impl Entry {
             Self::EquipmentVulnerabilities => "equipment_vulnerabilities",
             Self::AmmoEnchantments => "ammo_enchantments",
             Self::AmmoScan => "ammo_scan",
-            Self::InventoryFood => "inventory_food",
         }
     }
 }
@@ -3029,18 +3025,6 @@ pub(crate) fn equipment_vulnerabilities<S>(
 ) {
     decide(Entry::EquipmentVulnerabilities, || {
         equipment_vulnerabilities::apply(state, trait_value, write)
-    })
-}
-
-pub(crate) fn inventory_food(
-    item: &crate::borg_item::BorgItem,
-    kinds: &crate::borg_item_val::ItemValState,
-    capability_mode: bool,
-    has_effect: impl FnMut(i32, i32) -> bool,
-    write: impl FnMut(equipment_traits::Write),
-) {
-    decide(Entry::InventoryFood, || {
-        inventory_food::observe(item, kinds, capability_mode, has_effect, write)
     })
 }
 
