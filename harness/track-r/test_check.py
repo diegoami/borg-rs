@@ -19,6 +19,26 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class NoticeCloseoutDonorTests(unittest.TestCase):
+    def test_notice_closeout_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        table = c.index("static const int borg_adj_str_wgt[STAT_RANGE]")
+        table_end = c.index("};", table) + 2
+        notice = c.index("void borg_notice(bool notice_swap)")
+        closeout = c.index("    borg.trait[BI_SRACID]\n", notice)
+        end = c.index("\n}", closeout)
+        rust = (root / "borg-rs/src/track_r/notice_closeout.rs").read_text()
+        donor = rust.split("    fn donor_resistances(", 1)[1].split("    fn swap_flags(", 1)[0]
+        for label, source, expected in (
+            ("C carry table", c[table:table_end], "aae88e59934b10baf1696961dd5adb25fb3c09caa22048f5f04c5c86c49a287e"),
+            ("C notice closeout", c[closeout:end], "218f082ae1e4746f94c278d1f5d88e0fb40e5b4b7e6e9c1db3ddf86a6f1c5eaf"),
+            ("Rust donor", donor, "9928072d6f6cb41a4dcdd941d0f64da69788c0dd45840662040cc1266833d027"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class InventoryCloseoutDonorTests(unittest.TestCase):
     def test_inventory_closeout_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

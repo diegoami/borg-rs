@@ -205,6 +205,9 @@ jobs:
               missing_closeout = {"inventory_oil_ammo", "inventory_supply_needs"} - covered
               if missing_closeout:
                   raise ValueError(f"{path}: full route did not reach {', '.join(sorted(missing_closeout))}")
+              missing_notice = {"notice_swap_resistances", "notice_encumbrance", "notice_final_fight_stock"} - covered
+              if missing_notice:
+                  raise ValueError(f"{path}: full route did not reach {', '.join(sorted(missing_notice))}")
               if "inventory_food" not in covered:
                   raise ValueError(f"{path}: full route did not reach inventory_food")
               reached.update(covered)
