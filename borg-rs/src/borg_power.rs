@@ -207,6 +207,29 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn trial_power_publishes_preparedness_without_installing_the_trial_traits() {
+        use crate::borg_headers::borg_h::{BORG_NO_DEEPER, BORG_USES_DYNAMIC_CALCS};
+        use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_LIGHT};
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.core.cfg[BORG_NO_DEEPER as usize] = 2;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        st.borg.trait_[BI_FOOD as usize] = 0;
+        st.borg.ready_morgoth = -1;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        let score = kit.power(&mut st);
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert_eq!(st.prepared.buffer, b"No deeper 2.");
+        assert_eq!(st.borg.tr(BI_FOOD), 0);
+        assert_eq!(kit.me().borg.tr(BI_FOOD), 5);
+        assert_eq!(kit.power(&mut st), score);
+    }
+
+    #[test]
     fn power_is_a_function_of_the_state() {
         let mut a = crate::test_state::warrior_in_a_room();
         let mut b = crate::test_state::warrior_in_a_room();
