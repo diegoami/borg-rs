@@ -225,7 +225,7 @@ part's mutable borrow.
 ## borg_formulas.rs
 
 - owns: `st.formulas`
-- writes: `st.formulas.depth`, `st.formulas.power`, `st.formulas.restock` (7 functions take the state mutably)
+- writes: `st.formulas.depth`, `st.formulas.power`, `st.formulas.restock` (3 functions take the state mutably)
 - reads: `st.core`, `st.formulas`, `st.game`, `st.item_val`, `st.magic`
 - records: `st.log`
 - views: `Me`
@@ -449,16 +449,15 @@ part's mutable borrow.
 - writes: `st.home` (2 functions take the state mutably)
 - reads: `st.act`, `st.game`, `st.item_val`, `st.magic`
 - views: `HomeState`, `Kit`, `Me`
-- lends the state to: `borg_formulas.rs`, `borg_prepared.rs`
+- lends the state to: `borg_prepared.rs`
 - game: game view, knowledge table
 
 ## borg_prepared.rs
 
 - owns: `st.prepared`
-- writes: `st.borg.ready_morgoth`, `st.home`, `st.prepared.buffer` (12 functions take the state mutably)
-- reads: `st.borg`, `st.formulas`, `st.game`, `st.item_val`, `st.magic`, `st.prepared`
+- writes: `st.borg.ready_morgoth`, `st.home`, `st.prepared` (9 functions take the state mutably)
+- reads: `st.borg`, `st.formulas`, `st.game`, `st.item_val`, `st.magic`
 - views: `HomeState`, `Kit`, `Me`
-- lends the state to: `borg_formulas.rs`
 - game: game view, knowledge table
 
 ## borg_projection.rs

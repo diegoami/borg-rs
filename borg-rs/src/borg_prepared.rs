@@ -26,9 +26,7 @@ use crate::borg_formulas::borg_prepared_dynamic_as;
 use crate::borg_formulas::borg_restock_dynamic_as;
 use crate::borg_magic::borg_spell_legal_fail_as;
 use crate::borg_danger::Me;
-use std::ffi::CStr;
 
-use crate::borg_formulas::DepthLine;
 use crate::borg_magic::borg_spell_stat;
 use crate::borg_headers::borg_h::{
     BORG_KILLS_UNIQUES, BORG_NO_DEEPER, BORG_PLAYS_RISKY, BORG_USES_DYNAMIC_CALCS,
@@ -74,10 +72,10 @@ const MAX_REASON: usize = 1024;
 
 /// `strnfmt(borg_prepared_buffer, MAX_REASON, "%s", s)`: at most
 /// `MAX_REASON - 1` bytes; a reader sees the text up to the first NUL.
-fn write_buffer(st: &mut BorgState, s: &[u8]) {
+fn write_buffer(prepared: &mut PreparedState, s: &[u8]) {
     let s = &s[..s.len().min(MAX_REASON - 1)];
     let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
-    st.prepared.buffer = s[..n].to_vec();
+    prepared.buffer = s[..n].to_vec();
 }
 
 /// The text C's `borg_prepared()`/`borg_restock()` return, copied out at
@@ -85,7 +83,7 @@ fn write_buffer(st: &mut BorgState, s: &[u8]) {
 fn reason_c(st: &mut BorgState, r: Option<Reason>) -> Option<Vec<u8>> {
     Some(match r? {
         Reason::Formatted(s) => {
-            write_buffer(st, &s);
+            write_buffer(&mut st.prepared, &s);
             st.prepared.buffer.clone()
         }
         r => r.text(st).to_vec(),
@@ -105,7 +103,7 @@ pub fn borg_prepared_c(st: &mut BorgState, depth: i32) -> Option<Vec<u8>> {
 
 /// `borg_prepared_c` reading the Borg's own records from `me` (Track O, O4).
 pub fn borg_prepared_c_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Vec<u8>> {
-    let r = borg_prepared_as(st, me, home, depth);
+    let r = record_preparedness(st, me, home, depth);
     reason_c(st, r)
 }
 
@@ -131,7 +129,7 @@ pub fn borg_prepared_buf(st: &mut BorgState, depth: i32) -> Option<PreparedC> {
     let r = borg_prepared(st, depth)?;
     Some(match r {
         Reason::Formatted(s) => {
-            write_buffer(st, &s);
+            write_buffer(&mut st.prepared, &s);
             PreparedC::Buffer
         }
         r => PreparedC::Text(r.text(st).to_vec()),
@@ -169,22 +167,13 @@ impl Reason {
     }
 }
 
-/// The index of the formula line whose reason `r` is (`r` comes from
-/// `borg_prepared_dynamic()`/`borg_restock_dynamic()` on these lines).
-fn line_index(lines: &[DepthLine], r: *const CStr) -> usize {
-    lines
-        .iter()
-        .position(|d| core::ptr::eq(d.reason.as_c_str(), r))
-        .expect("formula reason comes from a formula line")
-}
-
 /// `borg_prepared_aux` reading the Borg's own records from `me` (Track O, O4).
-fn borg_prepared_aux_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'static str> {
-    if -1 == st.borg.ready_morgoth {
-        st.borg.ready_morgoth = 0;
+fn borg_prepared_aux_as(st: &BorgState, me: &Me, depth: i32, ready_morgoth: &mut i32) -> Option<&'static str> {
+    if -1 == *ready_morgoth {
+        *ready_morgoth = 0;
     }
     if me.borg.tr(BI_KING) != 0 {
-        st.borg.ready_morgoth = 1;
+        *ready_morgoth = 1;
         return None;
     }
 
@@ -736,35 +725,37 @@ fn borg_prepared_aux_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Optio
 pub fn borg_prepared(st: &mut BorgState, depth: i32) -> Option<Reason> {
     let mut kit = crate::borg_trait::Kit::copy_of(st);
     let (me, home) = kit.split();
-    let r = borg_prepared_as(st, &me, home, depth);
+    let r = record_preparedness(st, &me, home, depth);
     // The home counts the preparedness recomputed (`borg_notice_home`).
     st.home = kit.home;
     r
 }
 
-/// `borg_prepared` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Reason> {
+/// Keep the readiness write-back at the call boundary, before the next
+/// preparedness query or any caller reads it.
+fn record_preparedness(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Reason> {
+    let mut ready_morgoth = st.borg.ready_morgoth;
+    let reason = borg_prepared_as(st, me, home, depth, &mut ready_morgoth);
+    st.borg.ready_morgoth = ready_morgoth;
+    reason
+}
+
+/// Evaluate on the supplied loadout, refreshing its home and readiness as needed.
+fn borg_prepared_as(st: &BorgState, me: &Me, home: &mut HomeState, depth: i32, ready_morgoth: &mut i32) -> Option<Reason> {
     // Town and First level
     if depth == 1 {
         return None;
     }
 
-    if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
-        // use the base restock so special checks can be done
-        if let Some(reason) = borg_restock_as(st, me, depth) {
-            return Some(reason);
-        }
+    if let Some(reason) = borg_restock_as(st, me, depth, ready_morgoth) {
+        return Some(reason);
+    }
 
-        let r: Option<*const CStr> = borg_prepared_dynamic_as(st, me, depth).map(|r| r as *const CStr);
-        if let Some(r) = r {
-            return Some(Reason::Depth(line_index(&st.formulas.depth, r)));
+    if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
+        if let Some(index) = borg_prepared_dynamic_as(st, me, depth) {
+            return Some(Reason::Depth(index));
         }
     } else {
-        // Not prepared if I need to restock
-        if let Some(reason) = borg_restock_as(st, me, depth) {
-            return Some(reason);
-        }
-
         // *** Require his Clevel to be greater than or equal to Depth
         if me.borg.tr(BI_MAXCLEVEL) < depth && me.borg.tr(BI_MAXCLEVEL) < 50 {
             return Some(Reason::Text("Clevel < depth"));
@@ -772,7 +763,7 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
 
         // Must meet minimal requirements
         if depth <= 99 {
-            if let Some(reason) = borg_prepared_aux_as(st, me, depth) {
+            if let Some(reason) = borg_prepared_aux_as(st, me, depth, ready_morgoth) {
                 return Some(Reason::Text(reason));
             }
         }
@@ -865,13 +856,13 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
         // unless all the uniques are dead.
 
         // -1 is unknown.
-        st.borg.ready_morgoth = -1;
+        *ready_morgoth = -1;
 
         // is only Morgoth alive?
         let pr = &st.prepared;
         if pr.numb_live_unique < 1 || u32::from(pr.first_living_unique.0) == me.borg.id.morgoth {
             if depth >= 99 {
-                st.borg.ready_morgoth = 1;
+                *ready_morgoth = 1;
             }
             return None;
         }
@@ -898,20 +889,21 @@ pub fn borg_prepared_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth
 /// Note that we ignore "restock" issues for the first several turns
 /// on each level, to prevent repeated "level bouncing".
 pub fn borg_restock(st: &mut BorgState, depth: i32) -> Option<Reason> {
-    let kit = crate::borg_trait::Kit::copy_of(st);
-    borg_restock_as(st, &kit.me(), depth)
+    let mut ready_morgoth = st.borg.ready_morgoth;
+    let reason = borg_restock_as(st, &Me::of(st), depth, &mut ready_morgoth);
+    st.borg.ready_morgoth = ready_morgoth;
+    reason
 }
 
-/// `borg_restock` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_restock_as(st: &mut BorgState, me: &Me, depth: i32) -> Option<Reason> {
+/// Check restock on a loadout, with only readiness writable.
+fn borg_restock_as(st: &BorgState, me: &Me, depth: i32, ready_morgoth: &mut i32) -> Option<Reason> {
     // We are now looking at our preparedness
-    if -1 == st.borg.ready_morgoth {
-        st.borg.ready_morgoth = 0;
+    if -1 == *ready_morgoth {
+        *ready_morgoth = 0;
     }
 
     if st.cfg(BORG_USES_DYNAMIC_CALCS) != 0 {
-        let r: Option<*const CStr> = borg_restock_dynamic_as(st, me, depth).map(|r| r as *const CStr);
-        return r.map(|r| Reason::Restock(line_index(&st.formulas.restock, r)));
+        return borg_restock_dynamic_as(st, me, depth).map(Reason::Restock);
     }
 
     restock_static_as(&st.borg, &st.item_val, me, depth).map(Reason::Text)
@@ -1082,4 +1074,140 @@ pub fn borg_must_return_to_town(st: &mut BorgState) -> Option<Reason> {
 
     // need to return to town if restock is needed
     borg_restock(st, st.borg.tr(BI_CDEPTH))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn static_restock_records_readiness_on_refusal_and_success() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 2;
+        st.borg.ready_morgoth = -1;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        assert_eq!(borg_restock_c(&mut st, 2).as_deref(), Some(b"restock food < 3".as_slice()));
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert_eq!(st.prepared.buffer, b"previous reason");
+
+        st.borg.trait_[BI_FOOD as usize] = 3;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_restock(&mut st, 2), None);
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.ready_morgoth = 1;
+        assert_eq!(borg_restock(&mut st, 2), None);
+        assert_eq!(st.borg.ready_morgoth, 1);
+    }
+
+    #[test]
+    fn dynamic_restock_uses_the_first_matching_formula_and_keeps_reason_bytes() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Restock Requirement\n[\ndepth(2):condition(value(trait, str) < 10);\n\
+             depth(3):condition(1 / 0);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_STR as usize] = 5;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_restock(&mut st, 1), None);
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.ready_morgoth = -1;
+        let reason = borg_restock(&mut st, 3).unwrap();
+        assert_eq!(reason, Reason::Restock(0));
+        assert_eq!(reason.text(&st), b"condition(value(trait, str) < 10");
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert!(st.log.pending().is_empty());
+
+        st.borg.trait_[BI_STR as usize] = 10;
+        assert_eq!(borg_restock(&mut st, 3), Some(Reason::Restock(1)));
+        assert_eq!(st.log.pending(), [
+            "** borg formula failure ** ",
+            "** divide by zero error calculating a formula value",
+            "** setting denominator to one",
+        ]);
+    }
+
+    #[test]
+    fn dynamic_preparedness_preserves_the_depth_reason_index_and_bytes() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Depth Requirement\n[\ndepth(2):condition(value(trait, str) < 10);\n\
+             depth(3):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_STR as usize] = 5;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        assert_eq!(borg_prepared(&mut st, 1), None);
+        let reason = borg_prepared(&mut st, 3).unwrap();
+        assert_eq!(reason, Reason::Depth(0));
+        assert_eq!(reason.text(&st), b"condition(value(trait, str) < 10");
+        st.borg.trait_[BI_STR as usize] = 10;
+        assert_eq!(borg_prepared(&mut st, 3), Some(Reason::Depth(1)));
+        assert_eq!(st.prepared.buffer, b"previous reason");
+    }
+
+    #[test]
+    fn preparedness_reuses_only_the_formatted_reason_buffer() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_prepared(&mut st, 1), None);
+        assert_eq!(st.borg.ready_morgoth, -1);
+
+        st.core.cfg[BORG_NO_DEEPER as usize] = 1;
+        let Some(PreparedC::Buffer) = borg_prepared_buf(&mut st, 2) else {
+            panic!("expected a formatted reason");
+        };
+        let copied = prepared_buffer(&st.prepared);
+        assert_eq!(copied, b"No deeper 1.");
+
+        st.borg.trait_[BI_FOOD as usize] = 2;
+        assert!(matches!(borg_prepared_buf(&mut st, 5), Some(PreparedC::Text(text)) if text == b"restock food < 3"));
+        assert_eq!(prepared_buffer(&st.prepared), copied);
+
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        st.core.cfg[BORG_NO_DEEPER as usize] = 2;
+        assert_eq!(borg_prepared_c(&mut st, 2).as_deref(), Some(b"No deeper 2.".as_slice()));
+        assert_eq!(prepared_buffer(&st.prepared), b"No deeper 2.");
+        assert_eq!(copied, b"No deeper 1.");
+        assert_eq!(st.borg.ready_morgoth, 0);
+    }
+
+    #[test]
+    fn preparedness_writes_back_home_counts_and_endgame_readiness() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        // An empty loadout keeps the home scan off the engine's ego table.
+        st.items.items.fill(crate::borg_item::blank_item());
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_CDEPTH as usize] = 80;
+        st.borg.trait_[BI_MAXDEPTH as usize] = 97;
+        st.borg.ready_morgoth = -1;
+        st.home.num_food = 7;
+
+        assert_eq!(
+            borg_prepared(&mut st, 82),
+            Some(Reason::Formatted(b"Scumming *Heal* potions (10 to go).".to_vec())),
+        );
+        assert_eq!(st.home.num_food, 0);
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.trait_[BI_MAXDEPTH as usize] = 99;
+        st.borg.trait_[BI_AEZHEAL as usize] = 30;
+        assert_eq!(borg_prepared(&mut st, 99), None);
+        assert_eq!(st.borg.ready_morgoth, 1);
+    }
 }
