@@ -206,8 +206,8 @@ mod tests {
 /// bare-handed level 10 Warrior of the test room (`test_state`).
 #[cfg(test)]
 mod engine_free_tests {
-    use crate::borg_headers::borg_h::BORG_WORSHIPS_SPEED;
-    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    use crate::borg_headers::borg_h::{BORG_USES_DYNAMIC_CALCS, BORG_WORSHIPS_SPEED};
+    use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_MAXDEPTH, BI_SPEED};
     use crate::headers::list_player_timed_h::TMD_FOOD;
     use crate::state::BorgState;
 
@@ -218,7 +218,7 @@ mod engine_free_tests {
 
     #[test]
     fn trial_power_publishes_preparedness_without_installing_the_trial_traits() {
-        use crate::borg_headers::borg_h::{BORG_NO_DEEPER, BORG_USES_DYNAMIC_CALCS};
+        use crate::borg_headers::borg_h::BORG_NO_DEEPER;
         use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_LIGHT};
 
         let mut st = crate::test_state::warrior_in_a_room();
@@ -242,6 +242,42 @@ mod engine_free_tests {
         st.prepared.buffer = b"keep this reason".to_vec();
         let _ = kit.power(&mut st);
         assert_eq!(st.prepared.buffer, b"keep this reason");
+    }
+
+    #[test]
+    fn preparedness_scan_stops_at_fifty_beyond_the_trial_max_depth() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        kit.borg.trait_[BI_MAXDEPTH as usize] = 3;
+        let (me, home) = kit.split();
+        let mut ready_morgoth = -1;
+
+        assert_eq!(
+            super::deepest_prepared(&st, &me, home, &mut ready_morgoth),
+            (53, None)
+        );
+    }
+
+    #[test]
+    fn trial_power_awards_the_bonus_for_the_last_prepared_depth() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Depth Requirement\n[\ndepth(4):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        let me = kit.me();
+        let loadout_score = super::borg_power_dynamic_as(&st, &me)
+            .wrapping_add(me.trait_swap.weapon_swap_value)
+            .wrapping_add(me.trait_swap.armour_swap_value);
+
+        assert_eq!(kit.power(&mut st), loadout_score.wrapping_add(3 * 40_000));
     }
 
     #[test]
