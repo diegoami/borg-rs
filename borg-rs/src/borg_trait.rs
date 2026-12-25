@@ -1483,13 +1483,20 @@ pub fn borg_notice(st: &mut BorgState, notice_swap: bool) {
         borg_notice_armour_swap(st);
     }
 
-    let (weapon, armour) = (st.trait_swap.weapon, st.trait_swap.armour);
-    crate::track_r::notice_swap_resistances(
-        st, &armour, &weapon, t, borg_spell_legal_fail,
-        |st, trait_id, value| tr(st)[trait_id] = value,
-    );
+    finish_notice_resistances(st, borg_spell_legal_fail);
     finish_notice_pace(st);
     finish_final_fight_stock(st, |st| borg_notice_home(st, None, false));
+}
+
+fn finish_notice_resistances(
+    st: &mut BorgState,
+    spell_legal: impl FnMut(&BorgState, borg_spells, i32) -> bool,
+) {
+    let (weapon, armour) = (st.trait_swap.weapon, st.trait_swap.armour);
+    crate::track_r::notice_swap_resistances(
+        st, &armour, &weapon, t, spell_legal,
+        |st, trait_id, value| tr(st)[trait_id] = value,
+    );
 }
 
 fn finish_notice_pace(st: &mut BorgState) {
@@ -1759,6 +1766,37 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn notice_closeout_resistance_adapter_overwrites_existing_traits() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_RACID] = 2;
+        st.trait_swap.armour.resist_elec = true;
+        st.trait_swap.weapon.resist_fear = true;
+        let cases = [
+            (BI_SRACID, 1), (BI_SRELEC, 1), (BI_SRFIRE, 0), (BI_SRCOLD, 0),
+            (BI_SRPOIS, 1), (BI_SRFEAR, 1), (BI_SRLITE, 0), (BI_SRDARK, 0),
+            (BI_SRBLIND, 0), (BI_SRCONF, 0), (BI_SRSND, 0), (BI_SRSHRD, 0),
+            (BI_SRNXUS, 0), (BI_SRNTHR, 0), (BI_SRKAOS, 0), (BI_SRDIS, 0),
+            (BI_SHLIFE, 0), (BI_SFRACT, 0),
+        ];
+        for (trait_id, _) in cases {
+            tr(&mut st)[trait_id] = 7;
+        }
+
+        let mut spells = Vec::new();
+        finish_notice_resistances(&mut st, |_, spell, failure| {
+            spells.push((spell, failure));
+            spell == RESIST_POISON
+        });
+
+        for (trait_id, value) in cases {
+            assert_eq!(t(&st, trait_id), value, "trait {trait_id}");
+        }
+        assert_eq!(spells, [(RESISTANCE, 15), (RESISTANCE, 15), (RESIST_POISON, 15)]);
+        assert_eq!(t(&st, BI_RACID), 2);
+    }
 
     #[test]
     fn notice_closeout_pace_adapter_uses_speed_and_weight_traits() {
