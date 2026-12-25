@@ -95,6 +95,7 @@ ENTRIES = (
     "inventory_books", "inventory_fuel", "inventory_diggers", "inventory_utility_capabilities", "inventory_safety_capabilities",
     "inventory_oil_ammo", "inventory_supply_needs",
     "notice_swap_resistances", "notice_encumbrance", "notice_final_fight_stock",
+    "swap_item_flags",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -108,6 +109,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "inventory_books", "inventory_fuel", "inventory_diggers", "inventory_utility_capabilities", "inventory_safety_capabilities",
     "inventory_oil_ammo", "inventory_supply_needs",
     "notice_swap_resistances", "notice_encumbrance", "notice_final_fight_stock",
+    "swap_item_flags",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -142,6 +144,8 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "inventory_books",
     "inventory_fuel",
     "inventory_diggers",
+    # Some cells have no eligible equipment swap candidates.
+    "swap_item_flags",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})

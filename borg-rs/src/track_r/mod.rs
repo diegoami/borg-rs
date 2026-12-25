@@ -143,6 +143,7 @@ pub(crate) mod inventory_pack_supplies;
 pub(crate) mod inventory_capabilities;
 pub(crate) mod inventory_closeout;
 pub(crate) mod notice_closeout;
+pub(crate) mod swap_item_flags;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -523,6 +524,7 @@ enum Entry {
     NoticeSwapResistances,
     NoticeEncumbrance,
     NoticeFinalFightStock,
+    SwapItemFlags,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -903,6 +905,7 @@ const ENTRIES: &[Entry] = &[
     Entry::NoticeSwapResistances,
     Entry::NoticeEncumbrance,
     Entry::NoticeFinalFightStock,
+    Entry::SwapItemFlags,
 ];
 
 impl Entry {
@@ -1285,6 +1288,7 @@ impl Entry {
             Self::NoticeSwapResistances => "notice_swap_resistances",
             Self::NoticeEncumbrance => "notice_encumbrance",
             Self::NoticeFinalFightStock => "notice_final_fight_stock",
+            Self::SwapItemFlags => "swap_item_flags",
         }
     }
 }
@@ -3180,6 +3184,13 @@ pub(crate) fn notice_final_fight_stock<S>(
     decide(Entry::NoticeFinalFightStock, || {
         notice_closeout::stocking_for_final_fight(state, max_depth, home_and_pack_healing, home_and_pack_speed)
     })
+}
+
+pub(crate) fn swap_item_flags(
+    flags: &mut swap_item_flags::SwapFlags,
+    item: &crate::borg_headers::borg_item_h::borg_item,
+) {
+    decide(Entry::SwapItemFlags, || swap_item_flags::apply(flags, item, PATCHED_V17));
 }
 
 pub(crate) fn inventory_books(

@@ -86,6 +86,12 @@ when maximum depth is at least 99. Patched parity requires calls to all three ru
 each replay that emits a receipt. These counts measure calls. The depth-99
 branch is covered by unit tests, including the home refresh and supply totals.
 
+`track_r/swap_item_flags.rs` applies item flags to candidate and selected weapon
+and armour swaps. The adapter still selects items and handles trial state. The
+full patched suite checks aggregate swap flag calls because individual fixtures
+can lack eligible swaps. The v17 profile keeps separate weak and strong brands
+through the shared weapon brand mapping.
+
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
