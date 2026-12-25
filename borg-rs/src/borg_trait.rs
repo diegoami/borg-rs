@@ -1128,6 +1128,10 @@ fn notice_pack_digger(st: &mut BorgState, item: &borg_item) {
     }
 }
 
+fn equipped_light(items: &[borg_item], equipment_start: usize) -> &borg_item {
+    &items[equipment_start + 5]
+}
+
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
 fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
@@ -1135,7 +1139,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     let sval = i32::from(item.sval);
     let pval = i32::from(item.pval);
     let tval = u32::from(item.tval);
-    let light = inven_wield() as usize + 5;
+    let equipment_start = inven_wield() as usize;
 
     /* Analyze the item */
     match tval {
@@ -1204,7 +1208,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
             } else {
                 Fuel::Torch { torch_sval: st.item_val.sv_light_torch, item }
             };
-            if let Some(write) = crate::track_r::inventory_fuel(source, &st.items.items[light], iqty) {
+            if let Some(write) = crate::track_r::inventory_fuel(source, equipped_light(&st.items.items, equipment_start), iqty) {
                 tr(st).apply_write(write);
             }
         }
@@ -1364,10 +1368,7 @@ fn borg_notice_inventory(st: &mut BorgState) {
         notice_pack_item(st, &item, &mut remove_hunger);
     }
 
-    let oil = st.borg.has[st.item_val.kv_flask_oil as usize];
-    if let Some(ammo) = crate::track_r::inventory_oil_ammo(oil, t(st, BI_CLEVEL)) {
-        tr(st)[BI_AMISSILES] += ammo;
-    }
+    notice_oil_ammo(st);
 
     /*** Process the Spells and Prayers ***/
     /*    artifact activations are accounted here
@@ -1395,14 +1396,21 @@ fn borg_notice_inventory(st: &mut BorgState) {
         tr(st).apply_write(write);
     });
 
-    let light = inven_wield() as usize + 5;
-    let no_fuel_flag = of_has(&st.items.items[light].flags, OF_NO_FUEL);
-    finish_inventory_needs(st, remove_hunger, no_fuel_flag);
+    finish_inventory_needs(st, remove_hunger, inven_wield() as usize);
 }
 
-fn finish_inventory_needs(st: &mut BorgState, remove_hunger: i32, no_fuel_flag: bool) {
+fn notice_oil_ammo(st: &mut BorgState) {
+    let oil = st.borg.has[st.item_val.kv_flask_oil as usize];
+    if let Some(ammo) = crate::track_r::inventory_oil_ammo(oil, t(st, BI_CLEVEL)) {
+        tr(st)[BI_AMISSILES] += ammo;
+    }
+}
+
+fn finish_inventory_needs(st: &mut BorgState, remove_hunger: i32, equipment_start: usize) {
     use crate::track_r::inventory_closeout::Needs;
 
+    let light = equipped_light(&st.items.items, equipment_start);
+    let no_fuel_flag = of_has(&light.flags, OF_NO_FUEL);
     let stats = [
         (BI_CSTR, STAT_STR),
         (BI_CINT, STAT_INT),
@@ -1799,6 +1807,22 @@ mod tests {
     use crate::track_r::stat_modifiers::StatModifiers;
 
     #[test]
+    fn inventory_oil_ammo_adapter_adds_eligible_flasks() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.item_val.kv_flask_oil = 2;
+        st.borg.has = vec![17, 18, 19];
+
+        for (level, flasks, added) in [(14, 19, 15), (14, 4, 4), (14, 0, 0), (15, 19, 0)] {
+            st.borg.has[2] = flasks;
+            tr(&mut st)[BI_CLEVEL] = level;
+            tr(&mut st)[BI_AMISSILES] = 9;
+            notice_oil_ammo(&mut st);
+            assert_eq!(t(&st, BI_AMISSILES), 9 + added, "level {level}, flasks {flasks}");
+        }
+    }
+
+    #[test]
     fn inventory_closeout_applies_needs_without_clearing_existing_sources() {
         let mut st = BorgState::default();
         st.borg.trait_ = vec![0; BI_MAX as usize];
@@ -1816,7 +1840,12 @@ mod tests {
         tr(&mut st)[BI_ISWEAK] = 1;
         st.borg.need_statgain[STAT_WIS as usize] = true;
 
-        finish_inventory_needs(&mut st, 7, true);
+        let equipment_start = 23;
+        st.items.items = vec![blank_item(); equipment_start + 12];
+        let no_fuel_bit = (OF_NO_FUEL - 1) as usize;
+        st.items.items[28].flags[no_fuel_bit / 8] |= 1 << (no_fuel_bit % 8);
+
+        finish_inventory_needs(&mut st, 7, equipment_start);
 
         assert_eq!(t(&st, BI_AFUEL), 1002);
         assert_eq!(t(&st, BI_HASFIXEXP), 3);

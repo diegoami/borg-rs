@@ -71,11 +71,11 @@ Patched parity requires food coverage in each replay that emits a receipt. Scrol
 and potion coverage is required across each suite because individual fixtures
 can lack those item types. The full suite requires wand, staff, book, fuel,
 and digger coverage. The options suite requires rod coverage. Patched replays
-that emit a receipt also enter both capability groups and both closeout rules. Receipts count entry
-calls without recording which probes succeeded. The donor tests compare ordered
-Rust operations and pin the Rust transcription and C source independently. The
-activation adapter test checks the engine ID selected by each activation probe. The scroll dispatcher test exercises stack quantities through the
-real trait array.
+that emit a receipt also enter both capability groups and both closeout rules.
+Receipts count entry calls. The donor tests compare ordered Rust operations
+and pin the Rust transcription and C source independently. Adapter tests check
+activation IDs, scroll quantities, oil additions to existing ammunition, and
+the equipped light used to determine fuel needs.
 
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 

@@ -39,7 +39,7 @@ pub(crate) fn supply_needs(input: Needs) -> Adjustments {
 
     Adjustments {
         fuel_bonus: (input.no_fuel_flag || input.class == CLASS_NECROMANCER).then_some(1000),
-        need_stat_gain: input.current_stats.map(|stat| stat < 118),
+        need_stat_gain: input.current_stats.map(|stat| stat < 18 + 100),
         has_experience_repair: !input.experience_drained,
         food,
     }
