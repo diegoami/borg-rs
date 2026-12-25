@@ -1083,3 +1083,86 @@ pub fn borg_must_return_to_town(st: &mut BorgState) -> Option<Reason> {
     // need to return to town if restock is needed
     borg_restock(st, st.borg.tr(BI_CDEPTH))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn static_restock_records_readiness_on_refusal_and_success() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 2;
+        st.borg.ready_morgoth = -1;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        assert_eq!(borg_restock_c(&mut st, 2).as_deref(), Some(b"restock food < 3".as_slice()));
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert_eq!(st.prepared.buffer, b"previous reason");
+
+        st.borg.trait_[BI_FOOD as usize] = 3;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_restock(&mut st, 2), None);
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.ready_morgoth = 1;
+        assert_eq!(borg_restock(&mut st, 2), None);
+        assert_eq!(st.borg.ready_morgoth, 1);
+    }
+
+    #[test]
+    fn dynamic_restock_uses_the_first_matching_formula_and_keeps_reason_bytes() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Restock Requirement\n[\ndepth(2):condition(value(trait, str) < 10);\n\
+             depth(3):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_STR as usize] = 5;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_restock(&mut st, 1), None);
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.ready_morgoth = -1;
+        let reason = borg_restock(&mut st, 3).unwrap();
+        assert_eq!(reason, Reason::Restock(0));
+        assert_eq!(reason.text(&st), b"condition(value(trait, str) < 10");
+        assert_eq!(st.borg.ready_morgoth, 0);
+
+        st.borg.trait_[BI_STR as usize] = 10;
+        assert_eq!(borg_restock(&mut st, 3), Some(Reason::Restock(1)));
+    }
+
+    #[test]
+    fn preparedness_reuses_only_the_formatted_reason_buffer() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        st.borg.ready_morgoth = -1;
+        assert_eq!(borg_prepared(&mut st, 1), None);
+        assert_eq!(st.borg.ready_morgoth, -1);
+
+        st.core.cfg[BORG_NO_DEEPER as usize] = 1;
+        let Some(PreparedC::Buffer) = borg_prepared_buf(&mut st, 2) else {
+            panic!("expected a formatted reason");
+        };
+        let copied = prepared_buffer(&st.prepared);
+        assert_eq!(copied, b"No deeper 1.");
+
+        st.borg.trait_[BI_FOOD as usize] = 2;
+        assert!(matches!(borg_prepared_buf(&mut st, 5), Some(PreparedC::Text(text)) if text == b"restock food < 3"));
+        assert_eq!(prepared_buffer(&st.prepared), copied);
+
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        st.core.cfg[BORG_NO_DEEPER as usize] = 2;
+        assert_eq!(borg_prepared_c(&mut st, 2).as_deref(), Some(b"No deeper 2.".as_slice()));
+        assert_eq!(prepared_buffer(&st.prepared), b"No deeper 2.");
+        assert_eq!(copied, b"No deeper 1.");
+        assert_eq!(st.borg.ready_morgoth, 0);
+    }
+}
