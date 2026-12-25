@@ -3,6 +3,7 @@
 //! Moved from `borg_think_dungeon.rs` (Track O2, O14), no body changed.
 
 use super::*;
+use crate::borg_execute::{borg_record, Record};
 
 pub(super) fn dungeon_broke_in_town(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool {
     /* If in town and have no money, and nothing to sell,
@@ -57,11 +58,8 @@ pub(super) fn dungeon_flee_level(st: &mut BorgState, rng: &mut dyn crate::rng::D
     /* Flee the level */
     if st.borg.goal.fleeing && st.borg.goal.recalling == 0 {
         /* Take the next stairs */
-        st.borg.stair_more = true;
-        st.borg.stair_less = true;
-        if force_descend(&st.game) {
-            st.borg.stair_less = false;
-        }
+        borg_record(&st.cmds, Record::StairMore(true));
+        borg_record(&st.cmds, Record::StairLess(!force_descend(&st.game)));
 
         borg_note(&st.log, "# Fleeing and leaving the level. (Looking for any stair)");
 
@@ -270,15 +268,19 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
     if (st.borg.goal.leaving && st.borg.goal.recalling == 0 && st.borg.mon.unique == 0)
         || borg_trip::legacy_sale_hold(st)
     {
+        let mut stair_less = st.borg.stair_less;
         if st.borg.ready_morgoth == 0 && !force_descend(&st.game) {
             borg_note(&st.log, "# Fleeing and leaving the level (Looking for Up Stair).");
-            st.borg.stair_less = true;
+            stair_less = true;
+            borg_record(&st.cmds, Record::StairLess(true));
         }
 
         /* Only go down if fleeing or prepared. */
+        let mut stair_more = st.borg.stair_more;
         let d = st.borg.tr(BI_CDEPTH) + 1;
         if prepared_null(st, d) {
-            st.borg.stair_more = true;
+            stair_more = true;
+            borg_record(&st.cmds, Record::StairMore(true));
         }
 
         /* Continue leaving the level */
@@ -287,7 +289,7 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
+        if stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Goal_Leaving.");
 
             return true;
@@ -295,11 +297,12 @@ pub(super) fn dungeon_leave_level_goal(st: &mut BorgState, rng: &mut dyn crate::
 
         /* Only go up if needing to sell */
         if borg_trip::legacy_sale_hold(st) {
-            st.borg.stair_more = false;
+            stair_more = false;
+            borg_record(&st.cmds, Record::StairMore(false));
         }
 
         /* Try to find some stairs down */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
+        if stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, false, StairFlowCommit::AtCheckEnd, rng) {
             return true;
         }
     }
@@ -320,7 +323,7 @@ pub(super) fn dungeon_power_dive(st: &mut BorgState, rng: &mut dyn crate::rng::D
         && !st.borg.stair_less
     {
         /* Take next stairs */
-        st.borg.stair_more = true;
+        borg_record(&st.cmds, Record::StairMore(true));
 
         /* Continue leaving the level */
         if borg_flow_old(st, GOAL_BORE, rng) {
@@ -329,11 +332,12 @@ pub(super) fn dungeon_power_dive(st: &mut BorgState, rng: &mut dyn crate::rng::D
 
         /* No down if needing to sell */
         if borg_trip::legacy_sale_hold(st) {
-            st.borg.stair_more = false;
+            borg_record(&st.cmds, Record::StairMore(false));
+            return false;
         }
 
         /* Attempt to use those stairs */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_BORE, true, false, StairFlowCommit::AtCheckEnd, rng) {
+        if borg_flow_stair_more(st, GOAL_BORE, true, false, StairFlowCommit::AtCheckEnd, rng) {
             /* Leave a note */
             borg_note(&st.log, "# Powerdiving.");
             return true;

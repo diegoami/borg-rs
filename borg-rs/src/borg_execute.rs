@@ -391,6 +391,10 @@ pub enum Record {
     /// example clearing the shop goals after using an item, or forgetting
     /// the flow after a retreat step.
     Goal(crate::borg_goal::GoalChange),
+    /// Request or clear an ascent at the next usable stair.
+    StairLess(bool),
+    /// Request or clear a descent at the next usable stair.
+    StairMore(bool),
     /// The committed cost map and goal kind, written before the first step.
     FlowCommit { costs: crate::borg_flow::BorgData, kind: i16 },
     /// Remember the grid selected for a secret-door search.
@@ -566,6 +570,8 @@ fn write_record(st: &mut BorgState, record: Record) {
         Record::SeeInv(turns) => st.borg.see_inv = turns,
         Record::ForgetMultiplierKill => st.borg.time.last_kill_mult = Default::default(),
         Record::Goal(change) => st.borg.goal.apply(change),
+        Record::StairLess(wanted) => st.borg.stair_less = wanted,
+        Record::StairMore(wanted) => st.borg.stair_more = wanted,
         Record::FlowCommit { costs, kind } => {
             crate::borg_flow::copy_data(&mut st.flow.data_flow, &costs);
             st.borg.goal.flow(kind);
