@@ -30,6 +30,7 @@ use crate::borg_item::borg_item_weight;
 use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_magic::{borg_get_spell_entry, borg_spell_stat};
+use crate::borg_prepared::{borg_prepared_as, write_buffer, Reason};
 use crate::borg_headers::borg_h::{
     BORG_USES_DYNAMIC_CALCS, BORG_WORSHIPS_AC,
     BORG_WORSHIPS_DAMAGE, BORG_WORSHIPS_HP, BORG_WORSHIPS_MANA, BORG_WORSHIPS_SPEED,
@@ -127,19 +128,13 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
         value = value.wrapping_add(borg_power_inventory_as(&st.game, &st.item_val, &st.magic, me));
     }
 
-    // Add a bonus for deep level prep
-    // Dump prep codes
-    // Scan from surface to deep , stop when not preped
-    // (`borg_prepared_c`, so `borg_prepared_buffer` is written as in C)
-    let mut i = 1;
-    while i <= me.borg.tr(BI_MAXDEPTH) + 50 {
-        // Dump fear code
-        if crate::borg_prepared::borg_prepared_c_as(st, me, home, i).is_some() {
-            break;
-        }
-        i += 1;
+    let mut ready_morgoth = st.borg.ready_morgoth;
+    let (depth, reason) = deepest_prepared(st, me, home, &mut ready_morgoth);
+    st.borg.ready_morgoth = ready_morgoth;
+    if let Some(Reason::Formatted(bytes)) = reason {
+        write_buffer(&mut st.prepared, &bytes);
     }
-    value = add(value, i64::from(i - 1) * 40000);
+    value = add(value, i64::from(depth) * 40000);
 
     // Add the value for the swap items
     value = value.wrapping_add(me.trait_swap.weapon_swap_value);
@@ -147,6 +142,21 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
 
     // Return the value
     value
+}
+
+/// Scan the supplied loadout until the first refusal. Later depths read
+/// the same readiness and home counts that earlier depths updated.
+fn deepest_prepared(
+    st: &BorgState, me: &Me, home: &mut HomeState, ready_morgoth: &mut i32,
+) -> (i32, Option<Reason>) {
+    let mut depth = 1;
+    while depth <= me.borg.tr(BI_MAXDEPTH) + 50 {
+        if let Some(reason) = borg_prepared_as(st, me, home, depth, ready_morgoth) {
+            return (depth - 1, Some(reason));
+        }
+        depth += 1;
+    }
+    (depth - 1, None)
 }
 
 #[cfg(test)]
@@ -227,6 +237,11 @@ mod engine_free_tests {
         assert_eq!(st.borg.tr(BI_FOOD), 0);
         assert_eq!(kit.me().borg.tr(BI_FOOD), 5);
         assert_eq!(kit.power(&mut st), score);
+
+        kit.borg.trait_[BI_FOOD as usize] = 2;
+        st.prepared.buffer = b"keep this reason".to_vec();
+        let _ = kit.power(&mut st);
+        assert_eq!(st.prepared.buffer, b"keep this reason");
     }
 
     #[test]

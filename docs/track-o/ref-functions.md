@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-410 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 19, hands on the whole state: 289, reads more than 3 parts: 31.
+411 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 19, hands on the whole state: 290, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -370,6 +370,7 @@ borrow, a name defined in several places or called another way).
 | borg_magic.rs | `borg_spell_fail` |  | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell` |  |
 | borg_magic_play.rs | `borg_play_magic` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.magic` | `borg_spell` |  |
 | borg_power/borg_power_equipment.rs | `borg_power_equipment` |  | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_power_equipment_as` |  |
+| borg_power.rs | `deepest_prepared` |  | `borg_prepared_as` |  |
 | borg_prepared.rs | `borg_prepared_as` | `st.cfg`, `st.game`, `st.magic`, `st.prepared` | `borg_notice_home_as`, `borg_prepared_aux_as`, `borg_prepared_dynamic_as`, `borg_restock_as` |  |
 | borg_prepared.rs | `borg_restock_as` | `st.borg`, `st.cfg`, `st.item_val` | `borg_restock_dynamic_as` |  |
 | borg_projection.rs | `borg_projectable` | `st.borg`, `st.cave`, `st.danger` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |

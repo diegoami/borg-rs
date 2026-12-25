@@ -37,6 +37,20 @@ inventory to triage, with the milestone scoped to the conversions these
 batches can demonstrate. Record the dependencies that still require mutation
 at closeout.
 
+## O24 loadout boundary
+
+The depth scan uses the trial's loadout and home counts, carrying readiness
+between queries. The power adapter publishes the resulting readiness and any
+formatted refusal to the live state before it returns the score. The live
+power entry also installs its refreshed home counts. Trial callers keep
+their home counts in the kit until their existing restoring notice or
+write-back.
+
+The store loops still need live write access for notice side effects and
+for the restoring notice that updates the inventory marks and traits.
+For example, the sale hold can refresh the traits that later guards read
+in the same check. Keep those calls and their write-back in place.
+
 ## Donor parity and acceptance
 
 - Keep the Track O3 frozen donor at
