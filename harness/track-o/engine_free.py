@@ -97,7 +97,8 @@ def main():
     original = OUT.read_bytes()
     with TemporaryDirectory(prefix="borg-engine-free-") as directory:
         workspace = Path(directory)
-        shutil.copytree(ROOT / "borg-rs", workspace / "borg-rs")
+        shutil.copytree(ROOT / "borg-rs", workspace / "borg-rs",
+                        ignore=shutil.ignore_patterns("target"))
         for name in ("Cargo.toml", "Cargo.lock", "recorder-pin.json"):
             shutil.copy2(ROOT / name, workspace / name)
         for name in ("angband", "harness", "vendor"):

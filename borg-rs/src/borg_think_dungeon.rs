@@ -876,18 +876,23 @@ mod engine_free_tests {
     }
 
     #[test]
-    fn the_monster_checks_match_the_immediate_flow_and_respect_visibility() {
+    fn the_monster_checks_match_the_immediate_flow_with_visibility_and_depth_limits() {
         use crate::borg_cave_view::BORG_VIEW;
         use crate::borg_headers::borg_trait_h::{BI_CLEVEL, BI_FOOD};
         use crate::borg_types::RaceIdx;
+        use crate::headers::list_terrain_h::FEAT_FLOOR;
         use crate::headers::z_type_h::loc;
 
-        let target = loc { x: 53, y: 30 };
-        let setup = |visible| {
+        let setup = |distance, visible| {
             let mut st = crate::test_state::warrior_in_a_room();
             // A level 20 Borg can pursue the monster without an up stair.
             st.borg.trait_[BI_CLEVEL as usize] = 20;
             st.borg.trait_[BI_FOOD as usize] = 3;
+            let target = loc { x: st.borg.c.x + distance, y: st.borg.c.y };
+            // Extend the room straight east so the flow costs one per square.
+            for x in st.borg.c.x + 1..=target.x {
+                st.cave.grid_mut(loc { x, y: target.y }).feat = FEAT_FLOOR as u8;
+            }
             crate::test_state::add_monster(
                 &mut st, RaceIdx(crate::test_tables::CAVE_SPIDER), target.x, target.y, 7, false,
             );
@@ -904,16 +909,20 @@ mod engine_free_tests {
             let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == name).unwrap();
             assert!(matches!(check.run, super::Run::ReadsDraws(_)));
 
-            for visible in [true, false] {
-                let mut immediate = setup(visible);
+            for (distance, visible) in [(3, true), (3, false), (20, true), (21, true)] {
+                let mut immediate = setup(distance, visible);
                 let mut old_rng = crate::rng::QuickRng { value: 7 };
                 let old_acted = super::borg_flow_kill(&mut immediate, viewable, nearness, &mut old_rng);
                 crate::borg_execute::apply_records(&mut immediate);
 
-                let mut deferred = setup(visible);
+                let mut deferred = setup(distance, visible);
                 let mut rng = crate::rng::QuickRng { value: 7 };
                 let acted = check.run.call(&mut deferred, &mut rng, &mut Recorded::default());
-                assert_eq!(acted, visible || !viewable, "{name}, visible={visible}");
+                assert_eq!(
+                    acted,
+                    (visible || !viewable) && distance <= nearness,
+                    "{name}, distance={distance}, visible={visible}",
+                );
                 assert_eq!(acted, old_acted);
                 assert_eq!(deferred.borg.goal.type_0, immediate.borg.goal.type_0);
                 assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
@@ -923,6 +932,11 @@ mod engine_free_tests {
                 assert_eq!(rng.value, old_rng.value);
                 if acted {
                     assert_eq!(i32::from(deferred.borg.goal.type_0), super::GOAL_KILL);
+                    let origin = deferred.borg.c;
+                    assert_eq!(
+                        deferred.flow.data_flow[origin.y as usize][origin.x as usize],
+                        distance as u8,
+                    );
                     assert!(matches!(deferred.cmds.recorded().as_slice(), [Command::Move(_)]));
                 } else {
                     assert!(deferred.cmds.recorded().is_empty());
