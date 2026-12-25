@@ -33,14 +33,16 @@ class SwapItemFlagsDonorTests(unittest.TestCase):
             for slay in (candidate, selected):
                 start = c.rindex("/* various slays */", 0, slay)
                 end = c.index(uncursable, slay) + len(uncursable)
+                if slay == candidate:
+                    end = c.index("/* calculating the value of the swap weapon. */", end)
                 sources.append(c[start:end])
         rust = (root / "borg-rs/src/track_r/swap_item_flags.rs").read_text()
         sources.append(rust.split("    fn donor(", 1)[1].split("    #[test]", 1)[0])
         expected = (
             "f4a33345e1a9188f848ae823ab5bd2c6cef429023d7c0411a412e220df7dfaa8",
-            "2404c2931ecd198d9097d6ee51e6a2896d6de075f589de6fe8cab980545250e5",
+            "bd40e6baed69bcb1d2ec1007e976bc90b9cff6f9a06f0d37860b6589d4c69290",
             "f7722e71dbbe5213e9edf511f362937b621801a3ba987860aa4073b35e241aaa",
-            "40dbb898d7adcaca5b333fcc1e1b6eafba94b81c09906b6c6df364215c25d4d6",
+            "104ec86ac5f1a545668134fcc9d15f3d5d1c371c7c0f555c544e55ae3a3f5b81",
             "a1d63afcb98ed1200cdccf5b4527c2c8499dc053dd4daf10c51969aec0e436d2",
             "a26fa4ac1257c3dc5cff17fa8e7844bd26596f77049fb6381e3631523ea8720a",
         )

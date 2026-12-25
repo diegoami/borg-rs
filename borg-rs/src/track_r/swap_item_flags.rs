@@ -1,4 +1,5 @@
 //! Flags derived from a candidate or selected equipment swap.
+//! C reference: `angband/src/borg/borg-trait-swap.c`, lines 278, 649, 865, and 1195.
 
 use crate::borg_headers::borg_item_h::{
     borg_item, BORG_CURSE_ANTI_TELEPORTATION, BORG_CURSE_DEMON_SUMMON, BORG_CURSE_DRAGON_SUMMON,

@@ -144,8 +144,6 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "inventory_books",
     "inventory_fuel",
     "inventory_diggers",
-    # Some cells have no eligible equipment swap candidates.
-    "swap_item_flags",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
 MONEY_COVERAGE = frozenset({"money_rest", "money_movement"})

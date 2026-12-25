@@ -210,6 +210,8 @@ jobs:
                   raise ValueError(f"{path}: full route did not reach {', '.join(sorted(missing_notice))}")
               if "inventory_food" not in covered:
                   raise ValueError(f"{path}: full route did not reach inventory_food")
+              if suite == "full" and "swap_item_flags" not in covered:
+                  raise ValueError(f"{path}: full route did not reach swap_item_flags")
               reached.update(covered)
               receipts += 1
           required = {"ammo_scan", "inventory_potions", "inventory_scrolls"}
@@ -217,7 +219,7 @@ jobs:
               required.add("ammo_enchantments")
           if suite == "full":
               required.update({"inventory_wands", "inventory_staves", "inventory_books", "inventory_fuel",
-                               "inventory_diggers", "swap_item_flags"})
+                               "inventory_diggers"})
           if suite == "options":
               required.add("inventory_rods")
           missing = required - reached

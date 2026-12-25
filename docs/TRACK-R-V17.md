@@ -87,10 +87,14 @@ each replay that emits a receipt. These counts measure calls. The depth-99
 branch is covered by unit tests, including the home refresh and supply totals.
 
 `track_r/swap_item_flags.rs` applies item flags to candidate and selected weapon
-and armour swaps. The adapter still selects items and handles trial state. The
-full patched suite checks aggregate swap flag calls because individual fixtures
-can lack eligible swaps. The v17 profile keeps separate weak and strong brands
-through the shared weapon brand mapping.
+and armour swaps. The adapter still selects items and handles trial state. Each
+case in the patched full suite must record a swap flag call. The general
+Track R gate also requires that call in the full arm across each comparison
+suite. The pinned v17 C donor uses brand IDs 1–5 for weak brands and 6–10 for
+strong brands, in poison, cold, fire, electricity, and acid order within each
+group. The engine prepends each brand while parsing and fills the table from
+index 1, so the resulting IDs reverse the order in `brand.txt`. The historical
+vendored C blocks use element indices.
 
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
