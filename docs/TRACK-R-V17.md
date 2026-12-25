@@ -96,10 +96,14 @@ group. The engine prepends each brand while parsing and fills the table from
 index 1, so the resulting IDs reverse the order in `brand.txt`. The historical
 vendored C blocks use element indices.
 
+### R10.1 minimum preparation route
+
 `track_r/minimum.rs` controls the static minimum preparation checks, including
 the readiness reset, victory and town exits, and the transition from early to
 late checks. The adapter queries the engine's casting stat after early checks
-pass at depths above 20.
+pass at depths above 20. These checks include fire resistance, two basic resists,
+and strength. Smoke receipts count route calls. Unit tests cover the town and
+victory exits and the transition to the late checks.
 
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 

@@ -495,15 +495,41 @@ mod minimum_tests {
             (BI_LIGHT, 2), (BI_FOOD, 5), (BI_MAXCLEVEL, 50), (BI_MAXHP, 500),
             (BI_RECALL, 1), (BI_ATELEPORT, 2), (BI_SINV, 1), (BI_FRACT, 1),
             (BI_SRFIRE, 1), (BI_RACID, 1), (BI_RCOLD, 1), (BI_STR, 10),
-            (BI_DEX, 10), (BI_CON, 10),
+            (BI_DEX, 9), (BI_CON, 10),
         ] {
             st.borg.trait_[id as usize] = value;
         }
+        st.borg.trait_[BI_FRACT as usize] = 0;
+        assert_eq!(minimum_with_spell_stat(&mut st, 19, unexpected), None);
+        assert_eq!(minimum_with_spell_stat(&mut st, 20, unexpected), Some("free action"));
+        st.borg.trait_[BI_FRACT as usize] = 1;
+
+        st.borg.trait_[BI_SRFIRE as usize] = 0;
+        assert_eq!(minimum_with_spell_stat(&mut st, 20, unexpected), None);
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, unexpected), Some("resist fire"));
+        st.borg.trait_[BI_SRFIRE as usize] = 1;
+
         st.borg.trait_[BI_STR as usize + 1] = 6;
         assert_eq!(minimum_with_spell_stat(&mut st, 20, unexpected), None);
         assert_eq!(minimum_with_spell_stat(&mut st, 21, || 1), Some("low spell stat"));
         assert_eq!(minimum_with_spell_stat(&mut st, 21, || -1), None);
         st.borg.trait_[BI_STR as usize + 1] = 7;
         assert_eq!(minimum_with_spell_stat(&mut st, 21, || 1), None);
+
+        st.borg.trait_[BI_DEX as usize] = 6;
+        assert_eq!(minimum_with_spell_stat(&mut st, 26, || -1), Some("low DEX"));
+        st.borg.trait_[BI_DEX as usize] = 9;
+        st.borg.trait_[BI_CON as usize] = 6;
+        assert_eq!(minimum_with_spell_stat(&mut st, 26, || -1), Some("low CON"));
+        st.borg.trait_[BI_CON as usize] = 10;
+
+        st.borg.trait_[BI_SRELEC as usize] = 1;
+        assert_eq!(minimum_with_spell_stat(&mut st, 25, || -1), None);
+        assert_eq!(minimum_with_spell_stat(&mut st, 26, || -1), Some("resist cold"));
+        st.borg.trait_[BI_SRCOLD as usize] = 1;
+        assert_eq!(minimum_with_spell_stat(&mut st, 26, || -1), Some("resist acid"));
+        st.borg.trait_[BI_SRACID as usize] = 1;
+        st.borg.trait_[BI_ATELEPORT as usize] = 6;
+        assert_eq!(minimum_with_spell_stat(&mut st, 26, || -1), None);
     }
 }
