@@ -72,7 +72,7 @@ const MAX_REASON: usize = 1024;
 
 /// `strnfmt(borg_prepared_buffer, MAX_REASON, "%s", s)`: at most
 /// `MAX_REASON - 1` bytes; a reader sees the text up to the first NUL.
-fn write_buffer(prepared: &mut PreparedState, s: &[u8]) {
+pub(crate) fn write_buffer(prepared: &mut PreparedState, s: &[u8]) {
     let s = &s[..s.len().min(MAX_REASON - 1)];
     let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
     prepared.buffer = s[..n].to_vec();
@@ -95,16 +95,11 @@ fn reason_c(st: &mut BorgState, r: Option<Reason>) -> Option<Vec<u8>> {
 pub fn borg_prepared_c(st: &mut BorgState, depth: i32) -> Option<Vec<u8>> {
     let mut kit = crate::borg_trait::Kit::copy_of(st);
     let (me, home) = kit.split();
-    let r = borg_prepared_c_as(st, &me, home, depth);
+    let r = record_preparedness(st, &me, home, depth);
+    let text = reason_c(st, r);
     // The home counts the preparedness recomputed (`borg_notice_home`).
     st.home = kit.home;
-    r
-}
-
-/// `borg_prepared_c` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_prepared_c_as(st: &mut BorgState, me: &Me, home: &mut HomeState, depth: i32) -> Option<Vec<u8>> {
-    let r = record_preparedness(st, me, home, depth);
-    reason_c(st, r)
+    text
 }
 
 /// `borg_restock(depth)` as C returns it (as `borg_prepared_c`).
@@ -741,7 +736,7 @@ fn record_preparedness(st: &mut BorgState, me: &Me, home: &mut HomeState, depth:
 }
 
 /// Evaluate on the supplied loadout, refreshing its home and readiness as needed.
-fn borg_prepared_as(st: &BorgState, me: &Me, home: &mut HomeState, depth: i32, ready_morgoth: &mut i32) -> Option<Reason> {
+pub(crate) fn borg_prepared_as(st: &BorgState, me: &Me, home: &mut HomeState, depth: i32, ready_morgoth: &mut i32) -> Option<Reason> {
     // Town and First level
     if depth == 1 {
         return None;

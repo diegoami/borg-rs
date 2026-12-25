@@ -446,16 +446,15 @@ part's mutable borrow.
 ## borg_power.rs
 
 - owns: nothing
-- writes: `st.home` (2 functions take the state mutably)
-- reads: `st.act`, `st.game`, `st.item_val`, `st.magic`
+- writes: `st.borg.ready_morgoth`, `st.home`, `st.prepared` (2 functions take the state mutably)
+- reads: `st.act`, `st.borg`, `st.game`, `st.item_val`, `st.magic`
 - views: `HomeState`, `Kit`, `Me`
-- lends the state to: `borg_prepared.rs`
 - game: game view, knowledge table
 
 ## borg_prepared.rs
 
 - owns: `st.prepared`
-- writes: `st.borg.ready_morgoth`, `st.home`, `st.prepared` (9 functions take the state mutably)
+- writes: `st.borg.ready_morgoth`, `st.home`, `st.prepared` (8 functions take the state mutably)
 - reads: `st.borg`, `st.formulas`, `st.game`, `st.item_val`, `st.magic`
 - views: `HomeState`, `Kit`, `Me`
 - game: game view, knowledge table

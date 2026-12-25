@@ -9,7 +9,7 @@ A row's reasons are what its body shows; a function in a check
 or command table takes the state mutably because the table's
 signature does.
 
-434 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 240, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
+433 functions (the ratchet's raw `fn_mut_state`: test modules and test-only files are left out). ^Z commands: 40, decision (decides and acts in one step): 239, engine boundary: 21, executor and key queue: 15, set-up: 56, update: 62.
 
 ## ^Z commands
 
@@ -156,8 +156,7 @@ signature does.
 | borg_prepared.rs | `borg_must_return_to_town` |  |  | `borg_restock` |
 | borg_prepared.rs | `borg_prepared` | `st.home` |  | `record_preparedness` |
 | borg_prepared.rs | `borg_prepared_buf` | `st.prepared` |  | `borg_prepared` |
-| borg_prepared.rs | `borg_prepared_c` | `st.home` |  | `borg_prepared_c_as` |
-| borg_prepared.rs | `borg_prepared_c_as` |  |  | `reason_c`, `record_preparedness` |
+| borg_prepared.rs | `borg_prepared_c` | `st.home` |  | `reason_c`, `record_preparedness` |
 | borg_prepared.rs | `borg_restock` | `st.borg.ready_morgoth` |  |  |
 | borg_prepared.rs | `borg_restock_c` |  |  | `borg_restock`, `reason_c` |
 | borg_prepared.rs | `reason_c` | `st.prepared` |  |  |
@@ -433,7 +432,7 @@ signature does.
 | borg_messages_react.rs | `borg_react` | `st.msgs` |  |  |
 | borg_messages_react.rs | `borg_react_prompted` | `st.borg.time`, `st.io.confirm_target` | `do_cmd_wiz_cure_all` | `borg_flush`, `borg_get_queued_direction`, `borg_inkey`, `borg_oops`, `borg_parse`, `borg_reincarnate_start`, `borg_write_map`, `do_cmd_wiz_cure_all` |
 | borg_power.rs | `borg_power` | `st.home` |  | `borg_power_as` |
-| borg_power.rs | `borg_power_as` |  |  | `borg_prepared_c_as` |
+| borg_power.rs | `borg_power_as` | `st.borg.ready_morgoth`, `st.prepared` |  |  |
 | borg_store.rs | `borg_notice_store` | `st.access`, `st.act`, `st.game`, `st.item_val`, `st.store` |  |  |
 | borg_trait.rs | `Kit::leave` | `st.borg.activation`, `st.borg.amt_book`, `st.borg.amt_statgain`, `st.borg.has`, `st.borg.need_statgain`, `st.borg.trait_`, `st.home`, `st.trait_swap`, `st.traits` |  |  |
 | borg_trait.rs | `Kit::notice` | `st.borg.book_idx` |  | `borg_notice_into`, `keep_player_marks` |
