@@ -1,5 +1,13 @@
 # Track O3: decision functions off `&mut BorgState`
 
+The [O3 milestone](https://github.com/diegoami/borg-rs/milestone/18) is
+closed. [#601](https://github.com/diegoami/borg-rs/pull/601) promoted the
+grouped follow-ups, and [#603](https://github.com/diegoami/borg-rs/pull/603)
+completed the review follow-ups. At `f62c1496` on `main`, the ratchet counts
+340 mutable-state functions after exceptions, and the generated inventory
+counts 247 mutable decision functions out of 441 raw mutable functions.
+The [Track O4 proposal](TRACK-O4.md) starts from that snapshot.
+
 Track O3 continues [Track O2](TRACK-O2.md), promoted to `main` by
 [#533](https://github.com/diegoami/borg-rs/pull/533). It takes the first item of
 [TRACK-O-ARCHITECTURE.md](TRACK-O-ARCHITECTURE.md) §6, *What is not finished*:
