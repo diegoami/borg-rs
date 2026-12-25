@@ -56,23 +56,27 @@ pub(crate) enum Probe {
 
 struct Rule {
     any: &'static [Probe],
-    fallback: &'static [Probe],
+    fallback: Option<[Probe; 2]>,
     writes: &'static [Write],
 }
 
 impl Rule {
     const fn when_any(any: &'static [Probe], writes: &'static [Write]) -> Self {
-        Self::with_fallback(any, &[], writes)
+        Self {
+            any,
+            fallback: None,
+            writes,
+        }
     }
 
     const fn with_fallback(
         any: &'static [Probe],
-        fallback: &'static [Probe],
+        fallback: [Probe; 2],
         writes: &'static [Write],
     ) -> Self {
         Self {
             any,
-            fallback,
+            fallback: Some(fallback),
             writes,
         }
     }
@@ -209,7 +213,7 @@ const UTILITY: &[Rule] = &[
 const SAFETY: &[Rule] = &[
     Rule::with_fallback(
         &[Probe::SpellFailure(WORD_OF_RECALL, 40)],
-        &[Probe::FinalDepth, Probe::Spell(WORD_OF_RECALL)],
+        [Probe::FinalDepth, Probe::Spell(WORD_OF_RECALL)],
         &[Write::Add(BI_RECALL, 1000)],
     ),
     Rule::when_any(
@@ -315,7 +319,9 @@ fn apply<S>(
 ) {
     for rule in rules {
         if rule.any.iter().any(|probe| check(state, *probe))
-            || (!rule.fallback.is_empty() && rule.fallback.iter().all(|probe| check(state, *probe)))
+            || rule
+                .fallback
+                .is_some_and(|[first, second]| check(state, first) && check(state, second))
         {
             for change in rule.writes {
                 write(state, *change);

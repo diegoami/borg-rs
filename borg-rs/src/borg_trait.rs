@@ -1223,50 +1223,59 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     }
 }
 
+fn inventory_activation_id(
+    ids: &crate::borg_item_activation::ActivationIds,
+    activation: crate::track_r::inventory_capabilities::Activation,
+) -> i32 {
+    use crate::track_r::inventory_capabilities::Activation;
+
+    match activation {
+        Activation::Enlightenment => ids.enlightenment,
+        Activation::Clairvoyance => ids.clairvoyance,
+        Activation::DetectAll => ids.detect_all,
+        Activation::Mapping => ids.mapping,
+        Activation::Light => ids.light,
+        Activation::Illumination => ids.illumination,
+        Activation::Protevil => ids.protevil,
+        Activation::StaffHoly => ids.staff_holy,
+        Activation::Glyph => ids.glyph,
+        Activation::EnchantWeapon => ids.enchant_weapon,
+        Activation::EnchantTohit => ids.enchant_tohit,
+        Activation::EnchantTodam => ids.enchant_todam,
+        Activation::Firebrand => ids.firebrand,
+        Activation::EnchantArmor => ids.enchant_armor,
+        Activation::EnchantArmor2 => ids.enchant_armor2,
+        Activation::StoneToMud => ids.stone_to_mud,
+        Activation::Recall => ids.recall,
+        Activation::TelePhase => ids.tele_phase,
+        Activation::TeleLong => ids.tele_long,
+        Activation::Haste => ids.haste,
+        Activation::Haste1 => ids.haste1,
+        Activation::Haste2 => ids.haste2,
+        Activation::CureLight => ids.cure_light,
+        Activation::CureSerious => ids.cure_serious,
+        Activation::CureCritical => ids.cure_critical,
+        Activation::CureFull => ids.cure_full,
+        Activation::CureFull2 => ids.cure_full2,
+        Activation::CureNonorlybig => ids.cure_nonorlybig,
+        Activation::Heal1 => ids.heal1,
+        Activation::Heal2 => ids.heal2,
+        Activation::Heal3 => ids.heal3,
+        Activation::RestoreExp => ids.restore_exp,
+        Activation::RestoreStLev => ids.restore_st_lev,
+        Activation::RestoreLife => ids.restore_life,
+        Activation::Recharge => ids.recharge,
+    }
+}
+
 fn inventory_capability(st: &mut BorgState, probe: crate::track_r::inventory_capabilities::Probe) -> bool {
-    use crate::track_r::inventory_capabilities::{Activation, Probe};
+    use crate::track_r::inventory_capabilities::Probe;
 
     match probe {
         Probe::Spell(spell) => borg_spell_legal(st, spell),
         Probe::SpellFailure(spell, limit) => borg_spell_legal_fail(st, spell, limit),
         Probe::Activation(activation) => {
-            let id = match activation {
-                Activation::Enlightenment => st.act.enlightenment,
-                Activation::Clairvoyance => st.act.clairvoyance,
-                Activation::DetectAll => st.act.detect_all,
-                Activation::Mapping => st.act.mapping,
-                Activation::Light => st.act.light,
-                Activation::Illumination => st.act.illumination,
-                Activation::Protevil => st.act.protevil,
-                Activation::StaffHoly => st.act.staff_holy,
-                Activation::Glyph => st.act.glyph,
-                Activation::EnchantWeapon => st.act.enchant_weapon,
-                Activation::EnchantTohit => st.act.enchant_tohit,
-                Activation::EnchantTodam => st.act.enchant_todam,
-                Activation::Firebrand => st.act.firebrand,
-                Activation::EnchantArmor => st.act.enchant_armor,
-                Activation::EnchantArmor2 => st.act.enchant_armor2,
-                Activation::StoneToMud => st.act.stone_to_mud,
-                Activation::Recall => st.act.recall,
-                Activation::TelePhase => st.act.tele_phase,
-                Activation::TeleLong => st.act.tele_long,
-                Activation::Haste => st.act.haste,
-                Activation::Haste1 => st.act.haste1,
-                Activation::Haste2 => st.act.haste2,
-                Activation::CureLight => st.act.cure_light,
-                Activation::CureSerious => st.act.cure_serious,
-                Activation::CureCritical => st.act.cure_critical,
-                Activation::CureFull => st.act.cure_full,
-                Activation::CureFull2 => st.act.cure_full2,
-                Activation::CureNonorlybig => st.act.cure_nonorlybig,
-                Activation::Heal1 => st.act.heal1,
-                Activation::Heal2 => st.act.heal2,
-                Activation::Heal3 => st.act.heal3,
-                Activation::RestoreExp => st.act.restore_exp,
-                Activation::RestoreStLev => st.act.restore_st_lev,
-                Activation::RestoreLife => st.act.restore_life,
-                Activation::Recharge => st.act.recharge,
-            };
+            let id = inventory_activation_id(&st.act, activation);
             borg_equips_item(st, id, false)
         }
         Probe::HolyStaff => st.borg.has[st.item_val.kv_staff_holiness as usize] != 0,
@@ -1792,6 +1801,61 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn inventory_activation_probes_read_the_corresponding_engine_ids() {
+        use crate::borg_item_activation::ActivationIds;
+        use crate::track_r::inventory_capabilities::Activation;
+
+        let mut ids = ActivationIds::default();
+        let fields = [
+            (Activation::Enlightenment, &mut ids.enlightenment),
+            (Activation::Clairvoyance, &mut ids.clairvoyance),
+            (Activation::DetectAll, &mut ids.detect_all),
+            (Activation::Mapping, &mut ids.mapping),
+            (Activation::Light, &mut ids.light),
+            (Activation::Illumination, &mut ids.illumination),
+            (Activation::Protevil, &mut ids.protevil),
+            (Activation::StaffHoly, &mut ids.staff_holy),
+            (Activation::Glyph, &mut ids.glyph),
+            (Activation::EnchantWeapon, &mut ids.enchant_weapon),
+            (Activation::EnchantTohit, &mut ids.enchant_tohit),
+            (Activation::EnchantTodam, &mut ids.enchant_todam),
+            (Activation::Firebrand, &mut ids.firebrand),
+            (Activation::EnchantArmor, &mut ids.enchant_armor),
+            (Activation::EnchantArmor2, &mut ids.enchant_armor2),
+            (Activation::StoneToMud, &mut ids.stone_to_mud),
+            (Activation::Recall, &mut ids.recall),
+            (Activation::TelePhase, &mut ids.tele_phase),
+            (Activation::TeleLong, &mut ids.tele_long),
+            (Activation::Haste, &mut ids.haste),
+            (Activation::Haste1, &mut ids.haste1),
+            (Activation::Haste2, &mut ids.haste2),
+            (Activation::CureLight, &mut ids.cure_light),
+            (Activation::CureSerious, &mut ids.cure_serious),
+            (Activation::CureCritical, &mut ids.cure_critical),
+            (Activation::CureFull, &mut ids.cure_full),
+            (Activation::CureFull2, &mut ids.cure_full2),
+            (Activation::CureNonorlybig, &mut ids.cure_nonorlybig),
+            (Activation::Heal1, &mut ids.heal1),
+            (Activation::Heal2, &mut ids.heal2),
+            (Activation::Heal3, &mut ids.heal3),
+            (Activation::RestoreExp, &mut ids.restore_exp),
+            (Activation::RestoreStLev, &mut ids.restore_st_lev),
+            (Activation::RestoreLife, &mut ids.restore_life),
+            (Activation::Recharge, &mut ids.recharge),
+        ];
+        let mut next_id = 0;
+        let expected = fields.map(|(activation, field)| {
+            next_id += 1;
+            *field = next_id;
+            (activation, next_id)
+        });
+
+        for (activation, id) in expected {
+            assert_eq!(inventory_activation_id(&ids, activation), id, "{activation:?}");
+        }
+    }
 
     #[test]
     fn pack_adapters_pass_book_quantities_wand_charges_and_digging_skill() {
