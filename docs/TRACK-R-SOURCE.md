@@ -59,7 +59,7 @@ evidence establish which paths are covered.
 
 | Donor files in `borg-rs/src` | Route and responsibility |
 | --- | --- |
-| `borg_power.rs`, `borg_prepared.rs` | R7 covers equipment, pack, preparedness and restock decisions. Preserve casting-stat, spell chance and home observations. Keep reason buffers and readiness writes in the adapter. |
+| `borg_power.rs`, `borg_prepared.rs` | R7 covers equipment, pack, preparedness and restock decisions. Preserve casting-stat, spell chance and home observations. Keep reason buffers and readiness writes in the adapter. R10.1 puts the static minimum preparation route in `minimum.rs`, including when to reset readiness and when to query the casting stat. |
 | `borg_formulas.rs`, `borg_formulas_calc.rs` | User-configured formula parsing and evaluation provide the opt-in environment for `inventory_valuation.rs` and preparedness. Record variable inputs and whether execution needs an engine read. |
 | `borg_home_notice.rs`, `borg_home_power.rs` | R7 covers home score. R8 owns source counts and full, empty and item-only observations. R9 owns temporary inventory and goal writes that surround simulated trade. |
 | `borg_store.rs`, `borg_store_buy.rs`, `borg_store_sell.rs`, `borg_buy_strategy.rs` | R4/R7 cover trade quantity, price, comparison, sale pressure and shop order. Configured buying, reserve and learning choices map to `buying_strategy.rs`. R8 owns shop and home observations. R9 owns settlement and command execution. |

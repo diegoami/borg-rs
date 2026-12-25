@@ -19,6 +19,25 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class MinimumRouteDonorTests(unittest.TestCase):
+    def test_minimum_route_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-prepared.c").read_text()
+        start = c.index("static const char *borg_prepared_aux")
+        early = c.index("/*** Essential Items for Level 1 ***/", start)
+        late = c.index("/* ready for level 20 */", early)
+        end = c.index("if (borg.trait[BI_DEX] < 7)", late)
+        rust = (root / "borg-rs/src/track_r/minimum.rs").read_text()
+        donor = rust.split("    fn donor_route(", 1)[1].split("    #[test]", 1)[0]
+        for label, source, expected in (
+            ("C entry", c[start:early], "a63344611804a2c57fbf7ad500821be71398efdb6b87324b6cd46f138bce82bd"),
+            ("C late transition", c[late:end], "50a2fd546fdf1127296f72d3a2b3ad361f1aba7a6e42f5320ac4c166f6b584df"),
+            ("Rust donor", donor, "f916b250ff0fa7a216d1bdad6063f4300159313638affa216f3b7929a13ecf9e"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class SwapItemFlagsDonorTests(unittest.TestCase):
     def test_swap_flag_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

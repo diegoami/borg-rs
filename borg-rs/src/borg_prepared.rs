@@ -162,22 +162,29 @@ fn line_index(lines: &[DepthLine], r: *const CStr) -> usize {
 /// Determine if the Borg meets the "minimum" requirements for a level
 /// (`borg_prepared_aux`).
 fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
-    if -1 == st.borg.ready_morgoth {
-        st.borg.ready_morgoth = 0;
-    }
-    if st.borg.tr(BI_KING) != 0 {
-        st.borg.ready_morgoth = 1;
-        return None;
-    }
+    minimum_with_spell_stat(st, depth, borg_spell_stat)
+}
 
-    // Always ready for the town
-    if depth == 0 {
-        return None;
-    }
+fn minimum_with_spell_stat(
+    st: &mut BorgState,
+    depth: i32,
+    spell_stat: impl FnOnce() -> i32,
+) -> Option<&'static str> {
+    track_r::minimum_route(
+        st,
+        depth,
+        |st| st.borg.ready_morgoth,
+        |st, value| st.borg.ready_morgoth = value,
+        |st| st.borg.tr(BI_KING) != 0,
+        |st| read_early_minimum(st, depth),
+        |st, risky| read_late_minimum(st, depth, risky, spell_stat),
+    )
+}
 
+fn read_early_minimum(st: &BorgState, depth: i32) -> EarlyMinimum {
     let b = &st.borg;
     let risky = st.cfg(BORG_PLAYS_RISKY) != 0;
-    let early = EarlyMinimum {
+    EarlyMinimum {
         depth,
         current_depth: b.tr(BI_CDEPTH),
         class: b.tr(BI_CLASS),
@@ -202,16 +209,20 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         cold: b.tr(BI_RCOLD),
         electricity: b.tr(BI_RELEC),
         strength: b.tr(BI_STR),
-    };
-    let reason = track_r::minimum_early(early);
-    if reason.is_some() || depth <= 20 {
-        return reason;
     }
+}
 
+fn read_late_minimum(
+    st: &BorgState,
+    depth: i32,
+    risky: bool,
+    spell_stat: impl FnOnce() -> i32,
+) -> LateMinimum {
+    let b = &st.borg;
     // Only the deeper checks consult the engine's casting stat.
-    let spell_stat = borg_spell_stat();
+    let spell_stat = spell_stat();
     let casting_stat = (spell_stat != -1).then(|| b.trait_[(BI_STR as i32 + spell_stat) as usize]);
-    let late = LateMinimum {
+    LateMinimum {
         depth,
         class: b.tr(BI_CLASS),
         level: b.tr(BI_MAXCLEVEL),
@@ -238,8 +249,7 @@ fn borg_prepared_aux(st: &mut BorgState, depth: i32) -> Option<&'static str> {
         speed: b.tr(BI_SPEED),
         hold_life: b.tr(BI_SHLIFE) != 0,
         telepathy: b.tr(BI_ESP) != 0,
-    };
-    track_r::minimum_late(late)
+    }
 }
 
 /// Determine if the Borg is "prepared" for the given level
@@ -459,4 +469,41 @@ pub fn borg_must_return_to_town(st: &mut BorgState) -> Option<Reason> {
 
     // need to return to town if restock is needed
     borg_restock(st, depth)
+}
+
+#[cfg(test)]
+mod minimum_tests {
+    use super::*;
+    use crate::borg_headers::{borg_h::BORG_MAX_SETTINGS, borg_trait_h::BI_MAX};
+
+    #[test]
+    fn minimum_adapter_reads_the_casting_stat_only_after_early_checks() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.core.cfg = vec![0; BORG_MAX_SETTINGS as usize];
+        st.borg.ready_morgoth = -1;
+        let unexpected = || panic!("casting stat read before late minimum checks");
+        assert_eq!(minimum_with_spell_stat(&mut st, 0, unexpected), None);
+        assert_eq!(st.borg.ready_morgoth, 0);
+        st.borg.trait_[BI_KING as usize] = 1;
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, unexpected), None);
+        assert_eq!(st.borg.ready_morgoth, 1);
+        st.borg.trait_[BI_KING as usize] = 0;
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, unexpected), Some("1 Lite"));
+
+        for (id, value) in [
+            (BI_LIGHT, 2), (BI_FOOD, 5), (BI_MAXCLEVEL, 50), (BI_MAXHP, 500),
+            (BI_RECALL, 1), (BI_ATELEPORT, 2), (BI_SINV, 1), (BI_FRACT, 1),
+            (BI_SRFIRE, 1), (BI_RACID, 1), (BI_RCOLD, 1), (BI_STR, 10),
+            (BI_DEX, 10), (BI_CON, 10),
+        ] {
+            st.borg.trait_[id as usize] = value;
+        }
+        st.borg.trait_[BI_STR as usize + 1] = 6;
+        assert_eq!(minimum_with_spell_stat(&mut st, 20, unexpected), None);
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, || 1), Some("low spell stat"));
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, || -1), None);
+        st.borg.trait_[BI_STR as usize + 1] = 7;
+        assert_eq!(minimum_with_spell_stat(&mut st, 21, || 1), None);
+    }
 }

@@ -525,6 +525,7 @@ enum Entry {
     NoticeEncumbrance,
     NoticeFinalFightStock,
     SwapItemFlags,
+    MinimumRoute,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -906,6 +907,7 @@ const ENTRIES: &[Entry] = &[
     Entry::NoticeEncumbrance,
     Entry::NoticeFinalFightStock,
     Entry::SwapItemFlags,
+    Entry::MinimumRoute,
 ];
 
 impl Entry {
@@ -1289,6 +1291,7 @@ impl Entry {
             Self::NoticeEncumbrance => "notice_encumbrance",
             Self::NoticeFinalFightStock => "notice_final_fight_stock",
             Self::SwapItemFlags => "swap_item_flags",
+            Self::MinimumRoute => "minimum_route",
         }
     }
 }
@@ -1767,6 +1770,20 @@ pub(crate) fn preparation_check(
     input: prepared::PreparationCheck,
 ) -> bool {
     decide(Entry::Preparation, || input.applies())
+}
+
+pub(crate) fn minimum_route<S>(
+    state: &mut S,
+    depth: i32,
+    ready_morgoth: impl FnOnce(&S) -> i32,
+    write_ready: impl FnMut(&mut S, i32),
+    king: impl FnOnce(&S) -> bool,
+    early: impl FnOnce(&S) -> minimum::EarlyMinimum,
+    late: impl FnOnce(&S, bool) -> minimum::LateMinimum,
+) -> Option<&'static str> {
+    decide(Entry::MinimumRoute, || {
+        minimum::run(state, depth, ready_morgoth, write_ready, king, early, late)
+    })
 }
 
 pub(crate) fn minimum_early(

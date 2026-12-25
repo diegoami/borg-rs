@@ -96,6 +96,7 @@ ENTRIES = (
     "inventory_oil_ammo", "inventory_supply_needs",
     "notice_swap_resistances", "notice_encumbrance", "notice_final_fight_stock",
     "swap_item_flags",
+    "minimum_route",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -110,6 +111,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "inventory_oil_ammo", "inventory_supply_needs",
     "notice_swap_resistances", "notice_encumbrance", "notice_final_fight_stock",
     "swap_item_flags",
+    "minimum_route",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
