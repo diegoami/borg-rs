@@ -199,6 +199,9 @@ jobs:
               covered = {entry for entry, calls in counts.items() if calls}
               if not covered:
                   raise ValueError(f"{path}: full route did not reach any typed policy entries")
+              missing_capabilities = {"inventory_utility_capabilities", "inventory_safety_capabilities"} - covered
+              if missing_capabilities:
+                  raise ValueError(f"{path}: full route did not reach {', '.join(sorted(missing_capabilities))}")
               if "inventory_food" not in covered:
                   raise ValueError(f"{path}: full route did not reach inventory_food")
               reached.update(covered)

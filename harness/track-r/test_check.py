@@ -19,6 +19,22 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class InventoryCapabilityDonorTests(unittest.TestCase):
+    def test_inventory_capability_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index('    /* Handle "satisfy hunger" -> infinite food */')
+        end = c.index("    /*** Process the Needs ***/", start)
+        rust = (root / "borg-rs/src/track_r/inventory_capabilities.rs").read_text()
+        donor = rust.split("    fn donor(", 1)[1].split("    fn trace(", 1)[0]
+        self.assertEqual(sha256("".join(c[start:end].split()).encode()).hexdigest(),
+                         "e5ba26970527609e55128a8f5a1b40d6402b0c50ddb08b1e0dcf3e7c918ff385",
+                         "C inventory capability reference changed")
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "3816ffdb38fbd4b3117590a145c5d42b53c11c6a439659c9065d8932fdfe66a3",
+                         "Rust inventory capability reference changed")
+
+
 class InventoryPackDonorTests(unittest.TestCase):
     def test_inventory_pack_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]
