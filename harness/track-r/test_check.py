@@ -19,6 +19,25 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class InventoryCloseoutDonorTests(unittest.TestCase):
+    def test_inventory_closeout_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        oil = c.index("    /* flasks of oil are ammo")
+        spells = c.index("    /*** Process the Spells and Prayers ***/", oil)
+        needs = c.index("    /*** Process the Needs ***/", spells)
+        end = c.index("\n}", needs)
+        rust = (root / "borg-rs/src/track_r/inventory_closeout.rs").read_text()
+        donor = rust.split("    fn donor_oil(", 1)[1].split("    #[test]", 1)[0]
+        for label, source, expected in (
+            ("C oil ammo", c[oil:spells], "1550a2206b9f1ce38104d59cb6ce634f4064b7dfa562230c8a4d62bd58984001"),
+            ("C needs", c[needs:end], "35075e2b1111ef7850a60b34ea6735ba0c333b71b125082f08e73decc2fbb085"),
+            ("Rust closeout", donor, "e1f79de26b8556271a34668e3b3510510718da9588955334ba1005f5589d2897"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class InventoryCapabilityDonorTests(unittest.TestCase):
     def test_inventory_capability_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]
