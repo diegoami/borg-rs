@@ -143,6 +143,7 @@ pub(crate) mod inventory_pack_supplies;
 pub(crate) mod inventory_capabilities;
 pub(crate) mod inventory_closeout;
 pub(crate) mod notice_closeout;
+pub(crate) mod equipment_attributes;
 pub(crate) mod swap_item_flags;
 
 #[derive(Clone, Copy)]
@@ -526,6 +527,10 @@ enum Entry {
     NoticeFinalFightStock,
     SwapItemFlags,
     MinimumRoute,
+    EquipmentCursePenalties,
+    EquipmentStatProjection,
+    EquipmentHpAdjustment,
+    EquipmentSpellAdjustments,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -908,6 +913,10 @@ const ENTRIES: &[Entry] = &[
     Entry::NoticeFinalFightStock,
     Entry::SwapItemFlags,
     Entry::MinimumRoute,
+    Entry::EquipmentCursePenalties,
+    Entry::EquipmentStatProjection,
+    Entry::EquipmentHpAdjustment,
+    Entry::EquipmentSpellAdjustments,
 ];
 
 impl Entry {
@@ -1292,6 +1301,10 @@ impl Entry {
             Self::NoticeFinalFightStock => "notice_final_fight_stock",
             Self::SwapItemFlags => "swap_item_flags",
             Self::MinimumRoute => "minimum_route",
+            Self::EquipmentCursePenalties => "equipment_curse_penalties",
+            Self::EquipmentStatProjection => "equipment_stat_projection",
+            Self::EquipmentHpAdjustment => "equipment_hp_adjustment",
+            Self::EquipmentSpellAdjustments => "equipment_spell_adjustments",
         }
     }
 }
@@ -3208,6 +3221,42 @@ pub(crate) fn swap_item_flags(
     item: &crate::borg_headers::borg_item_h::borg_item,
 ) {
     decide(Entry::SwapItemFlags, || swap_item_flags::apply(flags, item, PATCHED_V17));
+}
+
+pub(crate) fn equipment_curse_penalties<S>(
+    state: &mut S,
+    read: impl FnMut(&S, u32) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::EquipmentCursePenalties, || {
+        equipment_attributes::apply_curse_penalties(state, read, write)
+    })
+}
+
+pub(crate) fn equipment_stat_projection(
+    current: i32,
+    equipment: i32,
+    race: i32,
+    class: i32,
+    modify: impl FnOnce(i32, i32) -> i32,
+) -> equipment_attributes::Stat {
+    decide(Entry::EquipmentStatProjection, || {
+        equipment_attributes::stat_projection(current, equipment, race, class, modify)
+    })
+}
+
+pub(crate) fn equipment_hp_adjustment(base_hp: i32, index: i32, level: i32) -> i32 {
+    decide(Entry::EquipmentHpAdjustment, || equipment_attributes::hp_adjustment(base_hp, index, level))
+}
+
+pub(crate) fn equipment_spell_adjustments(
+    index: i32,
+    level: i32,
+    spell_first: i32,
+) -> equipment_attributes::SpellAdjustments {
+    decide(Entry::EquipmentSpellAdjustments, || {
+        equipment_attributes::spell_adjustments(index, level, spell_first)
+    })
 }
 
 pub(crate) fn inventory_books(
