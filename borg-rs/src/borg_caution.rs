@@ -28,7 +28,7 @@ use crate::borg_flow_stairs::{
     borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells, StairFlowCommit,
 };
 use crate::borg_inventory::borg_slot;
-use crate::borg_execute::{borg_execute, Command};
+use crate::borg_execute::{borg_execute, borg_record, Command, Record};
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_item_use::{
     borg_activate_failure, borg_activate_item, borg_eat, borg_eat_food_any, borg_eat_unknown,
@@ -491,6 +491,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     /*** Stairs ***/
 
     let avoidance = i32::from(st.borg.avoidance);
+    let (mut stair_less, mut stair_more) = (st.borg.stair_less, st.borg.stair_more);
     // Leaving or Fleeing, take stairs
     if st.borg.goal.leaving
         || st.borg.goal.fleeing
@@ -499,11 +500,13 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             && on_upstair)
     // danger and standing on stair
     {
-        choose_stairs(st, pos_danger);
+        (stair_less, stair_more) = choose_stairs(st, pos_danger);
+        borg_record(&st.cmds, Record::StairLess(stair_less));
+        borg_record(&st.cmds, Record::StairMore(stair_more));
     }
 
     // Take stairs up
-    if st.borg.stair_less && !st.game.opt(OPT_birth_force_descend) {
+    if stair_less && !st.game.opt(OPT_birth_force_descend) {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_LESS || on_upstair {
             // Log it
@@ -518,7 +521,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     }
 
     // Take stairs down
-    if st.borg.stair_more && st.borg.goal.recalling == 0 {
+    if stair_more && st.borg.goal.recalling == 0 {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_MORE || on_dnstair {
             if borg_prep_leave_level_spells(st) {
@@ -774,12 +777,13 @@ fn note_with_reason(log: &crate::borg_io::NoteLog, prefix: &[u8], reason: Option
 }
 
 /// Decide which stairs to take when leaving or fleeing (the body of the
-/// "Leaving or Fleeing, take stairs" test of `borg_caution`): sets
-/// `borg.stair_less` / `borg.stair_more`.
-fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
+/// "Leaving or Fleeing, take stairs" test of `borg_caution`).
+/// The caller uses the requests immediately and records them for the next check.
+fn choose_stairs(st: &mut BorgState, pos_danger: i32) -> (bool, bool) {
+    let (mut stair_less, mut stair_more) = (st.borg.stair_less, st.borg.stair_more);
     let force_descend = st.game.opt(OPT_birth_force_descend);
     if st.borg.ready_morgoth == 0 && st.borg.tr(BI_KING) == 0 && !force_descend {
-        st.borg.stair_less = true;
+        stair_less = true;
         if st.borg.mon.scary {
             borg_note(&st.log, "# Fleeing and leaving the level. (scaryguy)");
         }
@@ -792,16 +796,16 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
     }
 
     if st.borg.mon.scary && !st.game.opt(OPT_birth_force_descend) {
-        st.borg.stair_less = true;
+        stair_less = true;
     }
 
     // Only go down if fleeing or prepared
     if st.borg.goal.fleeing {
-        st.borg.stair_more = true;
+        stair_more = true;
     }
 
     if crate::borg_prepared::borg_prepared_c(st, st.borg.tr(BI_CDEPTH) + 1).is_none() {
-        st.borg.stair_more = true;
+        stair_more = true;
     }
 
     // don't go down if we can go up and are hungry
@@ -811,7 +815,7 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
             || st.borg.tr(BI_ISWEAK) != 0
             || st.borg.tr(BI_FOOD) < 2)
     {
-        st.borg.stair_more = false;
+        stair_more = false;
     }
 
     // If I need to sell crap, then don't go down if I can go up
@@ -821,18 +825,19 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
         && st.borg.tr(BI_GOLD) < 25000
         && borg_count_sell(st) >= 13
     {
-        st.borg.stair_more = false;
+        stair_more = false;
     }
 
     // Its ok to go one level deep if evading scary guy
     if st.borg.mon.scary {
-        st.borg.stair_more = true;
+        stair_more = true;
     }
 
     // if fleeing town, then dive
     if st.borg.tr(BI_CDEPTH) == 0 {
-        st.borg.stair_more = true;
+        stair_more = true;
     }
+    (stair_less, stair_more)
 }
 
 /// Buy time while waiting for recall in danger: mana, phase door, cure
@@ -892,6 +897,47 @@ mod engine_free_tests {
     //! Caution runs without the engine (Track O, O7): no engine is linked
     //! into the tests (`engine_free.rs`), so a call into it would abort.
     use crate::borg_execute::Command;
+
+    #[test]
+    fn caution_uses_readiness_before_preparedness_and_scary_overrides_hunger() {
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_GOLD};
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.ready_morgoth = -1;
+        st.borg.trait_[BI_FOOD as usize] = 1;
+        st.borg.trait_[BI_GOLD as usize] = 25_000;
+        st.stairs.less.num = 1;
+
+        assert_eq!(super::choose_stairs(&mut st, 0), (false, false));
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert_eq!(super::choose_stairs(&mut st, 0), (true, false));
+
+        st.borg.mon.scary = true;
+        assert_eq!(super::choose_stairs(&mut st, 0), (true, true));
+        assert!(!st.borg.stair_less && !st.borg.stair_more);
+    }
+
+    #[test]
+    fn caution_uses_a_new_ascent_request_in_the_same_check() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.goal.set_leaving(true);
+        st.borg.ready_morgoth = 0;
+        st.cave.grid_mut(st.borg.c).feat = super::FEAT_LESS as u8;
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        assert!(super::borg_caution(&mut st, &mut rng));
+        assert_eq!(st.cmds.recorded(), [Command::GoUp]);
+        assert!(!st.borg.stair_less);
+        assert!(st.cmds.records().contains(&Record::StairLess(true)));
+        crate::borg_execute::apply_records(&mut st);
+        assert!(st.borg.stair_less);
+    }
 
     #[test]
     fn caution_lets_an_unhurt_warrior_in_an_empty_room_go_on() {

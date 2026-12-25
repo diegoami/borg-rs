@@ -745,6 +745,34 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn power_dive_clears_the_descent_request_when_the_sale_hold_applies() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "power_dive").unwrap();
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        for slot in 0..13 {
+            crate::test_state::carry(&mut st, slot, crate::test_tables::KIND_CLW, 10, "Cure Light Wounds");
+            st.items.items[slot].value = 1000;
+        }
+        crate::test_state::snapshot(&mut st);
+        crate::test_state::think_before_dungeon(&mut st);
+        st.borg.stair_more = true;
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        let super::Run::Draws(decide) = check.run else {
+            panic!("power_dive must use the drawing runner");
+        };
+        assert!(!decide(&mut st, &mut rng));
+        assert_eq!(st.cmds.records(), [Record::StairMore(true), Record::StairMore(false)]);
+        crate::borg_execute::apply_records(&mut st);
+        assert!(!st.borg.stair_more);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(rng.value, 7);
+    }
+
+    #[test]
     fn the_final_down_stair_flows_commit_at_the_check_boundary() {
         use crate::borg_execute::Record;
         use crate::borg_flow_take::BorgTake;
@@ -857,7 +885,17 @@ mod engine_free_tests {
                 let mut pending_rng = crate::rng::QuickRng { value: 0 };
                 assert_eq!(decide(&mut pending, &mut pending_rng), acted, "{name}");
                 assert_eq!(pending.flow.data_flow[30][52], 255, "{name}");
-                assert!(matches!(pending.cmds.records().first(),
+                let stair_requests: &[Record] = match name {
+                    "flee_level" => &[Record::StairMore(true), Record::StairLess(true)],
+                    "leave_level_goal" => &[Record::StairLess(true), Record::StairMore(true)],
+                    "power_dive" => &[Record::StairMore(true)],
+                    _ => &[],
+                };
+                let records = pending.cmds.records();
+                let (requests, flow_records) = records.split_at(stair_requests.len());
+                assert_eq!(requests, stair_requests, "{name}");
+                assert!(!pending.borg.stair_less && !pending.borg.stair_more, "{name}");
+                assert!(matches!(flow_records.first(),
                     Some(Record::FlowCommit { costs, kind })
                         if *kind == goal as i16 && costs[30][50] == 2 && costs[30][52] == 0
                 ), "{name}");
@@ -871,7 +909,7 @@ mod engine_free_tests {
                     } else {
                         Record::ForgetTake(1)
                     };
-                    assert_eq!(pending.cmds.records()[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
+                    assert_eq!(flow_records[1..], [Record::Goal(GoalChange::Aim(east)), last], "{name}");
                     let notes = pending.log.pending();
                     assert_eq!(notes.iter().any(|note| note.starts_with("# Walking onto and deleting a '")), !refused, "{name}");
                     assert_eq!(notes.iter().any(|note| note.starts_with("# Forgetting an object '")), !refused && verbose, "{name}");
@@ -881,6 +919,8 @@ mod engine_free_tests {
                 let mut rng = crate::rng::QuickRng { value: 0 };
                 assert_eq!(check.run.call(&mut deferred, &mut rng, &mut Recorded::default()), acted, "{name}");
                 assert!(deferred.cmds.records().is_empty());
+                assert_eq!(deferred.borg.stair_less, matches!(name, "flee_level" | "leave_level_goal"), "{name}");
+                assert_eq!(deferred.borg.stair_more, name != "broke_in_town", "{name}");
                 assert!(deferred.flow.data_flow == immediate.flow.data_flow);
                 assert_eq!(deferred.borg.goal.g, east);
                 assert_eq!(deferred.borg.goal.g, immediate.borg.goal.g);
