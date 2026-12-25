@@ -19,6 +19,31 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class InventoryPackDonorTests(unittest.TestCase):
+    def test_inventory_pack_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        books = c.index("        case TV_MAGIC_BOOK:", c.index("/* Analyze the item */"))
+        food = c.index("        /* Food */", books)
+        rods = c.index("        case TV_ROD:", food)
+        flasks = c.index("        /* Flasks */", rods)
+        fuel = c.index("        case TV_FLASK:", flasks)
+        oil_ammo = c.index("    /* flasks of oil are ammo", fuel)
+        devices = (root / "borg-rs/src/track_r/inventory_devices.rs").read_text()
+        supplies = (root / "borg-rs/src/track_r/inventory_pack_supplies.rs").read_text()
+        for label, source, expected in (
+            ("C devices", c[rods:flasks], "cba84b9fd59b41eb42dffc7ab7e068298ea30fcb56e4942e38509230711c23ed"),
+            ("C books and supplies", c[books:food] + c[fuel:oil_ammo],
+             "9705fbb579d3322816e6fe59d3a0b10435aeae799bc3ea6e8b75e21bb1935a01"),
+            ("Rust devices", devices.split("    fn donor_rod(", 1)[1].split("    fn trace_inputs(", 1)[0],
+             "6f6a6b0c84ac0f5a6043e2c879b883ab618f451404a1a5b76e2efddb892e968b"),
+            ("Rust supplies", supplies.split("    fn donor_book(", 1)[1].split("    fn trace_supply_inputs(", 1)[0],
+             "3fc96d58cd96201d9baa1b6968cc5b12aa3778c338538205a16ac7d953dfe32b"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class InventoryScrollsDonorTests(unittest.TestCase):
     def test_inventory_scrolls_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

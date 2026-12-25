@@ -67,7 +67,9 @@ retain fresh fixed-suite, saved-replay and Zoo evidence.
 
 Patched parity requires food coverage in each replay that emits a receipt. Scroll
 and potion coverage is required across each suite because individual fixtures
-can lack those item types. Receipts count entry calls. The donor tests compare
+can lack those item types. The full suite requires wand, staff, book, fuel,
+and digger coverage. The options suite requires rod coverage. Receipts count
+entry calls. The donor tests compare
 ordered Rust operations and pin the Rust transcription and C source independently.
 The scroll dispatcher test exercises stack quantities through the real trait array.
 

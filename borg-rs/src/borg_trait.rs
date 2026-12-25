@@ -1096,6 +1096,38 @@ fn notice_pack_scroll(st: &mut BorgState, item: &borg_item, remove_hunger: &mut 
     );
 }
 
+fn notice_pack_book(
+    st: &mut BorgState,
+    item: &borg_item,
+    can_browse: impl FnOnce(usize) -> bool,
+    book_index: impl FnOnce(i32) -> i32,
+) {
+    crate::track_r::inventory_books(
+        &mut st.borg.amt_book,
+        i32::from(item.iqty),
+        || can_browse(item.kind as usize),
+        || book_index(i32::from(item.sval)),
+    );
+}
+
+fn notice_pack_wand(st: &mut BorgState, item: &borg_item) {
+    let mut traits = Traits(&mut st.borg.trait_);
+    crate::track_r::inventory_wands(
+        &mut traits,
+        &st.item_val,
+        i32::from(item.sval),
+        i32::from(item.pval),
+        |traits| traits[BI_MAXDEPTH],
+        |traits, write| traits.apply_write(write),
+    );
+}
+
+fn notice_pack_digger(st: &mut BorgState, item: &borg_item) {
+    if let Some(write) = crate::track_r::inventory_diggers(item, || t(st, BI_DIG)) {
+        tr(st).apply_write(write);
+    }
+}
+
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
 fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
@@ -1109,12 +1141,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     match tval {
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
-            crate::track_r::inventory_books(
-                &mut st.borg.amt_book,
-                iqty,
-                || engine::obj_kind_can_browse(item.kind as usize),
-                || borg_get_book_num(sval),
-            );
+            notice_pack_book(st, item, engine::obj_kind_can_browse, borg_get_book_num);
         }
 
         /* Food */
@@ -1156,14 +1183,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
         }
 
         /* Wands */
-        TV_WAND => {
-            let mut traits = Traits(&mut st.borg.trait_);
-            crate::track_r::inventory_wands(
-                &mut traits, &st.item_val, sval, pval,
-                |traits| traits[BI_MAXDEPTH],
-                |traits, write| traits.apply_write(write),
-            );
-        }
+        TV_WAND => notice_pack_wand(st, item),
 
         /* Staves */
         TV_STAFF => {
@@ -1197,11 +1217,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
         }
 
         /* Shovels and such */
-        TV_DIGGING => {
-            if let Some(write) = crate::track_r::inventory_diggers(item, || t(st, BI_DIG)) {
-                tr(st).apply_write(write);
-            }
-        }
+        TV_DIGGING => notice_pack_digger(st, item),
 
         _ => {}
     }
@@ -1940,6 +1956,33 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn pack_adapters_pass_book_quantities_wand_charges_and_digging_skill() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        let mut item = blank_item();
+        item.iqty = 4;
+        item.pval = 9;
+        item.sval = 2;
+        item.kind = 5;
+
+        notice_pack_book(&mut st, &item, |kind| kind == 5, |sval| sval);
+        assert_eq!(st.borg.amt_book[2], 4);
+
+        st.item_val.sv_wand_teleport_away = 2;
+        notice_pack_wand(&mut st, &item);
+        assert_eq!(t(&st, BI_ATPORTOTHER), 9);
+
+        item.value = 1;
+        tr(&mut st)[BI_ASPEED] = 110;
+        tr(&mut st)[BI_DIG] = 9;
+        notice_pack_digger(&mut st, &item);
+        assert_eq!(t(&st, BI_ADIGGER), 0);
+        tr(&mut st)[BI_DIG] = 10;
+        notice_pack_digger(&mut st, &item);
+        assert_eq!(t(&st, BI_ADIGGER), 4);
+    }
 
     #[test]
     fn notice_pack_scroll_counts_stacks() {

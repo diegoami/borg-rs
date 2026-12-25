@@ -207,7 +207,8 @@ jobs:
           if suite in ("full", "options"):
               required.add("ammo_enchantments")
           if suite == "full":
-              required.update({"inventory_wands", "inventory_staves", "inventory_books", "inventory_fuel"})
+              required.update({"inventory_wands", "inventory_staves", "inventory_books", "inventory_fuel",
+                               "inventory_diggers"})
           if suite == "options":
               required.add("inventory_rods")
           missing = required - reached

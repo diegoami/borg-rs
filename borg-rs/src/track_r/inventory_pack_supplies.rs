@@ -49,6 +49,100 @@ mod tests {
     use super::*;
     use crate::borg_item::blank_item;
 
+    // Inline Rust at c15dc3ba with the original scalar inputs supplied by the test.
+    fn donor_book(counts: &mut [i16], quantity: i32, browse: bool, book: usize) {
+        if !browse {
+            return;
+        }
+        counts[book] = (i32::from(counts[book]) + quantity) as i16;
+    }
+
+    fn donor_fuel(oil: bool, subtype: i32, item: &BorgItem, equipped: &BorgItem) -> Option<Write> {
+        if oil {
+            if i32::from(equipped.sval) == subtype {
+                return Some(Write::Add(BI_AFUEL, i32::from(item.iqty)));
+            }
+        } else if (i32::from(item.sval) == subtype && item.timeout >= 1)
+            && i32::from(equipped.sval) == subtype
+            && equipped.iqty != 0
+        {
+            return Some(Write::Add(BI_AFUEL, i32::from(item.iqty)));
+        }
+        None
+    }
+
+    fn donor_digger(item: &BorgItem, digging: i32) -> Option<Write> {
+        if item.value <= 0 {
+            return None;
+        }
+        if item.cursed {
+            return None;
+        }
+        if digging < 10 {
+            return None;
+        }
+        Some(Write::Add(BI_ADIGGER, i32::from(item.iqty)))
+    }
+
+    fn trace_supply_inputs(kind: u8, qty: u8, timeout: i16, cursed: bool, value: i32) -> BorgItem {
+        let mut item = blank_item();
+        item.sval = kind;
+        item.iqty = qty;
+        item.timeout = timeout;
+        item.cursed = cursed;
+        item.value = value;
+        item
+    }
+
+    #[test]
+    fn pack_supplies_match_the_inline_donor() {
+        for quantity in [0, 1, 7, 255] {
+            for browse in [false, true] {
+                for index in 0..3 {
+                    let mut expected = [17, i16::MAX, i16::MIN];
+                    let mut actual = expected;
+                    donor_book(&mut expected, quantity, browse, index);
+                    books(&mut actual, quantity, || browse, || index as i32);
+                    assert_eq!(actual, expected);
+                }
+            }
+            for sval in [3, 4] {
+                for timeout in [-1, 0, 1] {
+                    let item = trace_supply_inputs(sval, quantity as u8, timeout, false, 1);
+                    for equipped_sval in [3, 4] {
+                        for equipped_quantity in [0, 1] {
+                            let equipped =
+                                trace_supply_inputs(equipped_sval, equipped_quantity, 0, false, 0);
+                            assert_eq!(
+                                fuel(Fuel::Oil { lantern_sval: 4 }, &equipped, quantity),
+                                donor_fuel(true, 4, &item, &equipped)
+                            );
+                            assert_eq!(
+                                fuel(
+                                    Fuel::Torch {
+                                        torch_sval: 4,
+                                        item: &item
+                                    },
+                                    &equipped,
+                                    quantity
+                                ),
+                                donor_fuel(false, 4, &item, &equipped)
+                            );
+                        }
+                    }
+                }
+            }
+            for value in [-1, 0, 1] {
+                for cursed in [false, true] {
+                    let item = trace_supply_inputs(0, quantity as u8, 0, cursed, value);
+                    for skill in [9, 10, 11] {
+                        assert_eq!(digger(&item, || skill), donor_digger(&item, skill));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn book_count_skips_unbrowsable_books_and_preserves_wrapping() {
         let mut counts = [i16::MAX, 17];
