@@ -6,7 +6,8 @@ vanilla build (`--features vanilla-angband`, pristine upstream Angband). This
 lane builds them the way releases are built, with `BORG_IMPL=rust
 harness/build.sh` on the vendored engine, so it plays the default (patched)
 Borg. It runs one of the patched suites in each arm and requires harness/diff
-to find every run identical on keys, messages and state.
+to find every run identical on keys, messages, state, and summary fields
+including the Borg and game RNGs.
 
     patched.py DONOR_SRC CANDIDATE_SRC OUTPUT --suite smoke|full|options
     patched.py DONOR_SRC CANDIDATE_SRC OUTPUT --negative-control

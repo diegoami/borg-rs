@@ -745,6 +745,59 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn leave_level_runs_the_sale_hold_only_after_the_up_stair_attempts() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_types::Dir;
+        use crate::headers::list_terrain_h::FEAT_LESS;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "leave_level_goal").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("leave_level_goal must use the drawing runner");
+        };
+        for path in ["continue", "up", "fall through"] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+            for slot in 0..13 {
+                crate::test_state::carry(&mut st, slot, crate::test_tables::KIND_CLW, 10, "Cure Light Wounds");
+                st.items.items[slot].value = 1000;
+            }
+            crate::test_state::snapshot(&mut st);
+            crate::test_state::think_before_dungeon(&mut st);
+            st.borg.ready_morgoth = 0;
+            st.borg.goal.set_leaving(true);
+            if path == "continue" {
+                st.borg.goal.flow(super::GOAL_FLEE as i16);
+                st.flow.data_flow[30][50] = 1;
+                st.flow.data_flow[30][51] = 0;
+            } else if path == "up" {
+                st.stairs.less.num = 1;
+                st.stairs.less.x[0] = east.x;
+                st.stairs.less.y[0] = east.y;
+                st.cave.grid_mut(east).feat = FEAT_LESS as u8;
+            }
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            let moved = path != "fall through";
+            assert_eq!(decide(&mut st, &mut rng), moved, "{path}");
+            let requests: Vec<_> = st.cmds.records().into_iter()
+                .filter(|record| matches!(record, Record::StairLess(_) | Record::StairMore(_)))
+                .collect();
+            let mut expected = vec![Record::StairLess(true), Record::StairMore(true)];
+            if !moved {
+                expected.push(Record::StairMore(false));
+            }
+            assert_eq!(requests, expected, "{path}");
+            crate::borg_execute::apply_records(&mut st);
+            assert!(st.borg.stair_less, "{path}");
+            assert_eq!(st.borg.stair_more, moved, "{path}");
+            assert_eq!(st.cmds.recorded(), moved.then_some(Command::Move(Dir(6))).as_slice(), "{path}");
+            assert_eq!(rng.value, 7, "{path}");
+        }
+    }
+
+    #[test]
     fn power_dive_clears_the_descent_request_when_the_sale_hold_applies() {
         use crate::borg_execute::Record;
         use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
@@ -768,6 +821,63 @@ mod engine_free_tests {
         assert_eq!(st.cmds.records(), [Record::StairMore(true), Record::StairMore(false)]);
         crate::borg_execute::apply_records(&mut st);
         assert!(!st.borg.stair_more);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(rng.value, 7);
+    }
+
+    #[test]
+    fn flee_level_publishes_both_stair_requests_on_early_success() {
+        use crate::borg_execute::Record;
+        use crate::borg_types::Dir;
+        use crate::headers::list_terrain_h::FEAT_LESS;
+        use crate::headers::z_type_h::loc;
+
+        let east = loc { x: 51, y: 30 };
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "flee_level").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("flee_level must use the drawing runner");
+        };
+        for path in ["continue", "any stair", "up"] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.goal.set_fleeing(true);
+            if path == "continue" {
+                st.borg.goal.flow(super::GOAL_FLEE as i16);
+                st.flow.data_flow[30][50] = 1;
+                st.flow.data_flow[30][51] = 0;
+            } else {
+                st.borg.mon.scary = path == "any stair";
+                st.stairs.less.num = 1;
+                st.stairs.less.x[0] = east.x;
+                st.stairs.less.y[0] = east.y;
+                st.cave.grid_mut(east).feat = FEAT_LESS as u8;
+            }
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            assert!(decide(&mut st, &mut rng), "{path}");
+            assert_eq!(st.cmds.records()[..2], [Record::StairMore(true), Record::StairLess(true)], "{path}");
+            crate::borg_execute::apply_records(&mut st);
+            assert!(st.borg.stair_less && st.borg.stair_more, "{path}");
+            assert_eq!(st.cmds.recorded(), [Command::Move(Dir(6))], "{path}");
+        }
+    }
+
+    #[test]
+    fn power_dive_keeps_the_descent_request_when_no_stair_is_known() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_headers::borg_trait_h::BI_GOLD;
+
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "power_dive").unwrap();
+        let super::Run::Draws(decide) = check.run else {
+            panic!("power_dive must use the drawing runner");
+        };
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_GOLD as usize] = 25_000;
+        let mut rng = crate::rng::QuickRng { value: 7 };
+        assert!(!decide(&mut st, &mut rng));
+        assert_eq!(st.cmds.records(), [Record::StairMore(true)]);
+        crate::borg_execute::apply_records(&mut st);
+        assert!(st.borg.stair_more);
         assert!(st.cmds.recorded().is_empty());
         assert_eq!(rng.value, 7);
     }

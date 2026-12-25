@@ -920,23 +920,28 @@ mod engine_free_tests {
     }
 
     #[test]
-    fn caution_uses_a_new_ascent_request_in_the_same_check() {
+    fn caution_uses_new_stair_requests_in_the_same_check() {
         use crate::borg_execute::Record;
         use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
 
-        let mut st = crate::test_state::warrior_in_a_room();
-        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
-        st.borg.goal.set_leaving(true);
-        st.borg.ready_morgoth = 0;
-        st.cave.grid_mut(st.borg.c).feat = super::FEAT_LESS as u8;
-        let mut rng = crate::rng::QuickRng { value: 7 };
+        for (feat, command, request) in [
+            (super::FEAT_LESS, Command::GoUp, Record::StairLess(true)),
+            (super::FEAT_MORE, Command::GoDown, Record::StairMore(true)),
+        ] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+            st.borg.goal.set_leaving(true);
+            st.borg.ready_morgoth = 0;
+            st.cave.grid_mut(st.borg.c).feat = feat as u8;
+            let mut rng = crate::rng::QuickRng { value: 7 };
 
-        assert!(super::borg_caution(&mut st, &mut rng));
-        assert_eq!(st.cmds.recorded(), [Command::GoUp]);
-        assert!(!st.borg.stair_less);
-        assert!(st.cmds.records().contains(&Record::StairLess(true)));
-        crate::borg_execute::apply_records(&mut st);
-        assert!(st.borg.stair_less);
+            assert!(super::borg_caution(&mut st, &mut rng));
+            assert_eq!(st.cmds.recorded(), [command]);
+            assert!(!st.borg.stair_less && !st.borg.stair_more);
+            assert!(st.cmds.records().contains(&request));
+            crate::borg_execute::apply_records(&mut st);
+            assert!(st.borg.stair_less && st.borg.stair_more);
+        }
     }
 
     #[test]
