@@ -138,6 +138,8 @@ pub(crate) mod ammo_scan;
 pub(crate) mod inventory_food;
 pub(crate) mod inventory_potions;
 pub(crate) mod inventory_scrolls;
+pub(crate) mod inventory_devices;
+pub(crate) mod inventory_pack_supplies;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -505,6 +507,12 @@ enum Entry {
     InventoryFood,
     InventoryPotions,
     InventoryScrolls,
+    InventoryRods,
+    InventoryWands,
+    InventoryStaves,
+    InventoryBooks,
+    InventoryFuel,
+    InventoryDiggers,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -872,6 +880,12 @@ const ENTRIES: &[Entry] = &[
     Entry::InventoryFood,
     Entry::InventoryPotions,
     Entry::InventoryScrolls,
+    Entry::InventoryRods,
+    Entry::InventoryWands,
+    Entry::InventoryStaves,
+    Entry::InventoryBooks,
+    Entry::InventoryFuel,
+    Entry::InventoryDiggers,
 ];
 
 impl Entry {
@@ -1241,6 +1255,12 @@ impl Entry {
             Self::InventoryFood => "inventory_food",
             Self::InventoryPotions => "inventory_potions",
             Self::InventoryScrolls => "inventory_scrolls",
+            Self::InventoryRods => "inventory_rods",
+            Self::InventoryWands => "inventory_wands",
+            Self::InventoryStaves => "inventory_staves",
+            Self::InventoryBooks => "inventory_books",
+            Self::InventoryFuel => "inventory_fuel",
+            Self::InventoryDiggers => "inventory_diggers",
         }
     }
 }
@@ -3038,6 +3058,74 @@ pub(crate) fn equipment_vulnerabilities<S>(
     decide(Entry::EquipmentVulnerabilities, || {
         equipment_vulnerabilities::apply(state, trait_value, write)
     })
+}
+
+pub(crate) fn inventory_rods<S>(
+    state: &mut S,
+    kinds: &inventory_devices::RodSvals,
+    sval: i32,
+    quantity: i32,
+    failure: impl FnOnce(&mut S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryRods, || {
+        inventory_devices::rods(state, kinds, sval, quantity, failure, write)
+    })
+}
+
+pub(crate) fn inventory_wands<S>(
+    state: &mut S,
+    kinds: &crate::borg_item_val::ItemValState,
+    sval: i32,
+    charges: i32,
+    max_depth: impl FnMut(&S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryWands, || {
+        inventory_devices::wands(state, kinds, sval, charges, max_depth, write)
+    })
+}
+
+pub(crate) fn inventory_staves<S>(
+    state: &mut S,
+    kinds: &inventory_devices::StaffSvals,
+    sval: i32,
+    quantity: i32,
+    charges: i32,
+    failure: impl FnOnce(&mut S) -> i32,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryStaves, || {
+        inventory_devices::staves(state, kinds, sval, quantity, charges, failure, write)
+    })
+}
+
+pub(crate) fn inventory_books(
+    counts: &mut [i16],
+    quantity: i32,
+    can_browse: impl FnOnce() -> bool,
+    book_index: impl FnOnce() -> i32,
+) {
+    decide(Entry::InventoryBooks, || {
+        inventory_pack_supplies::books(counts, quantity, can_browse, book_index)
+    })
+}
+
+pub(crate) fn inventory_fuel(
+    source: inventory_pack_supplies::Fuel<'_>,
+    equipped: &crate::borg_item::BorgItem,
+    quantity: i32,
+) -> Option<equipment_traits::Write> {
+    decide(Entry::InventoryFuel, || {
+        inventory_pack_supplies::fuel(source, equipped, quantity)
+    })
+}
+
+pub(crate) fn inventory_diggers(
+    item: &crate::borg_item::BorgItem,
+    digging: impl FnOnce() -> i32,
+) -> Option<equipment_traits::Write> {
+    decide(Entry::InventoryDiggers, || inventory_pack_supplies::digger(item, digging))
 }
 
 pub(crate) fn inventory_scrolls(

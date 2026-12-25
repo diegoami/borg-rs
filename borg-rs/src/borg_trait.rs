@@ -68,13 +68,9 @@ use crate::headers::player_h::{
     STAT_MAX,
 };
 use crate::engine;
-use crate::track_r::equipment_traits::{add_i16, cursed_nonartifact, Write};
+use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
 use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
-
-/// `BORG_DIG` (borg-flow.h): the digging skill below which a digger is
-/// not worth carrying.
-const BORG_DIG: i32 = 10;
 
 /// The globals of borg-trait.c (`st.traits`).
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -1100,6 +1096,38 @@ fn notice_pack_scroll(st: &mut BorgState, item: &borg_item, remove_hunger: &mut 
     );
 }
 
+fn notice_pack_book(
+    st: &mut BorgState,
+    item: &borg_item,
+    can_browse: impl FnOnce(usize) -> bool,
+    book_index: impl FnOnce(i32) -> i32,
+) {
+    crate::track_r::inventory_books(
+        &mut st.borg.amt_book,
+        i32::from(item.iqty),
+        || can_browse(item.kind as usize),
+        || book_index(i32::from(item.sval)),
+    );
+}
+
+fn notice_pack_wand(st: &mut BorgState, item: &borg_item) {
+    let mut traits = Traits(&mut st.borg.trait_);
+    crate::track_r::inventory_wands(
+        &mut traits,
+        &st.item_val,
+        i32::from(item.sval),
+        i32::from(item.pval),
+        |traits| traits[BI_MAXDEPTH],
+        |traits, write| traits.apply_write(write),
+    );
+}
+
+fn notice_pack_digger(st: &mut BorgState, item: &borg_item) {
+    if let Some(write) = crate::track_r::inventory_diggers(item, || t(st, BI_DIG)) {
+        tr(st).apply_write(write);
+    }
+}
+
 /// One pack item of `borg_notice_inventory` (the `switch (item->tval)`).
 /// `remove_hunger` is C's local count of Remove Hunger scrolls.
 fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i32) {
@@ -1113,14 +1141,7 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     match tval {
         /* Books */
         TV_MAGIC_BOOK | TV_PRAYER_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK => {
-            /* Skip incorrect books (if we can browse this book, it is good) */
-            if !engine::obj_kind_can_browse(item.kind as usize) {
-                return;
-            }
-            /* Count the books (a book number of -1 panics where C writes
-             * out of bounds) */
-            let n = borg_get_book_num(sval);
-            add_i16(&mut st.borg.amt_book[n as usize], iqty);
+            notice_pack_book(st, item, engine::obj_kind_can_browse, borg_get_book_num);
         }
 
         /* Food */
@@ -1153,127 +1174,38 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
 
         /* Rods */
         TV_ROD => {
-            let v = rod_svals(&st.item_val);
-            /* Analyze */
-            if sval == v.recall {
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 100
-                } else {
-                    iqty
-                };
-                tr(st)[BI_RECALL] += n;
-            } else if sval == v.detection {
-                let mut t = tr(st);
-                t[BI_ADETTRAP] += iqty * 100;
-                t[BI_ADETDOOR] += iqty * 100;
-                t[BI_ADETEVIL] += iqty * 100;
-            } else if sval == v.illumination {
-                tr(st)[BI_ALITE] += iqty * 100;
-            } else if sval == v.speed {
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 100
-                } else {
-                    iqty
-                };
-                tr(st)[BI_ASPEED] += n;
-            } else if sval == v.tele_other {
-                /* Counted like a wand of teleport other */
-                tr(st)[BI_ATPORTOTHER] += iqty;
-            } else if sval == v.mapping {
-                tr(st)[BI_AMAGICMAP] += iqty * 100;
-            } else if sval == v.healing {
-                /* only +2 per rod because of long charge time. */
-                /* Don't count on it if I suck at activations */
-                let n = if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    iqty * 3
-                } else {
-                    iqty + 1
-                };
-                tr(st)[BI_AHEAL] += n;
-            } else if sval == v.light
-                || sval == v.fire_bolt
-                || sval == v.elec_bolt
-                || sval == v.cold_bolt
-                || sval == v.acid_bolt
-            {
-                tr(st)[BI_AROD1] += iqty;
-            } else if sval == v.drain_life
-                || sval == v.fire_ball
-                || sval == v.elec_ball
-                || sval == v.cold_ball
-                || sval == v.acid_ball
-            {
-                tr(st)[BI_AROD2] += iqty;
-            }
+            let kinds = crate::track_r::inventory_devices::rod_svals(&st.item_val);
+            crate::track_r::inventory_rods(
+                st, &kinds, sval, iqty,
+                |st| borg_activate_failure(st, TV_ROD as i32, sval),
+                |st, write| tr(st).apply_write(write),
+            );
         }
 
         /* Wands */
-        TV_WAND => {
-            let v = &st.item_val;
-            let mut t = Traits(&mut st.borg.trait_);
-            /* Analyze each */
-            if sval == v.sv_wand_teleport_away {
-                t[BI_ATPORTOTHER] += pval;
-            }
+        TV_WAND => notice_pack_wand(st, item),
 
-            if sval == v.sv_wand_stinking_cloud && t[BI_MAXDEPTH] < 30 {
-                t[BI_GOOD_W_CHG] += pval;
-            }
-
-            if sval == v.sv_wand_magic_missile && t[BI_MAXDEPTH] < 30 {
-                t[BI_GOOD_W_CHG] += pval;
-            }
-
-            if sval == v.sv_wand_annihilation {
-                t[BI_GOOD_W_CHG] += pval;
-            }
-        }
-
-        /* Staffs */
+        /* Staves */
         TV_STAFF => {
-            let v = &st.item_val;
-            /* Analyze */
-            if sval == v.sv_staff_teleportation {
-                tr(st)[BI_AESCAPE] += iqty;
-                if borg_activate_failure(st, tval as i32, sval) < 500 {
-                    tr(st)[BI_AESCAPE] += pval;
-                }
+            let kinds = crate::track_r::inventory_devices::staff_svals(&st.item_val);
+            crate::track_r::inventory_staves(
+                st, &kinds, sval, iqty, pval,
+                |st| borg_activate_failure(st, TV_STAFF as i32, sval),
+                |st, write| tr(st).apply_write(write),
+            );
+        }
+
+        /* Fuel */
+        TV_FLASK | TV_LIGHT => {
+            use crate::track_r::inventory_pack_supplies::Fuel;
+
+            let source = if tval == TV_FLASK {
+                Fuel::Oil { lantern_sval: st.item_val.sv_light_lantern }
             } else {
-                let mut t = Traits(&mut st.borg.trait_);
-                if sval == v.sv_staff_speed {
-                    t[BI_ASPEED] += pval;
-                } else if sval == v.sv_staff_healing {
-                    t[BI_AHEAL] += pval;
-                } else if sval == v.sv_staff_the_magi {
-                    t[BI_ASTFMAGI] += pval;
-                } else if sval == v.sv_staff_destruction {
-                    t[BI_ASTFDEST] += pval;
-                } else if sval == v.sv_staff_power {
-                    t[BI_GOOD_S_CHG] += iqty;
-                } else if sval == v.sv_staff_holiness {
-                    t[BI_GOOD_S_CHG] += iqty;
-                    t[BI_AHEAL] += pval;
-                }
-            }
-        }
-
-        /* Flasks */
-        TV_FLASK => {
-            /* Use as fuel if we equip a lantern */
-            if i32::from(st.items.items[light].sval) == st.item_val.sv_light_lantern {
-                tr(st)[BI_AFUEL] += iqty;
-            }
-        }
-
-        /* Torches */
-        TV_LIGHT => {
-            let torch = st.item_val.sv_light_torch;
-            let l = &st.items.items[light];
-            /* Use as fuel if it is a torch and we carry a torch */
-            if (sval == torch && item.timeout >= 1) && i32::from(l.sval) == torch && l.iqty != 0 {
-                tr(st)[BI_AFUEL] += iqty;
+                Fuel::Torch { torch_sval: st.item_val.sv_light_torch, item }
+            };
+            if let Some(write) = crate::track_r::inventory_fuel(source, &st.items.items[light], iqty) {
+                tr(st).apply_write(write);
             }
         }
 
@@ -1285,68 +1217,9 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
         }
 
         /* Shovels and such */
-        TV_DIGGING => {
-            /* Ignore worthless ones (including cursed) */
-            if item.value <= 0 {
-                return;
-            }
-            if item.cursed {
-                return;
-            }
-
-            /* Do not carry if weak, won't be able to dig anyway */
-            if t(st, BI_DIG) < BORG_DIG {
-                return;
-            }
-
-            tr(st)[BI_ADIGGER] += iqty;
-        }
+        TV_DIGGING => notice_pack_digger(st, item),
 
         _ => {}
-    }
-}
-
-/// The rod svals `borg_notice_inventory` compares (copied, so the state
-/// can be borrowed mutably for `borg_activate_failure` in between).
-struct RodSvals {
-    recall: i32,
-    detection: i32,
-    illumination: i32,
-    speed: i32,
-    tele_other: i32,
-    mapping: i32,
-    healing: i32,
-    light: i32,
-    fire_bolt: i32,
-    elec_bolt: i32,
-    cold_bolt: i32,
-    acid_bolt: i32,
-    drain_life: i32,
-    fire_ball: i32,
-    elec_ball: i32,
-    cold_ball: i32,
-    acid_ball: i32,
-}
-
-fn rod_svals(v: &crate::borg_item_val::ItemValState) -> RodSvals {
-    RodSvals {
-        recall: v.sv_rod_recall,
-        detection: v.sv_rod_detection,
-        illumination: v.sv_rod_illumination,
-        speed: v.sv_rod_speed,
-        tele_other: v.sv_rod_teleport_other,
-        mapping: v.sv_rod_mapping,
-        healing: v.sv_rod_healing,
-        light: v.sv_rod_light,
-        fire_bolt: v.sv_rod_fire_bolt,
-        elec_bolt: v.sv_rod_elec_bolt,
-        cold_bolt: v.sv_rod_cold_bolt,
-        acid_bolt: v.sv_rod_acid_bolt,
-        drain_life: v.sv_rod_drain_life,
-        fire_ball: v.sv_rod_fire_ball,
-        elec_ball: v.sv_rod_elec_ball,
-        cold_ball: v.sv_rod_cold_ball,
-        acid_ball: v.sv_rod_acid_ball,
     }
 }
 
@@ -2083,6 +1956,33 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn pack_adapters_pass_book_quantities_wand_charges_and_digging_skill() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        let mut item = blank_item();
+        item.iqty = 4;
+        item.pval = 9;
+        item.sval = 2;
+        item.kind = 5;
+
+        notice_pack_book(&mut st, &item, |kind| kind == 5, |sval| sval);
+        assert_eq!(st.borg.amt_book[2], 4);
+
+        st.item_val.sv_wand_teleport_away = 2;
+        notice_pack_wand(&mut st, &item);
+        assert_eq!(t(&st, BI_ATPORTOTHER), 9);
+
+        item.value = 1;
+        tr(&mut st)[BI_ASPEED] = 110;
+        tr(&mut st)[BI_DIG] = 9;
+        notice_pack_digger(&mut st, &item);
+        assert_eq!(t(&st, BI_ADIGGER), 0);
+        tr(&mut st)[BI_DIG] = 10;
+        notice_pack_digger(&mut st, &item);
+        assert_eq!(t(&st, BI_ADIGGER), 4);
+    }
 
     #[test]
     fn notice_pack_scroll_counts_stacks() {
