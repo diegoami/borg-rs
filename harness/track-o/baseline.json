@@ -766,12 +766,12 @@
       {
         "file": "borg_formulas.rs",
         "fn": "*",
-        "reason": "#482: the formula engine: a formula's range position and calculation positions in its own tables (math_section), not the game's indices; a parsed value is typed by its kind since #510. A whole-file rule: the position in the trait FormulaEnv's default method `value` cannot be named apart from `MeEnv::value` (#488 review)"
+        "reason": "#482: formula-local positions in last_index (a byte offset) and MeEnv::calculate_from_value (a position in the evaluated range)."
       },
       {
         "file": "borg_formulas_calc.rs",
         "fn": "*",
-        "reason": "#482: the formula engine: a formula's range position and calculation positions in its own tables (math_section), not the game's indices; a parsed value is typed by its kind since #510. A whole-file rule for the positions inside its functions; since the #509 re-review it covers nothing outside a function, and the trait method's declaration has its own rule (CalcEnv::calculate_from_value)"
+        "reason": "#482: the formula engine: a formula's range position and calculation positions in its own tables (math_section), not the game's indices; a parsed value is typed by its kind since #510. A whole-file rule for the positions inside its functions; since the #509 re-review it covers nothing outside a function, and the trait method's declaration has its own rule (CalcEval::calculate_from_value)"
       },
       {
         "file": "borg_formulas_calc.rs",

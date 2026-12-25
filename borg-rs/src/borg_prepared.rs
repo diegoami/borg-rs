@@ -1136,6 +1136,29 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_preparedness_preserves_the_depth_reason_index_and_bytes() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Depth Requirement\n[\ndepth(2):condition(value(trait, str) < 10);\n\
+             depth(3):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_STR as usize] = 5;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        assert_eq!(borg_prepared(&mut st, 1), None);
+        let reason = borg_prepared(&mut st, 3).unwrap();
+        assert_eq!(reason, Reason::Depth(0));
+        assert_eq!(reason.text(&st), b"condition(value(trait, str) < 10");
+        st.borg.trait_[BI_STR as usize] = 10;
+        assert_eq!(borg_prepared(&mut st, 3), Some(Reason::Depth(1)));
+        assert_eq!(st.prepared.buffer, b"previous reason");
+    }
+
+    #[test]
     fn preparedness_reuses_only_the_formatted_reason_buffer() {
         let mut st = crate::test_state::warrior_in_a_room();
         st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
