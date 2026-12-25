@@ -64,6 +64,7 @@ retain fresh fixed-suite, saved-replay and Zoo evidence.
 | Scroll supplies and Remove Hunger | `track_r/inventory_scrolls.rs` |
 | Rod, wand, and staff counts | `track_r/inventory_devices.rs` |
 | Book, fuel, and digging-tool counts | `track_r/inventory_pack_supplies.rs` |
+| Spell and activation contributions | `track_r/inventory_capabilities.rs` |
 
 Patched parity requires food coverage in each replay that emits a receipt. Scroll
 and potion coverage is required across each suite because individual fixtures

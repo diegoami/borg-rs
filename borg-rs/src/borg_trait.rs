@@ -1223,6 +1223,61 @@ fn notice_pack_item(st: &mut BorgState, item: &borg_item, remove_hunger: &mut i3
     }
 }
 
+fn inventory_capability(st: &mut BorgState, probe: crate::track_r::inventory_capabilities::Probe) -> bool {
+    use crate::track_r::inventory_capabilities::{Activation, Probe};
+
+    match probe {
+        Probe::Spell(spell) => borg_spell_legal(st, spell),
+        Probe::SpellFailure(spell, limit) => borg_spell_legal_fail(st, spell, limit),
+        Probe::Activation(activation) => {
+            let id = match activation {
+                Activation::Enlightenment => st.act.enlightenment,
+                Activation::Clairvoyance => st.act.clairvoyance,
+                Activation::DetectAll => st.act.detect_all,
+                Activation::Mapping => st.act.mapping,
+                Activation::Light => st.act.light,
+                Activation::Illumination => st.act.illumination,
+                Activation::Protevil => st.act.protevil,
+                Activation::StaffHoly => st.act.staff_holy,
+                Activation::Glyph => st.act.glyph,
+                Activation::EnchantWeapon => st.act.enchant_weapon,
+                Activation::EnchantTohit => st.act.enchant_tohit,
+                Activation::EnchantTodam => st.act.enchant_todam,
+                Activation::Firebrand => st.act.firebrand,
+                Activation::EnchantArmor => st.act.enchant_armor,
+                Activation::EnchantArmor2 => st.act.enchant_armor2,
+                Activation::StoneToMud => st.act.stone_to_mud,
+                Activation::Recall => st.act.recall,
+                Activation::TelePhase => st.act.tele_phase,
+                Activation::TeleLong => st.act.tele_long,
+                Activation::Haste => st.act.haste,
+                Activation::Haste1 => st.act.haste1,
+                Activation::Haste2 => st.act.haste2,
+                Activation::CureLight => st.act.cure_light,
+                Activation::CureSerious => st.act.cure_serious,
+                Activation::CureCritical => st.act.cure_critical,
+                Activation::CureFull => st.act.cure_full,
+                Activation::CureFull2 => st.act.cure_full2,
+                Activation::CureNonorlybig => st.act.cure_nonorlybig,
+                Activation::Heal1 => st.act.heal1,
+                Activation::Heal2 => st.act.heal2,
+                Activation::Heal3 => st.act.heal3,
+                Activation::RestoreExp => st.act.restore_exp,
+                Activation::RestoreStLev => st.act.restore_st_lev,
+                Activation::RestoreLife => st.act.restore_life,
+                Activation::Recharge => st.act.recharge,
+            };
+            borg_equips_item(st, id, false)
+        }
+        Probe::HolyStaff => st.borg.has[st.item_val.kv_staff_holiness as usize] != 0,
+        Probe::DiggingRing => {
+            let subtype = st.item_val.sv_ring_digging;
+            borg_equips_ring(st, subtype)
+        }
+        Probe::FinalDepth => t(st, BI_CDEPTH) == 100,
+    }
+}
+
 /// Helper function -- notice the player inventory (`borg_notice_inventory`).
 fn borg_notice_inventory(st: &mut BorgState) {
     let mut remove_hunger = 0;
@@ -1326,231 +1381,12 @@ fn borg_notice_inventory(st: &mut BorgState) {
      *  Whose powers are considered in borg_prep.
      */
 
-    /* Handle "satisfy hunger" -> infinite food */
-    if borg_spell_legal_fail(st, REMOVE_HUNGER, 80) || borg_spell_legal_fail(st, HERBAL_CURING, 80)
-    /* VAMPIRE_STRIKE? */
-    {
-        tr(st)[BI_FOOD] += 1000;
-    }
-
-    /* Handle "identify" -> infinite identifies */
-    if borg_spell_legal(st, IDENTIFY_RUNE) {
-        tr(st)[BI_AID] += 1000;
-    }
-
-    /* Handle "detect traps" */
-    if borg_spell_legal(st, FIND_TRAPS_DOORS_STAIRS) || borg_spell_legal(st, DETECTION) {
-        tr(st)[BI_ADETTRAP] = 1000;
-    }
-
-    /* Handle "detect evil & monsters" */
-    if borg_spell_legal(st, REVEAL_MONSTERS)
-        || borg_spell_legal(st, DETECT_LIFE)
-        || borg_spell_legal(st, DETECT_EVIL)
-        || borg_spell_legal(st, READ_MINDS)
-        || borg_spell_legal(st, DETECT_MONSTERS)
-        || borg_spell_legal(st, SEEK_BATTLE)
-    {
-        tr(st)[BI_ADETEVIL] = 1000;
-    }
-
-    /* Handle DETECTION */
-    if borg_spell_legal(st, DETECTION) || equips!(st, enlightenment) || equips!(st, clairvoyance) {
-        let mut t = tr(st);
-        t[BI_ADETDOOR] = 1000;
-        t[BI_ADETTRAP] = 1000;
-        t[BI_ADETEVIL] = 1000;
-    }
-
-    /* Handle "See Invisible" in a special way. */
-    if borg_spell_legal(st, SENSE_INVISIBLE) {
-        tr(st)[BI_DINV] = 1;
-    }
-
-    /* Handle "magic mapping" */
-    if borg_spell_legal(st, SENSE_SURROUNDINGS)
-        || equips!(st, detect_all)
-        || equips!(st, mapping)
-    {
-        let mut t = tr(st);
-        t[BI_ADETDOOR] = 1000;
-        t[BI_ADETTRAP] = 1000;
-        t[BI_AMAGICMAP] = 1000;
-    }
-
-    /* Handle "call lite" */
-    if borg_spell_legal(st, LIGHT_ROOM)
-        || equips!(st, light)
-        || equips!(st, illumination)
-        || borg_spell_legal(st, CALL_LIGHT)
-    {
-        tr(st)[BI_ALITE] += 1000;
-    }
-
-    /* Handle PROTECTION_FROM_EVIL */
-    if borg_spell_legal(st, PROTECTION_FROM_EVIL)
-        || equips!(st, protevil)
-        || st.borg.has[st.item_val.kv_staff_holiness as usize] != 0
-        || equips!(st, staff_holy)
-    {
-        tr(st)[BI_APFE] += 1000;
-    }
-
-    /* Handle "rune of protection" glyph" */
-    if borg_spell_legal(st, GLYPH_OF_WARDING) || equips!(st, glyph) {
-        tr(st)[BI_AGLYPH] += 1000;
-    }
-
-    /* Handle "detect traps/doors" */
-    if borg_spell_legal(st, FIND_TRAPS_DOORS_STAIRS) {
-        let mut t = tr(st);
-        t[BI_ADETDOOR] = 1000;
-        t[BI_ADETTRAP] = 1000;
-    }
-
-    /* Handle ENCHANT_WEAPON */
-    if borg_spell_legal_fail(st, ENCHANT_WEAPON, 65) || equips!(st, enchant_weapon) {
-        let mut t = tr(st);
-        t[BI_AENCH_TOH] += 1000;
-        t[BI_AENCH_TOD] += 1000;
-        t[BI_AENCH_SWEP] += 1000;
-    }
-    if equips!(st, enchant_tohit) {
-        tr(st)[BI_AENCH_TOH] += 1000;
-    }
-    if equips!(st, enchant_todam) {
-        tr(st)[BI_AENCH_TOD] += 1000;
-    }
-
-    /* Handle "Brand Weapon (bolts)" */
-    if equips!(st, firebrand) || borg_spell_legal_fail(st, BRAND_AMMUNITION, 65) {
-        tr(st)[BI_ABRAND] += 1000;
-    }
-
-    /* Handle "enchant armor" */
-    if borg_spell_legal_fail(st, ENCHANT_ARMOUR, 65)
-        || equips!(st, enchant_armor)
-        || equips!(st, enchant_armor2)
-    {
-        let mut t = tr(st);
-        t[BI_AENCH_ARM] += 1000;
-        t[BI_AENCH_SARM] += 1000;
-    }
-
-    /* Handle Diggers (stone to mud) */
-    if borg_spell_legal_fail(st, TURN_STONE_TO_MUD, 40) || equips!(st, stone_to_mud) || {
-        let s = st.item_val.sv_ring_digging;
-        borg_equips_ring(st, s)
-    } {
-        tr(st)[BI_ADIGGER] += 1;
-    }
-
-    /* Handle recall */
-    if borg_spell_legal_fail(st, WORD_OF_RECALL, 40)
-        || (t(st, BI_CDEPTH) == 100 && borg_spell_legal(st, WORD_OF_RECALL))
-    {
-        tr(st)[BI_RECALL] += 1000;
-    }
-    if equips!(st, recall) {
-        tr(st)[BI_RECALL] += 1;
-    }
-
-    /* Handle teleport_level */
-    if borg_spell_legal_fail(st, TELEPORT_LEVEL, 20) {
-        tr(st)[BI_ATELEPORTLVL] += 1000;
-    }
-
-    /* Handle PhaseDoor spell carefully */
-    if borg_spell_legal_fail(st, PHASE_DOOR, 3) {
-        tr(st)[BI_APHASE] += 1000;
-    }
-    if equips!(st, tele_phase) {
-        tr(st)[BI_APHASE] += 1;
-    }
-
-    /* Handle teleport spell carefully */
-    if borg_spell_legal_fail(st, TELEPORT_SELF, 1)
-        || borg_spell_legal_fail(st, PORTAL, 1)
-        || borg_spell_legal_fail(st, SHADOW_SHIFT, 1)
-        || borg_spell_legal_fail(st, DIMENSION_DOOR, 1)
-    {
-        tr(st)[BI_ATELEPORT] += 1000;
-    }
-    if equips!(st, tele_long) {
-        let mut t = tr(st);
-        t[BI_AESCAPE] += 1;
-        t[BI_ATELEPORT] += 1;
-    }
-
-    /* Handle teleport away */
-    if borg_spell_legal_fail(st, TELEPORT_OTHER, 40) {
-        tr(st)[BI_ATPORTOTHER] += 1000;
-    }
-
-    /* Handle Holy Word prayer just to see if legal */
-    if borg_spell_legal(st, HOLY_WORD) {
-        tr(st)[BI_AHWORD] += 1000;
-    }
-
-    /* speed spells HASTE*/
-    if borg_spell_legal(st, HASTE_SELF)
-        || equips!(st, haste)
-        || equips!(st, haste1)
-        || equips!(st, haste2)
-    {
-        tr(st)[BI_ASPEED] += 1000;
-    }
-
-    /* Handle "cure light wounds" */
-    if equips!(st, cure_light) {
-        tr(st)[BI_ACLW] += 1000;
-    }
-
-    /* Handle "cure serious wounds" */
-    if equips!(st, cure_serious) {
-        tr(st)[BI_ACSW] += 1000;
-    }
-
-    /* Handle "cure critical wounds" */
-    if equips!(st, cure_critical) {
-        tr(st)[BI_ACCW] += 1000;
-    }
-
-    /* Handle "heal" */
-    if equips!(st, cure_full)
-        || equips!(st, cure_full2)
-        || equips!(st, cure_nonorlybig)
-        || equips!(st, heal1)
-        || equips!(st, heal2)
-        || equips!(st, heal3)
-        || borg_spell_legal(st, HEALING)
-    {
-        tr(st)[BI_AHEAL] += 1000;
-    }
-
-    /* Handle "fix exp" */
-    if equips!(st, cure_nonorlybig)
-        || equips!(st, restore_exp)
-        || equips!(st, restore_st_lev)
-        || equips!(st, restore_life)
-    {
-        tr(st)[BI_HASFIXEXP] = 1;
-    }
-
-    /* Handle REMEMBRANCE -- is just as good as Hold Life */
-    if borg_spell_legal(st, REMEMBRANCE)
-        || equips!(st, cure_nonorlybig)
-        || equips!(st, restore_exp)
-        || equips!(st, restore_st_lev)
-        || equips!(st, restore_life)
-    {
-        tr(st)[BI_HLIFE] = 1;
-    }
-
-    /* Handle "recharge" */
-    if equips!(st, recharge) || borg_spell_legal(st, RECHARGING) {
-        tr(st)[BI_ARECHARGE] += 1000;
-    }
+    crate::track_r::inventory_utility_capabilities(st, inventory_capability, |st, write| {
+        tr(st).apply_write(write);
+    });
+    crate::track_r::inventory_safety_capabilities(st, inventory_capability, |st, write| {
+        tr(st).apply_write(write);
+    });
 
     /*** Process the Needs ***/
 

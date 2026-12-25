@@ -140,6 +140,7 @@ pub(crate) mod inventory_potions;
 pub(crate) mod inventory_scrolls;
 pub(crate) mod inventory_devices;
 pub(crate) mod inventory_pack_supplies;
+pub(crate) mod inventory_capabilities;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -513,6 +514,8 @@ enum Entry {
     InventoryBooks,
     InventoryFuel,
     InventoryDiggers,
+    InventoryUtilityCapabilities,
+    InventorySafetyCapabilities,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -886,6 +889,8 @@ const ENTRIES: &[Entry] = &[
     Entry::InventoryBooks,
     Entry::InventoryFuel,
     Entry::InventoryDiggers,
+    Entry::InventoryUtilityCapabilities,
+    Entry::InventorySafetyCapabilities,
 ];
 
 impl Entry {
@@ -1261,6 +1266,8 @@ impl Entry {
             Self::InventoryBooks => "inventory_books",
             Self::InventoryFuel => "inventory_fuel",
             Self::InventoryDiggers => "inventory_diggers",
+            Self::InventoryUtilityCapabilities => "inventory_utility_capabilities",
+            Self::InventorySafetyCapabilities => "inventory_safety_capabilities",
         }
     }
 }
@@ -3097,6 +3104,26 @@ pub(crate) fn inventory_staves<S>(
 ) {
     decide(Entry::InventoryStaves, || {
         inventory_devices::staves(state, kinds, sval, quantity, charges, failure, write)
+    })
+}
+
+pub(crate) fn inventory_utility_capabilities<S>(
+    state: &mut S,
+    check: impl FnMut(&mut S, inventory_capabilities::Probe) -> bool,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventoryUtilityCapabilities, || {
+        inventory_capabilities::utility(state, check, write)
+    })
+}
+
+pub(crate) fn inventory_safety_capabilities<S>(
+    state: &mut S,
+    check: impl FnMut(&mut S, inventory_capabilities::Probe) -> bool,
+    write: impl FnMut(&mut S, equipment_traits::Write),
+) {
+    decide(Entry::InventorySafetyCapabilities, || {
+        inventory_capabilities::safety(state, check, write)
     })
 }
 
