@@ -16,10 +16,11 @@ and names the symbol, and this script is run again.
     engine_free.py --check  fail if the committed list differs
 """
 import argparse
-import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "borg-rs/src"
@@ -44,14 +45,19 @@ fn engine_called(name: &str) -> ! {
 '''
 
 
-def undefined(profile_args):
-    env = {**os.environ, "RUSTFLAGS": "-C link-arg=-Wl,--error-limit=0"}
-    r = subprocess.run(["cargo", "test", "--no-run", *profile_args], cwd=ROOT, env=env,
-                       capture_output=True, text=True)
+def undefined(workspace, profile, feature_args):
+    # Apply the linker flag only to the unit-test binary, so Cargo can reuse
+    # dependency builds across the discovery passes.
+    r = subprocess.run(
+        ["cargo", "rustc", "-p", "borg-rs", "--tests", "--profile", profile,
+         "--target-dir", str(workspace / "target"), *feature_args, "--",
+         "-C", "link-arg=-Wl,--error-limit=0"],
+        cwd=workspace, capture_output=True, text=True,
+    )
     return set(re.findall(r"undefined symbol: (\w+)", r.stderr)), r
 
 
-def write(symbols):
+def write(path, symbols):
     headers = "".join(p.read_text() for p in (SRC / "headers").glob("*.rs"))
     out = [HEAD]
     for s in sorted(symbols):
@@ -61,17 +67,18 @@ def write(symbols):
             out.append(f"#[no_mangle]\nstatic mut {s}: [u64; 8] = [0; 8];")
         else:
             out.append(f'#[no_mangle]\nextern "C" fn {s}() -> ! {{\n    engine_called("{s}")\n}}')
-    OUT.write_text("\n".join(out) + "\n")
+    path.write_text("\n".join(out) + "\n")
 
 
-def discover():
+def discover(workspace):
+    out = workspace / OUT.relative_to(ROOT)
     known = set()
-    write(known)
-    for profile, args in (("debug", []), ("release", ["--release"])):
+    write(out, known)
+    for profile in ("test", "release"):
         for features in ("", "track-o-read-check", "vanilla-angband,track-o-read-check"):
             feature_args = ["--features", features] if features else []
             while True:
-                missing, result = undefined([*args, *feature_args])
+                missing, result = undefined(workspace, profile, feature_args)
                 if result.returncode == 0:
                     break
                 if not missing - known:
@@ -79,8 +86,8 @@ def discover():
                         f"engine_free: cannot link {profile} tests ({features or 'default'})\n{result.stderr}"
                     )
                 known.update(missing)
-                write(known)
-    return OUT.read_bytes()
+                write(out, known)
+    return out.read_bytes()
 
 
 def main():
@@ -88,10 +95,15 @@ def main():
     parser.add_argument("--check", action="store_true", help="compare regenerated stubs with the current file")
     args = parser.parse_args()
     original = OUT.read_bytes()
-    try:
-        generated = discover()
-    finally:
-        OUT.write_bytes(original)
+    with TemporaryDirectory(prefix="borg-engine-free-") as directory:
+        workspace = Path(directory)
+        shutil.copytree(ROOT / "borg-rs", workspace / "borg-rs",
+                        ignore=shutil.ignore_patterns("target"))
+        for name in ("Cargo.toml", "Cargo.lock", "recorder-pin.json"):
+            shutil.copy2(ROOT / name, workspace / name)
+        for name in ("angband", "harness", "vendor"):
+            (workspace / name).symlink_to(ROOT / name, target_is_directory=True)
+        generated = discover(workspace)
 
     if args.check:
         if generated != original:
