@@ -77,6 +77,15 @@ and pin the Rust transcription and C source independently. Adapter tests check
 activation IDs, scroll quantities, oil additions to existing ammunition, and
 the equipped light used to determine fuel needs.
 
+### R10.1 trait notice closeout
+
+`track_r/notice_closeout.rs` computes swap resistances, encumbrance and the game
+ratio, and final-fight supply needs after the equipment and inventory scans.
+The adapter supplies spell legality and refreshes the home during the notice
+when maximum depth is at least 99. Patched parity requires calls to all three rules in
+each replay that emits a receipt. These counts measure calls. The depth-99
+branch is covered by unit tests, including the home refresh and supply totals.
+
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.

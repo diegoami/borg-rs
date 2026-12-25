@@ -152,12 +152,6 @@ const BORG_ADJ_WIS_SAV: [i32; 38] = [
     13, 14, 15, 16, 17, 18, 19,
 ];
 
-/// `borg_adj_str_wgt`
-const BORG_ADJ_STR_WGT: [i32; 38] = [
-    5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 30, 30, 30, 30, 30,
-    30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
-];
-
 /// `borg_adj_con_mhp`
 const BORG_ADJ_CON_MHP: [i32; 38] = [
     -250, -150, -100, -75, -50, -25, -10, -5, 0, 5, 10, 25, 50, 75, 100, 150, 175, 200, 225, 250,
@@ -1489,84 +1483,51 @@ pub fn borg_notice(st: &mut BorgState, notice_swap: bool) {
         borg_notice_armour_swap(st);
     }
 
-    let resistance = |st: &BorgState| borg_spell_legal_fail(st, RESISTANCE, 15); /* Res FECAP */
-    let (w, a) = (st.trait_swap.weapon, st.trait_swap.armour);
-    let v = t(st, BI_RACID) != 0 || a.resist_acid || w.resist_acid || resistance(st);
-    tr(st)[BI_SRACID] = i32::from(v);
-    let v = t(st, BI_RELEC) != 0 || a.resist_elec || w.resist_elec || resistance(st);
-    tr(st)[BI_SRELEC] = i32::from(v);
-    let v = t(st, BI_RFIRE) != 0 || a.resist_fire || w.resist_fire || resistance(st);
-    tr(st)[BI_SRFIRE] = i32::from(v);
-    let v = t(st, BI_RCOLD) != 0 || a.resist_cold || w.resist_cold || resistance(st);
-    tr(st)[BI_SRCOLD] = i32::from(v);
-    let v = t(st, BI_RPOIS) != 0
-        || a.resist_pois
-        || w.resist_pois
-        || borg_spell_legal_fail(st, RESIST_POISON, 15); /* Res P */
-    tr(st)[BI_SRPOIS] = i32::from(v);
+    finish_notice_resistances(st, borg_spell_legal_fail);
+    finish_notice_pace(st);
+    finish_final_fight_stock(st, |st| borg_notice_home(st, None, false));
+}
 
-    {
-        let mut t = tr(st);
-        let mut swap = |bi: u32, base: u32, a: bool, w: bool| {
-            t[bi] = i32::from(t[base] != 0 || a || w);
-        };
-        swap(BI_SRFEAR, BI_RFEAR, a.resist_fear, w.resist_fear);
-        swap(BI_SRLITE, BI_RLITE, a.resist_light, w.resist_light);
-        swap(BI_SRDARK, BI_RDARK, a.resist_dark, w.resist_dark);
-        swap(BI_SRBLIND, BI_RBLIND, a.resist_blind, w.resist_blind);
-        swap(BI_SRCONF, BI_RCONF, a.resist_conf, w.resist_conf);
-        swap(BI_SRSND, BI_RSND, a.resist_sound, w.resist_sound);
-        swap(BI_SRSHRD, BI_RSHRD, a.resist_shard, w.resist_shard);
-        swap(BI_SRNXUS, BI_RNXUS, a.resist_nexus, w.resist_nexus);
-        swap(BI_SRNTHR, BI_RNTHR, a.resist_neth, w.resist_neth);
-        swap(BI_SRKAOS, BI_RKAOS, a.resist_chaos, w.resist_chaos);
-        swap(BI_SRDIS, BI_RDIS, a.resist_disen, w.resist_disen);
-        swap(BI_SHLIFE, BI_HLIFE, a.hold_life, w.hold_life);
-        swap(BI_SFRACT, BI_FRACT, a.free_act, w.free_act);
+fn finish_notice_resistances(
+    st: &mut BorgState,
+    spell_legal: impl FnMut(&BorgState, borg_spells, i32) -> bool,
+) {
+    let (weapon, armour) = (st.trait_swap.weapon, st.trait_swap.armour);
+    crate::track_r::notice_swap_resistances(
+        st, &armour, &weapon, t, spell_legal,
+        |st, trait_id, value| tr(st)[trait_id] = value,
+    );
+}
 
-        /* Apply "encumbrance" from weight */
-        /* Extract the "weight limit" (in tenth pounds) */
-        t[BI_CARRY] = BORG_ADJ_STR_WGT[t[BI_STR_INDEX] as usize] * 100;
+fn finish_notice_pace(st: &mut BorgState) {
+    let pace = crate::track_r::notice_encumbrance(
+        t(st, BI_STR_INDEX), t(st, BI_WEIGHT), t(st, BI_SPEED),
+    );
+    tr(st)[BI_CARRY] = pace.carry;
+    tr(st)[BI_SPEED] = pace.speed;
+    st.traits.game_ratio = pace.game_ratio;
+}
 
-        /* Apply "encumbrance" from weight */
-        if t[BI_WEIGHT] > t[BI_CARRY] / 2 {
-            t[BI_SPEED] -= (t[BI_WEIGHT] - (t[BI_CARRY] / 2)) / (t[BI_CARRY] / 10);
-        }
-
-        /* top speed */
-        if t[BI_SPEED] > 199 {
-            t[BI_SPEED] = 199;
-        }
-    }
-
-    /* Check my ratio for decrementing variables */
-    let speed = t(st, BI_SPEED);
-    st.traits.game_ratio = if speed > 110 {
-        (100000 / (((speed - 110) * 10) + 100)) as i16
-    } else {
-        1000
-    };
-
-    /* set if we are preparing for fighting morgoth or sauron */
+fn finish_final_fight_stock(st: &mut BorgState, refresh_home: impl FnOnce(&mut BorgState)) {
     tr(st)[BI_PREP_BIG_FIGHT] = 0;
-    if t(st, BI_MAXDEPTH) >= 99 {
-        /* Examine the home */
-        borg_notice_home(st, None, false);
-
-        /* pot of healing + *healing* + life */
-        let mut total_big_heal = st.borg.has[st.item_val.kv_potion_healing as usize];
-        total_big_heal += t(st, BI_AEZHEAL);
-        total_big_heal += t(st, BI_ALIFE);
-
-        /* plus the same at home */
-        total_big_heal += i32::from(st.home.num_heal_true);
-        total_big_heal += i32::from(st.home.num_ezheal_true);
-        total_big_heal += i32::from(st.home.num_life_true);
-
-        /* want bunches of heal and speed to feel prepped for the fight */
-        if total_big_heal < 30 || (i32::from(st.home.num_speed) + t(st, BI_ASPEED)) < 15 {
-            tr(st)[BI_PREP_BIG_FIGHT] = 1;
-        }
+    let max_depth = t(st, BI_MAXDEPTH);
+    if crate::track_r::notice_final_fight_stock(
+        st,
+        max_depth,
+        |st| {
+            refresh_home(st);
+            [
+                st.borg.has[st.item_val.kv_potion_healing as usize],
+                t(st, BI_AEZHEAL),
+                t(st, BI_ALIFE),
+                i32::from(st.home.num_heal_true),
+                i32::from(st.home.num_ezheal_true),
+                i32::from(st.home.num_life_true),
+            ]
+        },
+        |st| (i32::from(st.home.num_speed), t(st, BI_ASPEED)),
+    ) {
+        tr(st)[BI_PREP_BIG_FIGHT] = 1;
     }
 }
 
@@ -1805,6 +1766,89 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn notice_closeout_resistance_adapter_overwrites_existing_traits() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_RACID] = 2;
+        st.trait_swap.armour.resist_elec = true;
+        st.trait_swap.weapon.resist_fear = true;
+        let cases = [
+            (BI_SRACID, 1), (BI_SRELEC, 1), (BI_SRFIRE, 0), (BI_SRCOLD, 0),
+            (BI_SRPOIS, 1), (BI_SRFEAR, 1), (BI_SRLITE, 0), (BI_SRDARK, 0),
+            (BI_SRBLIND, 0), (BI_SRCONF, 0), (BI_SRSND, 0), (BI_SRSHRD, 0),
+            (BI_SRNXUS, 0), (BI_SRNTHR, 0), (BI_SRKAOS, 0), (BI_SRDIS, 0),
+            (BI_SHLIFE, 0), (BI_SFRACT, 0),
+        ];
+        for (trait_id, _) in cases {
+            tr(&mut st)[trait_id] = 7;
+        }
+
+        let mut spells = Vec::new();
+        finish_notice_resistances(&mut st, |_, spell, failure| {
+            spells.push((spell, failure));
+            spell == RESIST_POISON
+        });
+
+        for (trait_id, value) in cases {
+            assert_eq!(t(&st, trait_id), value, "trait {trait_id}");
+        }
+        assert_eq!(spells, [(RESISTANCE, 15), (RESISTANCE, 15), (RESIST_POISON, 15)]);
+        assert_eq!(t(&st, BI_RACID), 2);
+    }
+
+    #[test]
+    fn notice_closeout_pace_adapter_uses_speed_and_weight_traits() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_STR_INDEX] = 15;
+        tr(&mut st)[BI_WEIGHT] = 1200;
+        tr(&mut st)[BI_SPEED] = 121;
+        tr(&mut st)[BI_ASPEED] = 40;
+
+        finish_notice_pace(&mut st);
+
+        assert_eq!(t(&st, BI_CARRY), 2000);
+        assert_eq!(t(&st, BI_SPEED), 120);
+        assert_eq!(t(&st, BI_ASPEED), 40);
+        assert_eq!(st.traits.game_ratio, 500);
+    }
+
+    #[test]
+    fn notice_closeout_final_stock_adapter_counts_refreshed_home_and_pack() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        st.borg.has = vec![0, 3];
+        st.item_val.kv_potion_healing = 1;
+        tr(&mut st)[BI_MAXDEPTH] = 98;
+        tr(&mut st)[BI_PREP_BIG_FIGHT] = 1;
+        finish_final_fight_stock(&mut st, |_| panic!("home must not be refreshed at depth 98"));
+        assert_eq!(t(&st, BI_PREP_BIG_FIGHT), 0);
+
+        tr(&mut st)[BI_MAXDEPTH] = 99;
+        tr(&mut st)[BI_AEZHEAL] = 4;
+        tr(&mut st)[BI_ALIFE] = 5;
+        tr(&mut st)[BI_ASPEED] = 9;
+        let refresh = |st: &mut BorgState| {
+            assert_eq!(t(st, BI_PREP_BIG_FIGHT), 0);
+            st.home.num_heal_true = 5;
+            st.home.num_ezheal_true = 6;
+            st.home.num_life_true = 7;
+            st.home.num_speed = 6;
+        };
+        finish_final_fight_stock(&mut st, refresh);
+        assert_eq!(t(&st, BI_PREP_BIG_FIGHT), 0);
+
+        st.borg.has[1] = 2;
+        finish_final_fight_stock(&mut st, refresh);
+        assert_eq!(t(&st, BI_PREP_BIG_FIGHT), 1);
+
+        st.borg.has[1] = 3;
+        tr(&mut st)[BI_ASPEED] = 8;
+        finish_final_fight_stock(&mut st, refresh);
+        assert_eq!(t(&st, BI_PREP_BIG_FIGHT), 1);
+    }
 
     #[test]
     fn inventory_oil_ammo_adapter_adds_eligible_flasks() {
@@ -2543,7 +2587,6 @@ mod tests {
         assert_eq!(BORG_ADJ_MAG_MANA[37], 800);
         assert_eq!(BORG_ADJ_CON_MHP[0], -250);
         assert_eq!(BORG_ADJ_MAG_STAT[37], 57);
-        assert_eq!(BORG_ADJ_STR_WGT[15], 20);
         assert_eq!(BORG_BLOWS_TABLE[11][11], 15);
     }
 }

@@ -142,6 +142,7 @@ pub(crate) mod inventory_devices;
 pub(crate) mod inventory_pack_supplies;
 pub(crate) mod inventory_capabilities;
 pub(crate) mod inventory_closeout;
+pub(crate) mod notice_closeout;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -519,6 +520,9 @@ enum Entry {
     InventorySafetyCapabilities,
     InventoryOilAmmo,
     InventorySupplyNeeds,
+    NoticeSwapResistances,
+    NoticeEncumbrance,
+    NoticeFinalFightStock,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -896,6 +900,9 @@ const ENTRIES: &[Entry] = &[
     Entry::InventorySafetyCapabilities,
     Entry::InventoryOilAmmo,
     Entry::InventorySupplyNeeds,
+    Entry::NoticeSwapResistances,
+    Entry::NoticeEncumbrance,
+    Entry::NoticeFinalFightStock,
 ];
 
 impl Entry {
@@ -1275,6 +1282,9 @@ impl Entry {
             Self::InventorySafetyCapabilities => "inventory_safety_capabilities",
             Self::InventoryOilAmmo => "inventory_oil_ammo",
             Self::InventorySupplyNeeds => "inventory_supply_needs",
+            Self::NoticeSwapResistances => "notice_swap_resistances",
+            Self::NoticeEncumbrance => "notice_encumbrance",
+            Self::NoticeFinalFightStock => "notice_final_fight_stock",
         }
     }
 }
@@ -3142,6 +3152,34 @@ pub(crate) fn inventory_supply_needs(
     input: inventory_closeout::Needs,
 ) -> inventory_closeout::Adjustments {
     decide(Entry::InventorySupplyNeeds, || inventory_closeout::supply_needs(input))
+}
+
+pub(crate) fn notice_swap_resistances<S>(
+    state: &mut S,
+    armour: &crate::borg_trait_swap::SwapFlags,
+    weapon: &crate::borg_trait_swap::SwapFlags,
+    current: impl FnMut(&S, u32) -> i32,
+    spell_legal: impl FnMut(&S, crate::borg_headers::borg_magic_h::borg_spells, i32) -> bool,
+    write: impl FnMut(&mut S, u32, i32),
+) {
+    decide(Entry::NoticeSwapResistances, || {
+        notice_closeout::swap_resistances(state, armour, weapon, current, spell_legal, write)
+    })
+}
+
+pub(crate) fn notice_encumbrance(strength_index: i32, weight: i32, speed: i32) -> notice_closeout::Pace {
+    decide(Entry::NoticeEncumbrance, || notice_closeout::encumbrance(strength_index, weight, speed))
+}
+
+pub(crate) fn notice_final_fight_stock<S>(
+    state: &mut S,
+    max_depth: i32,
+    home_and_pack_healing: impl FnOnce(&mut S) -> [i32; 6],
+    home_and_pack_speed: impl FnOnce(&S) -> (i32, i32),
+) -> bool {
+    decide(Entry::NoticeFinalFightStock, || {
+        notice_closeout::stocking_for_final_fight(state, max_depth, home_and_pack_healing, home_and_pack_speed)
+    })
 }
 
 pub(crate) fn inventory_books(
