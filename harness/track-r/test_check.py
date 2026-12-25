@@ -19,6 +19,38 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class SwapItemFlagsDonorTests(unittest.TestCase):
+    def test_swap_flag_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait-swap.c").read_text()
+        curse = c.index("static bool borg_has_bad_curse")
+        sources = [c[curse:c.index("\n}", curse) + 2]]
+        for role in ("weapon", "armour"):
+            slays = f"{role}_swap_slay_animal = item->slays[RF_ANIMAL];"
+            uncursable = f"decurse_{role}_swap = true;"
+            candidate = c.index(slays)
+            selected = c.index(slays, candidate + len(slays))
+            for slay in (candidate, selected):
+                start = c.rindex("/* various slays */", 0, slay)
+                end = c.index(uncursable, slay) + len(uncursable)
+                if slay == candidate:
+                    end = c.index("/* calculating the value of the swap weapon. */", end)
+                sources.append(c[start:end])
+        rust = (root / "borg-rs/src/track_r/swap_item_flags.rs").read_text()
+        sources.append(rust.split("    fn donor(", 1)[1].split("    #[test]", 1)[0])
+        expected = (
+            "f4a33345e1a9188f848ae823ab5bd2c6cef429023d7c0411a412e220df7dfaa8",
+            "bd40e6baed69bcb1d2ec1007e976bc90b9cff6f9a06f0d37860b6589d4c69290",
+            "f7722e71dbbe5213e9edf511f362937b621801a3ba987860aa4073b35e241aaa",
+            "104ec86ac5f1a545668134fcc9d15f3d5d1c371c7c0f555c544e55ae3a3f5b81",
+            "a1d63afcb98ed1200cdccf5b4527c2c8499dc053dd4daf10c51969aec0e436d2",
+            "a26fa4ac1257c3dc5cff17fa8e7844bd26596f77049fb6381e3631523ea8720a",
+        )
+        for index, (source, digest) in enumerate(zip(sources, expected, strict=True)):
+            with self.subTest(reference=index):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), digest)
+
+
 class NoticeCloseoutDonorTests(unittest.TestCase):
     def test_notice_closeout_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

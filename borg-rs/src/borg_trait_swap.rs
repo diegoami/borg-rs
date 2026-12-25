@@ -29,12 +29,7 @@ use crate::borg_inventory::borg_wield_slot;
 use crate::borg_item::inven_wield;
 use crate::borg_magic::borg_spell_legal_fail;
 use crate::engine;
-use crate::borg_headers::borg_item_h::{
-    borg_item, BORG_CURSE_ANTI_TELEPORTATION, BORG_CURSE_DEMON_SUMMON, BORG_CURSE_DRAGON_SUMMON,
-    BORG_CURSE_HALLUCINATION, BORG_CURSE_PARALYSIS, BORG_CURSE_POISON, BORG_CURSE_SIREN,
-    BORG_CURSE_STONE, BORG_CURSE_TELEPORTATION, BORG_CURSE_TREACHEROUS_WEAPON,
-    BORG_CURSE_UNDEAD_SUMMON, BORG_CURSE_UNKNOWN,
-};
+use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{ENCHANT_ARMOUR, ENCHANT_WEAPON, TURN_STONE_TO_MUD};
 use crate::borg_headers::borg_trait_h::{
     BI_AENCH_SARM, BI_AENCH_SWEP, BI_BLOWS, BI_ESP, BI_FEATH, BI_FRACT, BI_GOLD, BI_HLIFE,
@@ -45,19 +40,7 @@ use crate::borg_headers::borg_trait_h::{
     BI_WK_DRAGON, BI_WS_ANIMAL, BI_WS_DEMON, BI_WS_DRAGON, BI_WS_EVIL, BI_WS_GIANT, BI_WS_ORC,
     BI_WS_TROLL, BI_WS_UNDEAD,
 };
-use crate::headers::list_elements_h::{
-    ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
-    ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
-};
-use crate::headers::list_mon_race_flags_h::{
-    RF_ANIMAL, RF_DEMON, RF_DRAGON, RF_EVIL, RF_GIANT, RF_ORC, RF_TROLL, RF_UNDEAD,
-};
-use crate::headers::list_object_flags_h::{
-    OF_AGGRAVATE, OF_DIG_1, OF_DIG_2, OF_DIG_3, OF_FEATHER, OF_FREE_ACT, OF_HOLD_LIFE, OF_IMPACT,
-    OF_LIGHT_2, OF_LIGHT_3, OF_PROT_BLIND, OF_PROT_CONF, OF_PROT_FEAR, OF_REGEN, OF_SEE_INVIS,
-    OF_SLOW_DIGEST, OF_TELEPATHY,
-};
-use crate::headers::list_object_modifiers_h::OBJ_MOD_INFRA;
+use crate::headers::list_object_flags_h::{OF_DIG_1, OF_DIG_2, OF_DIG_3};
 use crate::headers::list_tvals_h::{
     TV_AMULET, TV_BOOTS, TV_CLOAK, TV_CROWN, TV_DIGGING, TV_DRAG_ARMOR, TV_GLOVES, TV_HAFTED,
     TV_HARD_ARMOR, TV_HELM, TV_LIGHT, TV_POLEARM, TV_RING, TV_SHIELD, TV_SOFT_ARMOR, TV_SWORD,
@@ -66,61 +49,7 @@ use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::swap_power::{SwapCheck, SwapEnchant, SwapPower, SwapPreference, SwapRole};
 
-/// The flags of one swap: the `weapon_swap_*` or the `armour_swap_*`
-/// globals (C names without the prefix), and `decurse_weapon_swap` /
-/// `decurse_armour_swap` as `decurse`. C declares them all `uint8_t`
-/// (the decurse flags `bool`); the ones only ever set to `true`/`false`
-/// are `bool` here.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct SwapFlags {
-    pub slay_animal: u8,
-    pub slay_evil: u8,
-    pub slay_undead: u8,
-    pub slay_demon: u8,
-    pub slay_orc: u8,
-    pub slay_troll: u8,
-    pub slay_giant: u8,
-    pub slay_dragon: u8,
-    pub impact: bool,
-    pub(crate) brands: crate::track_r::weapon_brands::WeaponBrands,
-    /// `+=` of the item's infravision modifier (truncated to `uint8_t`)
-    pub see_infra: u8,
-    pub slow_digest: bool,
-    pub aggravate: bool,
-    pub bad_curse: bool,
-    pub regenerate: bool,
-    pub telepathy: bool,
-    pub light: bool,
-    pub see_invis: bool,
-    pub ffall: bool,
-    pub free_act: bool,
-    pub hold_life: bool,
-    pub immune_fire: bool,
-    pub immune_acid: bool,
-    pub immune_cold: bool,
-    pub immune_elec: bool,
-    pub resist_acid: bool,
-    pub resist_elec: bool,
-    pub resist_fire: bool,
-    pub resist_cold: bool,
-    pub resist_pois: bool,
-    pub resist_conf: bool,
-    pub resist_sound: bool,
-    pub resist_light: bool,
-    pub resist_dark: bool,
-    pub resist_chaos: bool,
-    pub resist_disen: bool,
-    pub resist_shard: bool,
-    pub resist_nexus: bool,
-    pub resist_blind: bool,
-    pub resist_neth: bool,
-    /// `resist_fear`: set from `OF_PROT_FEAR` since patch 0132 (C bug 45
-    /// is fixed there; before it, C never wrote this flag).
-    pub resist_fear: bool,
-    /// `decurse_weapon_swap` / `decurse_armour_swap`: the swap is
-    /// uncursable (C: "my swap is great, except its cursed")
-    pub decurse: bool,
-}
+pub use crate::track_r::swap_item_flags::SwapFlags;
 
 impl SwapFlags {
     /// C's "Clear all the swap weapon flags" block (patch 0132 also
@@ -129,137 +58,9 @@ impl SwapFlags {
         *self = SwapFlags::default();
     }
 
-    /// Note the flags of `item` (the slays, brands, infravision, flags,
-    /// curses, immunities, resistances and uncursability block, copied
-    /// four times in C).
+    /// Note the flags of a candidate or selected swap.
     fn note(&mut self, item: &borg_item) {
-        self.slay_animal = item.slays[RF_ANIMAL as usize] as u8;
-        self.slay_evil = item.slays[RF_EVIL as usize] as u8;
-        self.slay_undead = item.slays[RF_UNDEAD as usize] as u8;
-        self.slay_demon = item.slays[RF_DEMON as usize] as u8;
-        self.slay_orc = item.slays[RF_ORC as usize] as u8;
-        self.slay_troll = item.slays[RF_TROLL as usize] as u8;
-        self.slay_giant = item.slays[RF_GIANT as usize] as u8;
-        self.slay_dragon = item.slays[RF_DRAGON as usize] as u8;
-
-        if of_has(item, OF_IMPACT) {
-            self.impact = true;
-        }
-        let brands = crate::track_r::weapon_brands::WeaponBrands::from_item(
-            &item.brands, crate::track_r::PATCHED_V17,
-        );
-        for (flag, present) in self.brands.weak.iter_mut().zip(brands.weak)
-            .chain(self.brands.strong.iter_mut().zip(brands.strong))
-        {
-            *flag |= present;
-        }
-
-        /* Affect infravision */
-        self.see_infra =
-            i32::from(self.see_infra).wrapping_add(i32::from(item.modifiers[OBJ_MOD_INFRA as usize]))
-                as u8;
-
-        /* Various flags */
-        if of_has(item, OF_SLOW_DIGEST) {
-            self.slow_digest = true;
-        }
-        if of_has(item, OF_AGGRAVATE) {
-            self.aggravate = true;
-        }
-        if of_has(item, OF_REGEN) {
-            self.regenerate = true;
-        }
-        if of_has(item, OF_TELEPATHY) {
-            self.telepathy = true;
-        }
-        if of_has(item, OF_LIGHT_2) || of_has(item, OF_LIGHT_3) {
-            self.light = true;
-        }
-        if of_has(item, OF_SEE_INVIS) {
-            self.see_invis = true;
-        }
-        if of_has(item, OF_FEATHER) {
-            self.ffall = true;
-        }
-        if of_has(item, OF_FREE_ACT) {
-            self.free_act = true;
-        }
-        if of_has(item, OF_HOLD_LIFE) {
-            self.hold_life = true;
-        }
-        if of_has(item, OF_PROT_CONF) {
-            self.resist_conf = true;
-        }
-        if of_has(item, OF_PROT_BLIND) {
-            self.resist_blind = true;
-        }
-        if of_has(item, OF_PROT_FEAR) {
-            self.resist_fear = true;
-        }
-
-        /* curses */
-        if borg_has_bad_curse(item) {
-            self.bad_curse = true;
-        }
-
-        /* Immunity flags */
-        let res = |elem: u32| item.el_info[elem as usize].res_level;
-        if res(ELEM_FIRE) == 3 {
-            self.immune_fire = true;
-        }
-        if res(ELEM_ACID) == 3 {
-            self.immune_acid = true;
-        }
-        if res(ELEM_COLD) == 3 {
-            self.immune_cold = true;
-        }
-        if res(ELEM_ELEC) == 3 {
-            self.immune_elec = true;
-        }
-
-        /* Resistance flags */
-        if res(ELEM_ACID) > 0 {
-            self.resist_acid = true;
-        }
-        if res(ELEM_ELEC) > 0 {
-            self.resist_elec = true;
-        }
-        if res(ELEM_FIRE) > 0 {
-            self.resist_fire = true;
-        }
-        if res(ELEM_COLD) > 0 {
-            self.resist_cold = true;
-        }
-        if res(ELEM_POIS) > 0 {
-            self.resist_pois = true;
-        }
-        if res(ELEM_SOUND) > 0 {
-            self.resist_sound = true;
-        }
-        if res(ELEM_LIGHT) > 0 {
-            self.resist_light = true;
-        }
-        if res(ELEM_DARK) > 0 {
-            self.resist_dark = true;
-        }
-        if res(ELEM_CHAOS) > 0 {
-            self.resist_chaos = true;
-        }
-        if res(ELEM_DISEN) > 0 {
-            self.resist_disen = true;
-        }
-        if res(ELEM_SHARD) > 0 {
-            self.resist_shard = true;
-        }
-        if res(ELEM_NEXUS) > 0 {
-            self.resist_nexus = true;
-        }
-        if res(ELEM_NETHER) > 0 {
-            self.resist_neth = true;
-        }
-        if item.uncursable {
-            self.decurse = true;
-        }
+        track_r::swap_item_flags(self, item);
     }
 }
 
@@ -296,26 +97,6 @@ fn of_has(item: &borg_item, flag: u32) -> bool {
 /// `borg.trait[bi]`
 fn tr(st: &BorgState, bi: u32) -> i32 {
     st.borg.trait_[bi as usize]
-}
-
-/// For swap items all curses are lumped together as "bad".
-fn borg_has_bad_curse(item: &borg_item) -> bool {
-    [
-        BORG_CURSE_TELEPORTATION,
-        BORG_CURSE_POISON,
-        BORG_CURSE_SIREN,
-        BORG_CURSE_HALLUCINATION,
-        BORG_CURSE_PARALYSIS,
-        BORG_CURSE_DEMON_SUMMON,
-        BORG_CURSE_DRAGON_SUMMON,
-        BORG_CURSE_UNDEAD_SUMMON,
-        BORG_CURSE_STONE,
-        BORG_CURSE_ANTI_TELEPORTATION,
-        BORG_CURSE_TREACHEROUS_WEAPON,
-        BORG_CURSE_UNKNOWN,
-    ]
-    .iter()
-    .any(|&c| item.curses[c as usize])
 }
 
 /// "Skip un-aware items", "Skip empty items", "Skip non-wearable items".
@@ -658,7 +439,7 @@ mod tests {
         // (before it, C never wrote the flag and it stayed false).
         let mut item = crate::borg_item::blank_item();
         // flags are bit-packed from FLAG_START = 1: flag 6 is bit 5 of byte 0
-        let bit = OF_PROT_FEAR as i32 - crate::engine::FLAG_START;
+        let bit = crate::headers::list_object_flags_h::OF_PROT_FEAR as i32 - crate::engine::FLAG_START;
         item.flags[(bit / 8) as usize] |= 1 << (bit % 8);
         let mut f = SwapFlags::default();
         f.note(&item);
@@ -668,6 +449,31 @@ mod tests {
         // and clear() wipes it again (the 0132 reset blocks)
         f.clear();
         assert!(!f.resist_fear);
+    }
+
+    #[test]
+    fn note_applies_swap_item_fields_to_existing_flags() {
+        use crate::headers::list_elements_h::ELEM_FIRE;
+        use crate::headers::list_mon_race_flags_h::{RF_EVIL, RF_UNDEAD};
+        use crate::headers::list_object_modifiers_h::OBJ_MOD_INFRA;
+
+        let mut item = crate::borg_item::blank_item();
+        item.slays[RF_EVIL as usize] = 3;
+        item.modifiers[OBJ_MOD_INFRA as usize] = 4;
+        item.el_info[ELEM_FIRE as usize].res_level = 3;
+        item.uncursable = true;
+
+        let mut flags = SwapFlags { see_infra: 254, resist_conf: true, slay_undead: 4, ..SwapFlags::default() };
+        flags.note(&item);
+        assert!(flags.immune_fire && flags.resist_fire && flags.resist_conf && flags.decurse);
+        assert_eq!((flags.slay_evil, flags.slay_undead, flags.see_infra), (3, 0, 2));
+
+        item.el_info[ELEM_FIRE as usize].res_level = -1;
+        item.slays[RF_UNDEAD as usize] = 5;
+        item.modifiers[OBJ_MOD_INFRA as usize] = -3;
+        flags.note(&item);
+        assert!(flags.immune_fire && flags.resist_fire);
+        assert_eq!((flags.slay_evil, flags.slay_undead, flags.see_infra), (3, 5, 255));
     }
 
     #[test]
