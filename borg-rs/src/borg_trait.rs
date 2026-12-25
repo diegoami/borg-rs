@@ -1364,11 +1364,9 @@ fn borg_notice_inventory(st: &mut BorgState) {
         notice_pack_item(st, &item, &mut remove_hunger);
     }
 
-    /* flasks of oil are ammo at low levels */
     let oil = st.borg.has[st.item_val.kv_flask_oil as usize];
-    if oil != 0 && t(st, BI_CLEVEL) < 15 {
-        /* only count the first 15 */
-        tr(st)[BI_AMISSILES] += if oil < 15 { oil } else { 15 };
+    if let Some(ammo) = crate::track_r::inventory_oil_ammo(oil, t(st, BI_CLEVEL)) {
+        tr(st)[BI_AMISSILES] += ammo;
     }
 
     /*** Process the Spells and Prayers ***/
@@ -1397,47 +1395,45 @@ fn borg_notice_inventory(st: &mut BorgState) {
         tr(st).apply_write(write);
     });
 
-    /*** Process the Needs ***/
-
-    /* No need for fuel if we know it doesn't need it */
     let light = inven_wield() as usize + 5;
-    if of_has(&st.items.items[light].flags, OF_NO_FUEL) || t(st, BI_CLASS) == CLASS_NECROMANCER {
-        tr(st)[BI_AFUEL] += 1000;
-    }
+    let no_fuel_flag = of_has(&st.items.items[light].flags, OF_NO_FUEL);
+    finish_inventory_needs(st, remove_hunger, no_fuel_flag);
+}
 
-    /* No need to *buy* stat increase potions */
-    for (bi, s) in [
+fn finish_inventory_needs(st: &mut BorgState, remove_hunger: i32, no_fuel_flag: bool) {
+    use crate::track_r::inventory_closeout::Needs;
+
+    let stats = [
         (BI_CSTR, STAT_STR),
         (BI_CINT, STAT_INT),
         (BI_CWIS, STAT_WIS),
         (BI_CDEX, STAT_DEX),
         (BI_CCON, STAT_CON),
-    ] {
-        if t(st, bi) < 18 + 100 {
-            st.borg.need_statgain[s as usize] = true;
+    ];
+    let adjustments = crate::track_r::inventory_supply_needs(Needs {
+        no_fuel_flag,
+        class: t(st, BI_CLASS),
+        current_stats: stats.map(|(trait_id, _)| t(st, trait_id)),
+        experience_drained: t(st, BI_ISFIXEXP) != 0,
+        food: t(st, BI_FOOD),
+        high_calorie_food: t(st, BI_FOOD_HI),
+        low_calorie_food: t(st, BI_FOOD_LO),
+        remove_hunger,
+        weak: t(st, BI_ISWEAK) != 0,
+    });
+    if let Some(fuel) = adjustments.fuel_bonus {
+        tr(st)[BI_AFUEL] += fuel;
+    }
+    for ((_, stat), needed) in stats.into_iter().zip(adjustments.need_stat_gain) {
+        if needed {
+            st.borg.need_statgain[stat as usize] = true;
         }
     }
-
-    let mut t = tr(st);
-
-    /* No need for experience repair */
-    if t[BI_ISFIXEXP] == 0 {
-        t[BI_HASFIXEXP] = 1;
+    let mut traits = tr(st);
+    if adjustments.has_experience_repair {
+        traits[BI_HASFIXEXP] = 1;
     }
-
-    /* Correct the high and low calorie foods */
-    t[BI_FOOD] += t[BI_FOOD_HI];
-    t[BI_FOOD] += t[BI_FOOD_LO];
-
-    /* With no other food, Remove Hunger scrolls are the food supply */
-    if t[BI_FOOD] == 0 {
-        t[BI_FOOD] = remove_hunger;
-    }
-
-    /* If weak, do not count food spells */
-    if t[BI_ISWEAK] != 0 && t[BI_FOOD] >= 1000 {
-        t[BI_FOOD] -= 1000;
-    }
+    traits[BI_FOOD] = adjustments.food;
 }
 
 /// Analyze the equipment and inventory (`borg_notice`).
@@ -1801,6 +1797,36 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn inventory_closeout_applies_needs_without_clearing_existing_sources() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_CSTR] = 118;
+        tr(&mut st)[BI_CINT] = 117;
+        tr(&mut st)[BI_CWIS] = 118;
+        tr(&mut st)[BI_CDEX] = 118;
+        tr(&mut st)[BI_CCON] = 118;
+        tr(&mut st)[BI_ISFIXEXP] = 1;
+        tr(&mut st)[BI_HASFIXEXP] = 3;
+        tr(&mut st)[BI_AFUEL] = 2;
+        tr(&mut st)[BI_FOOD] = 1000;
+        tr(&mut st)[BI_FOOD_HI] = 2;
+        tr(&mut st)[BI_FOOD_LO] = 3;
+        tr(&mut st)[BI_ISWEAK] = 1;
+        st.borg.need_statgain[STAT_WIS as usize] = true;
+
+        finish_inventory_needs(&mut st, 7, true);
+
+        assert_eq!(t(&st, BI_AFUEL), 1002);
+        assert_eq!(t(&st, BI_HASFIXEXP), 3);
+        assert_eq!(t(&st, BI_FOOD), 5);
+        assert!(!st.borg.need_statgain[STAT_STR as usize]);
+        assert!(st.borg.need_statgain[STAT_INT as usize]);
+        assert!(st.borg.need_statgain[STAT_WIS as usize]);
+        assert!(!st.borg.need_statgain[STAT_DEX as usize]);
+        assert!(!st.borg.need_statgain[STAT_CON as usize]);
+    }
 
     #[test]
     fn inventory_activation_probes_read_the_corresponding_engine_ids() {

@@ -141,6 +141,7 @@ pub(crate) mod inventory_scrolls;
 pub(crate) mod inventory_devices;
 pub(crate) mod inventory_pack_supplies;
 pub(crate) mod inventory_capabilities;
+pub(crate) mod inventory_closeout;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -516,6 +517,8 @@ enum Entry {
     InventoryDiggers,
     InventoryUtilityCapabilities,
     InventorySafetyCapabilities,
+    InventoryOilAmmo,
+    InventorySupplyNeeds,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -891,6 +894,8 @@ const ENTRIES: &[Entry] = &[
     Entry::InventoryDiggers,
     Entry::InventoryUtilityCapabilities,
     Entry::InventorySafetyCapabilities,
+    Entry::InventoryOilAmmo,
+    Entry::InventorySupplyNeeds,
 ];
 
 impl Entry {
@@ -1268,6 +1273,8 @@ impl Entry {
             Self::InventoryDiggers => "inventory_diggers",
             Self::InventoryUtilityCapabilities => "inventory_utility_capabilities",
             Self::InventorySafetyCapabilities => "inventory_safety_capabilities",
+            Self::InventoryOilAmmo => "inventory_oil_ammo",
+            Self::InventorySupplyNeeds => "inventory_supply_needs",
         }
     }
 }
@@ -3125,6 +3132,16 @@ pub(crate) fn inventory_safety_capabilities<S>(
     decide(Entry::InventorySafetyCapabilities, || {
         inventory_capabilities::safety(state, check, write)
     })
+}
+
+pub(crate) fn inventory_oil_ammo(flasks: i32, level: i32) -> Option<i32> {
+    decide(Entry::InventoryOilAmmo, || inventory_closeout::oil_ammo(flasks, level))
+}
+
+pub(crate) fn inventory_supply_needs(
+    input: inventory_closeout::Needs,
+) -> inventory_closeout::Adjustments {
+    decide(Entry::InventorySupplyNeeds, || inventory_closeout::supply_needs(input))
 }
 
 pub(crate) fn inventory_books(

@@ -65,12 +65,13 @@ retain fresh fixed-suite, saved-replay and Zoo evidence.
 | Rod, wand, and staff counts | `track_r/inventory_devices.rs` |
 | Book, fuel, and digging-tool counts | `track_r/inventory_pack_supplies.rs` |
 | Spell and activation contributions | `track_r/inventory_capabilities.rs` |
+| Oil ammunition and supply needs | `track_r/inventory_closeout.rs` |
 
 Patched parity requires food coverage in each replay that emits a receipt. Scroll
 and potion coverage is required across each suite because individual fixtures
 can lack those item types. The full suite requires wand, staff, book, fuel,
 and digger coverage. The options suite requires rod coverage. Patched replays
-that emit a receipt also enter both capability groups. Receipts count entry
+that emit a receipt also enter both capability groups and both closeout rules. Receipts count entry
 calls without recording which probes succeeded. The donor tests compare ordered
 Rust operations and pin the Rust transcription and C source independently. The
 activation adapter test checks the engine ID selected by each activation probe. The scroll dispatcher test exercises stack quantities through the
