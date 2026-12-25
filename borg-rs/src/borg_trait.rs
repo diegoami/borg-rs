@@ -2763,22 +2763,12 @@ pub fn borg_notice_player(st: &mut BorgState) {
             b.temp.fast = fast();
         }
     } else {
-        /* each speed effect has its own flag (patched-borg-c 0154) */
-        if !b.temp.fast && timed(TMD_FAST) != 0 {
-            b.temp.fast = true;
-        }
-        if !b.temp.sprint && timed(TMD_SPRINT) != 0 {
-            b.temp.sprint = true;
-        }
-        if !b.temp.terror && timed(TMD_TERROR) != 0 {
-            b.temp.terror = true;
-        }
-        if !b.temp.stone_skin && timed(TMD_STONESKIN) != 0 {
-            b.temp.stone_skin = true;
-        }
-        if !b.temp.slow && timed(TMD_SLOW) != 0 {
-            b.temp.slow = true;
-        }
+        // Keep the five flags in sync even if an expiration message was missed.
+        b.temp.fast = timed(TMD_FAST) != 0;
+        b.temp.sprint = timed(TMD_SPRINT) != 0;
+        b.temp.terror = timed(TMD_TERROR) != 0;
+        b.temp.stone_skin = timed(TMD_STONESKIN) != 0;
+        b.temp.slow = timed(TMD_SLOW) != 0;
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;

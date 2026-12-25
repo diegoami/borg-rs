@@ -361,6 +361,22 @@ fn set_timed_flags(kill: &mut BorgKill, m: &MonsterView) {
     kill.stunned = m.m_timed[MON_TMD_STUN as usize] != 0;
 }
 
+/// Observe the same haste and slow adjustments the engine uses for energy.
+fn observed_speed(m: &MonsterView) -> u8 {
+    use crate::headers::list_mon_timed_h::{MON_TMD_FAST, MON_TMD_SLOW};
+    if cfg!(feature = "vanilla-angband") {
+        return m.mspeed;
+    }
+    let mut speed = i32::from(m.mspeed);
+    if m.m_timed[MON_TMD_FAST as usize] != 0 {
+        speed += 10;
+    }
+    if m.m_timed[MON_TMD_SLOW as usize] != 0 {
+        speed -= 2 * engine::monster_slow_level(m);
+    }
+    speed.clamp(0, i32::from(u8::MAX)) as u8
+}
+
 /// Estimate health using the same ten segments as the game's health bar.
 fn set_health(kill: &mut BorgKill, m: &MonsterView) {
     let pct = if m.maxhp == 0 {
@@ -442,7 +458,7 @@ fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let r_idx = usize::from(kill.r_idx);
 
     // Extract the monster speed
-    kill.speed = m.mspeed;
+    kill.speed = observed_speed(&m);
 
     // Extract max hitpoints (a cheat, see the C comment: the Borg reads
     // the real hit points instead of the health bar)
@@ -485,7 +501,7 @@ fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     kill.m_idx = monster_at(kill.pos).midx as i16;
 
     // Extract the monster speed
-    kill.speed = m.mspeed;
+    kill.speed = observed_speed(&m);
 
     // Player energy per game turn
     let mut e = i32::from(engine::extract_energy(st.borg.tr(BI_SPEED) as usize));
@@ -687,6 +703,12 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
     // Old location
     let ox = kill.pos.x;
     let oy = kill.pos.y;
+
+    // Standing on the square rules out a monster there, even out of sight.
+    if !cfg!(feature = "vanilla-angband") && ox == st.borg.c.x && oy == st.borg.c.y {
+        borg_delete_kill(st, i);
+        return;
+    }
 
     // Out of sight
     if !borg_follow_kill_aux(st, iu, oy, ox) {

@@ -817,6 +817,22 @@ pub fn cave_monster(m_idx: i32) -> MonsterView {
     }
 }
 
+/// Slow effect level for a currently observed monster.
+pub fn monster_slow_level(m: &MonsterView) -> i32 {
+    use crate::headers::list_mon_timed_h::MON_TMD_SLOW;
+    let max = i32::from(z_info().level_monster_max);
+    assert!((1..max).contains(&m.midx) && m.ridx.is_some(), "expected a live monster");
+    // SAFETY: the live slot was observed on the current level. The caller
+    // consumes the observation before running any game commands.
+    unsafe {
+        let cave = &*crate::headers::cave_h::cave;
+        crate::headers::mon_timed_h::monster_effect_level(
+            cave.monsters.add(m.midx as usize),
+            MON_TMD_SLOW as i32,
+        )
+    }
+}
+
 /// `rf_has(r_info[r_idx].flags, flag)`.
 pub fn race_flag_has(r_idx: usize, flag: u32) -> bool {
     // The flag is checked against the RF_SIZE-byte array by `flag_has`
