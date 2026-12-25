@@ -438,11 +438,12 @@ plays better.
 
 - **Many functions still decide and act in one step.** The update/decide/act
   split (O11) was applied only where the gate showed play unchanged.
-  `mut-functions.md` lists 273 decision functions that still take
-  `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and their
-  callees), out of the 467 raw `&mut` functions (the ratchet's 349 is what
-  is left after its named exceptions). Moving them to `Reads`/`Decides` is the main
-  remaining work in the same direction.
+  At O3 closeout, the generated inventory lists 247 decision functions
+  taking `&mut BorgState` (`Plain`, `Draws`, `Shows` and `Both` checks and
+  their callees), out of 441 raw `&mut` functions. The ratchet counts 340
+  after named exceptions. The [Track O4 proposal](TRACK-O4.md) groups the
+  next conversions around preparedness, level transitions, and decisions
+  that refresh or trial a loadout.
 - **Store trials** keep the donor's two restore defects (borg-rs#462). The
   fix, draft borg-rs#465, changes play (5 of 10 saved starts) and is parked
   by your decision until a line that may change play takes it, with a zoo
@@ -464,6 +465,7 @@ plays better.
   rules.
 - [TRACK-O2.md](TRACK-O2.md): steps O10–O16 and every follow-up, with the
   numbers.
+- [TRACK-O3.md](TRACK-O3.md): steps O17–O21 and the final promotion.
 - [LINEAGE.md](LINEAGE.md): tracks, donors and tags.
 - [track-o/mut-functions.md](track-o/mut-functions.md),
   [track-o/ref-functions.md](track-o/ref-functions.md),
