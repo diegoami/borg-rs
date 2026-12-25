@@ -718,6 +718,33 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn leave_level_reads_readiness_before_preparing_the_next_depth() {
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+
+        let check = super::DUNGEON_CHECKS.iter().find(|check| check.name == "leave_level_goal").unwrap();
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.goal.set_leaving(true);
+        st.borg.ready_morgoth = -1;
+        let mut rng = crate::rng::QuickRng { value: 7 };
+
+        // The preparation query changes readiness, but the up-stair request
+        // belongs to the readiness that was visible at entry.
+        assert!(!check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert!(!st.borg.stair_less);
+        assert!(st.borg.stair_more);
+        assert!(st.log.pending().is_empty());
+
+        assert!(!check.run.call(&mut st, &mut rng, &mut Recorded::default()));
+        assert!(st.borg.stair_less);
+        assert!(st.borg.stair_more);
+        assert_eq!(st.log.pending(), ["# Fleeing and leaving the level (Looking for Up Stair)."]);
+        assert!(st.cmds.recorded().is_empty());
+        assert_eq!(rng.value, 7);
+    }
+
+    #[test]
     fn the_final_down_stair_flows_commit_at_the_check_boundary() {
         use crate::borg_execute::Record;
         use crate::borg_flow_take::BorgTake;
