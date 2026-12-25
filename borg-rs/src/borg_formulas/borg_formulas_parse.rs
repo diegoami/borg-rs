@@ -14,14 +14,6 @@ pub(super) fn parse_calculation<E: FormulaEnv>(env: &mut E, line: &[u8], full_li
     r
 }
 
-/// `borg_calculate_dynamic(formula, range_index)` (borg-formulas-calc.c).
-pub(super) fn calculate<E: FormulaEnv>(env: &mut E, formula: i32, range_index: i32) -> i32 {
-    let calculations = std::mem::take(&mut env.st().formulas_calc.calculations);
-    let r = calculate_dynamic_in(&mut Calc(&mut *env), &calculations, formula, range_index);
-    env.st().formulas_calc.calculations = calculations;
-    r
-}
-
 /// `borg_formula_error(section, full_line, section_label, error)`: give an
 /// error for when a formula fails.
 pub(super) fn formula_error<E: FormulaEnv>(

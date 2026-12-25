@@ -775,18 +775,13 @@
       },
       {
         "file": "borg_formulas_calc.rs",
-        "fn": "CalcEnv::calculate_from_value",
+        "fn": "CalcEval::calculate_from_value",
         "reason": "#509 re-review: the declaration (without a body) of the trait method whose implementations the formula rules except: a formula's range position in the engine's own tables, not the game's index"
       },
       {
         "file": "borg_formulas.rs",
         "fn": "MathSection.calculation_index",
         "reason": "#509 review: formula-local: a calculation's position in the formula engine's own table when `is_calculation` is true, or an immediate number when it is false (`reward(7)` stores 7, which evaluation returns as it is); not the game's index"
-      },
-      {
-        "file": "borg_formulas/borg_formulas_parse.rs",
-        "fn": "calculate",
-        "reason": "#482: the formula engine: a formula's range position and calculation positions in its own tables (math_section), not the game's indices; a parsed value is typed by its kind since #510"
       },
       {
         "file": "borg_formulas/borg_formulas_parse.rs",
@@ -797,11 +792,6 @@
         "file": "borg_formulas/borg_formulas_power.rs",
         "fn": "reward_value",
         "reason": "#482: the formula engine: a formula's range position and calculation positions in its own tables (math_section), not the game's indices; a parsed value is typed by its kind since #510"
-      },
-      {
-        "file": "borg_prepared.rs",
-        "fn": "line_index",
-        "reason": "#482: a position in the prepared-depth formula lines, not the game's index"
       },
       {
         "file": "borg_town_shadow.rs",
@@ -839,8 +829,8 @@
     "action_records": 0,
     "engine_in_borg": 0,
     "engine_rng": 0,
-    "fn_mut_state": 340,
-    "fn_ref_state": 339,
+    "fn_mut_state": 333,
+    "fn_ref_state": 345,
     "goal_writes": 0,
     "grid_pairs": 0,
     "keypress": 0,

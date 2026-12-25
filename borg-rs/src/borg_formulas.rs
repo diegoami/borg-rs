@@ -21,10 +21,10 @@
 //! texts in the error notes exactly as C prints them.
 
 use crate::borg_danger::Me;
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 
 use crate::borg_formulas_calc::{
-    calculate_dynamic_in, calculations_free, parse_calculation_line_in, CalcEnv,
+    calculate_dynamic_in, calculations_free, parse_calculation_line_in, CalcEnv, CalcEval,
 };
 use crate::borg_item_activation::borg_findact;
 use crate::borg_item_val::borg_lookup_kind;
@@ -273,12 +273,6 @@ pub(crate) trait FormulaEnv {
     fn lookup_sval(&mut self, tval: i32, name: &[u8]) -> i32;
     /// `env.lookup_kind(tval, sval)`
     fn lookup_kind(&mut self, tval: i32, sval: i32) -> i32;
-    /// `calculate_from_value(value, range_index)` on the Borg's records
-    /// (the live ones unless the environment carries a view, Track O O4).
-    fn value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
-        let st = &*self.st();
-        calculate_from_value(st, &Me::of(st), value, range_index)
-    }
 }
 
 /// The real environment.
@@ -307,52 +301,30 @@ impl FormulaEnv for StEnv<'_> {
     }
 }
 
-/// The real environment computing on a view of the Borg's records
-/// (Track O, O4): the values come from `me`, everything else as `StEnv`.
+/// Formula evaluation on the Borg's records or a candidate loadout.
 struct MeEnv<'a, 'm> {
-    st: &'a mut BorgState,
+    st: &'a BorgState,
     me: &'a Me<'m>,
 }
 
-impl FormulaEnv for MeEnv<'_, '_> {
-    fn st(&mut self) -> &mut BorgState {
-        self.st
-    }
-    fn note(&mut self, what: &[u8]) {
-        StEnv(self.st).note(what)
-    }
-    fn findact(&mut self, name: &[u8]) -> i32 {
-        StEnv(self.st).findact(name)
-    }
-    fn find_class(&mut self, name: &[u8]) -> i32 {
-        StEnv(self.st).find_class(name)
-    }
-    fn lookup_sval(&mut self, tval: i32, name: &[u8]) -> i32 {
-        StEnv(self.st).lookup_sval(tval, name)
-    }
-    fn lookup_kind(&mut self, tval: i32, sval: i32) -> i32 {
-        StEnv(self.st).lookup_kind(tval, sval)
-    }
-    fn value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
+impl CalcEval for MeEnv<'_, '_> {
+    fn calculate_from_value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
         calculate_from_value(self.st, self.me, value, range_index)
+    }
+    fn note(&mut self, what: &str) {
+        borg_io::borg_note_bytes(&self.st.log, what.as_bytes())
     }
 }
 
-/// The calculator's environment: `value()`s and errors come back here.
+/// Pass parser lookups and errors to the formula-loading environment.
 struct Calc<'a, E>(&'a mut E);
 
 impl<E: FormulaEnv> CalcEnv for Calc<'_, E> {
     fn parse_value(&mut self, value: &[u8], full_line: &[u8]) -> Option<ValueSec> {
         parse_value_in(self.0, value, full_line)
     }
-    fn calculate_from_value(&mut self, value: &ValueSec, range_index: i32) -> i32 {
-        self.0.value(value, range_index)
-    }
     fn formula_error(&mut self, section: &[u8], full_line: &[u8], label: &str, error: &str) {
         formula_error(self.0, section, full_line, label, Some(error.as_bytes()))
-    }
-    fn note(&mut self, what: &str) {
-        self.0.note(what.as_bytes())
     }
 }
 
@@ -464,7 +436,8 @@ pub(crate) mod tests {
         }
 
         fn reason(&mut self, restock: bool, depth: i32) -> Option<String> {
-            let i = dynamic_reason(self, restock, depth)?;
+            let mut env = MeEnv { st: &self.st, me: &Me::of(&self.st) };
+            let i = dynamic_reason(&mut env, restock, depth)?;
             let r = &depth_lines(&self.st.formulas, restock)[i].reason;
             Some(r.to_str().unwrap().to_string())
         }
@@ -626,12 +599,12 @@ pub(crate) mod tests {
         let mut total = 0;
         for i in 0..env.st.formulas.power.len() {
             let p = env.st.formulas.power[i];
-            total += calc_power(&mut env, &p);
+            total += calc_power(&mut MeEnv { st: &env.st, me: &Me::of(&env.st) }, &p);
         }
         assert_eq!(total, 50 + 7 + 101 + 102);
         env.st.borg.trait_[BI_STR as usize] = 2;
         let p = env.st.formulas.power[0];
-        assert_eq!(calc_power(&mut env, &p), 0);
+        assert_eq!(calc_power(&mut MeEnv { st: &env.st, me: &Me::of(&env.st) }, &p), 0);
 
         assert_eq!(env.reason(false, 4), None);
         assert_eq!(

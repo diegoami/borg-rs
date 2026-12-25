@@ -1,6 +1,7 @@
 # Track O4 proposal — narrow the remaining decision writes
 
-**Status:** Proposed continuation of [Track O3](TRACK-O3.md). The name
+**Status:** Approved continuation of [Track O3](TRACK-O3.md), tracked in
+[milestone 20](https://github.com/diegoami/borg-rs/milestone/20). The name
 refers to the milestone. Its proposed steps are O22–O24, following O21
 and distinct from step O4 in [the original Track O plan](TRACK-O.md#steps).
 
@@ -42,8 +43,8 @@ at closeout.
   `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5`. Record that SHA and the exact
   candidate SHA in each review. Preserve keys, message bytes and order,
   state, saves, RNG draws, and the ordering of effectful engine calls.
-- If approved, use `feature/track-o4` from the agreed `main` base and
-  `task/track-o4-*` branches. Wire both into the Track O workflow, including
+- Use `feature/track-o4` from the plan merge on `main` at `ea0c069c`
+  and `task/track-o4-*` branches. Both run the Track O workflow, including
   its base comparison and merged-tree checks, before the first code batch.
   Verify that the gate runs on task pushes and PRs into the integration
   branch. The promotion PR into `main` skips the frozen-donor play matrix.
