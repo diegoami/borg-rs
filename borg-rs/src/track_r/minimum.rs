@@ -10,6 +10,35 @@ pub(crate) const CLASS_ROGUE: i32 = 6;
 pub(crate) const CLASS_RANGER: i32 = 7;
 pub(crate) const CLASS_BLACKGUARD: i32 = 8;
 
+/// Order the static minimum checks around the engine's casting-stat read.
+pub(crate) fn run<S>(
+    state: &mut S,
+    depth: i32,
+    ready_morgoth: impl FnOnce(&S) -> i32,
+    mut write_ready: impl FnMut(&mut S, i32),
+    king: impl FnOnce(&S) -> bool,
+    early: impl FnOnce(&S) -> EarlyMinimum,
+    late: impl FnOnce(&S, bool) -> LateMinimum,
+) -> Option<&'static str> {
+    if ready_morgoth(state) == -1 {
+        write_ready(state, 0);
+    }
+    if king(state) {
+        write_ready(state, 1);
+        return None;
+    }
+    if depth == 0 {
+        return None;
+    }
+
+    let early = early(state);
+    let reason = super::minimum_early(early);
+    if reason.is_some() || depth <= 20 {
+        return reason;
+    }
+    super::minimum_late(late(state, early.risky))
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EarlyMinimum {
     pub depth: i32,
@@ -331,6 +360,80 @@ impl LateMinimum {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct RouteTrace {
+        ready: i32,
+        king: bool,
+        reads: std::cell::RefCell<Vec<&'static str>>,
+    }
+
+    fn donor_route(st: &mut RouteTrace, early: EarlyMinimum, late: LateMinimum) -> Option<&'static str> {
+        if st.ready == -1 {
+            st.ready = 0;
+        }
+        st.reads.get_mut().push("king");
+        if st.king {
+            st.ready = 1;
+            return None;
+        }
+        if early.depth == 0 {
+            return None;
+        }
+        st.reads.get_mut().push("early");
+        let reason = early.reason();
+        if reason.is_some() || early.depth <= 20 {
+            return reason;
+        }
+        st.reads.get_mut().push("late");
+        late.reason()
+    }
+
+    #[test]
+    fn minimum_route_matches_donor_state_and_read_order() {
+        for ready in [-2, -1, 0, 1, 2] {
+            for king in [false, true] {
+                for depth in [-1, 0, 1, 19, 20, 21, 25, 26] {
+                    for light in [0, 2] {
+                        let initial = || RouteTrace { ready, king, reads: Default::default() };
+                        let early = EarlyMinimum {
+                            depth, light, food: 5, risky: true, level: 50, recall: 1,
+                            teleport: 2, see_invisible: true, free_action: true, fire: true,
+                            acid: 1, cold: 1, strength: 10, ..EarlyMinimum::default()
+                        };
+                        let late = LateMinimum {
+                            depth, casting_stat: Some(5), risky: true, ..LateMinimum::default()
+                        };
+                        let mut expected = initial();
+                        let reason = donor_route(&mut expected, early, late);
+                        let mut actual = initial();
+                        let actual_reason = run(
+                            &mut actual,
+                            depth,
+                            |st| st.ready,
+                            |st, value| st.ready = value,
+                            |st| {
+                                assert_eq!(st.ready, if ready == -1 { 0 } else { ready });
+                                st.reads.borrow_mut().push("king");
+                                st.king
+                            },
+                            |st| {
+                                st.reads.borrow_mut().push("early");
+                                early
+                            },
+                            |st, risky| {
+                                assert!(risky);
+                                st.reads.borrow_mut().push("late");
+                                late
+                            },
+                        );
+                        assert_eq!(actual_reason, reason, "depth {depth}, light {light}");
+                        assert_eq!(actual, expected);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn class_minimum_preserves_first_failure_and_town_exception() {

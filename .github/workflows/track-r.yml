@@ -214,7 +214,7 @@ jobs:
                   raise ValueError(f"{path}: full route did not reach swap_item_flags")
               reached.update(covered)
               receipts += 1
-          required = {"ammo_scan", "inventory_potions", "inventory_scrolls"}
+          required = {"ammo_scan", "inventory_potions", "inventory_scrolls", "minimum_route"}
           if suite in ("full", "options"):
               required.add("ammo_enchantments")
           if suite == "full":
