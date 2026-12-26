@@ -1622,6 +1622,37 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn sell_count_accepts_exactly_fifty_power_loss_and_rejects_more() {
+        for (loss, expected_count) in [(49, 1), (50, 1), (51, 0)] {
+            let mut st = warrior(false);
+            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+            let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+            assert!(!formulas.load(&format!(
+                "Power\n[\nreward(value(trait, amt potion clw) * {loss});\n]\n[END FORMULA SECTION]\n"
+            )));
+            st.formulas = formulas.st.formulas;
+            st.formulas_calc = formulas.st.formulas_calc;
+
+            st.items.items[1].iqty = 0;
+            snapshot(&mut st);
+            think_before_dungeon(&mut st);
+            let power_without_potion = st.borg.power;
+
+            st.items.items[1].iqty = 1;
+            st.items.items[1].value = 1000;
+            snapshot(&mut st);
+            think_before_dungeon(&mut st);
+            assert_eq!(st.borg.power - power_without_potion, loss);
+            let original_power = st.borg.power;
+
+            assert_eq!(super::borg_count_sell(&mut st), expected_count, "power loss {loss}");
+            assert_eq!(st.items.items[1].iqty, 1);
+            assert_eq!(st.borg.tr(BI_ACLW), 1);
+            assert_eq!(st.borg.power, original_power);
+        }
+    }
+
+    #[test]
     fn sell_count_preserves_the_vanilla_return_with_the_last_trials_traits() {
         let mut st = warrior(false);
         st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
