@@ -23,6 +23,7 @@ pub(crate) enum Probe {
     Randarts,
     EgoHasRandomPower,
     RecentlyBought,
+    RefusedAsWorthless,
 }
 
 impl Seller {
@@ -36,6 +37,10 @@ impl Seller {
         let tval = u32::from(item.tval);
         let flavour_consumable = matches!(tval, TV_POTION | TV_SCROLL);
         if item.value <= 0 && !(flavour_consumable && !item.ident) {
+            return false;
+        }
+        // The v19 adapter checks whether the shop rejects the actual item.
+        if item.value > 0 && probe(state, Probe::RefusedAsWorthless) {
             return false;
         }
         if !probe(state, Probe::ShopBuys) {
@@ -163,7 +168,12 @@ mod tests {
         ));
         assert_eq!(
             queries,
-            [Probe::ShopBuys, Probe::NeedsId, Probe::HasMultiple]
+            [
+                Probe::RefusedAsWorthless,
+                Probe::ShopBuys,
+                Probe::NeedsId,
+                Probe::HasMultiple
+            ]
         );
     }
 

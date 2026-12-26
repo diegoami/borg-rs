@@ -27,7 +27,7 @@ class StoreEligibilityDonorTests(unittest.TestCase):
             ("buy", "f5e4909215f6226a9ff4e52c5a37568f573bc6b544817f2986fdfe7cdd410fbf",
              "3eb74190e76197738be9a95075a48a3d9cc7381cd1e655788f537eda05e8d510"),
             ("sell", "2b3dcbf65c12a1aac92f2f0b5bf5476f2bb261f8b97d0201fa28c6e96251de77",
-             "1608bac53f66b1633362ca721737fb109d5e11685b21fcf6d5595f551c9dec0a"),
+             "1d727b913610bd42962d67fe6622830c55bd8faa055f1b443b1ce3d30a40074a"),
         ):
             c = (root / f"angband/src/borg/borg-store-{kind}.c").read_text()
             c = c.split(f"static bool borg_good_{kind}(", 1)[1].split("\n}", 1)[0]
@@ -47,7 +47,7 @@ class EquipmentAttributeDonorTests(unittest.TestCase):
         donor = rust.split("    fn donor_curses(", 1)[1].split("    #[test]", 1)[0]
         for label, source, expected in (
             ("C attribute block", c[start:end], "b82f2c08dd7ffa67360887dec2e1f764a9724fb11f604df8d11ece7f4fb74e5a"),
-            ("Rust donor", donor, "c23bd3ecf37297e62c5ab9602f67b72fe3410a6e0240505fab8245bc90a9baa5"),
+            ("Rust donor by profile", donor, "7569e3ce14352a99d03c12751304df39cc3fb9c8d908188586ce9fbe44b42cb0"),
         ):
             with self.subTest(reference=label):
                 self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)

@@ -2708,6 +2708,13 @@ fn borg_defend_aux_rest(st: &mut BorgState) -> i32 {
             continue;
         }
 
+        if crate::track_r::PATCHED_V19 && check_position(PositionCheck::AdjacentThreat {
+            positioned: st.borg.morgoth_position, dx: ax, dy: ay, awake: kill.awake,
+        }) {
+            borg_note(st, "# Not resting. There is a monster next to me.");
+            return 0;
+        }
+
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
         if borg_los(st, st.borg.c.y, st.borg.c.x, kill.pos.y, kill.pos.x) {
             let morgoth = u32::from(kill.r_idx) == st.borg.id.morgoth;

@@ -120,6 +120,7 @@ fn borg_flow_dark_interesting(st: &mut BorgState, y: i32, x: i32) -> bool {
             let confused = st.borg.tr(BI_ISCONFUSED) != 0;
             let vault = !confused && st.borg.status.vault;
             if !track_r::dark_check(Check::VaultWall { confused, vault })
+                || (track_r::PATCHED_V19 && !crate::borg_flow::borg_can_dig(st, false, crate::headers::list_terrain_h::FEAT_QUARTZ as u8))
                 || !crate::borg_flow::borg_can_dig(st, false, ag.feat)
             {
                 return false;
@@ -508,7 +509,7 @@ fn borg_flow_dark_2(st: &mut BorgState, b_stair: i32) -> bool {
     }
 
     /* Maximal radius */
-    let light = st.borg.tr(BI_LIGHT);
+    let light = if track_r::PATCHED_V19 { crate::borg_cave_light::sight_radius(st) } else { st.borg.tr(BI_LIGHT) };
     let r = track_r::dark_extent(Extent::TorchEdge { light });
 
     /* Reset */

@@ -141,6 +141,8 @@ fn lend<R>(st: &mut BorgState, f: impl FnOnce() -> R) -> R {
 extern "C" fn borg_runtime_profile() -> *const libc::c_char {
     if cfg!(feature = "vanilla-angband") {
         c"vanilla-angband".as_ptr()
+    } else if crate::track_r::PATCHED_V19 {
+        c"patched-v19".as_ptr()
     } else if crate::track_r::PATCHED_V17 {
         c"patched-v17".as_ptr()
     } else {
@@ -746,6 +748,19 @@ pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
     (!p.is_null()).then(|| unsafe { CStr::from_ptr(p).to_bytes() })
 }
 
+/// The generated plural used by the engine's monster-message formatter.
+pub fn plural_monster_name(name: &[u8]) -> Vec<u8> {
+    extern "C" {
+        fn plural_aux(name: *mut c_char, max: usize);
+    }
+    let mut buffer = [0u8; 80];
+    let len = name.len().min(buffer.len() - 1);
+    buffer[..len].copy_from_slice(&name[..len]);
+    // SAFETY: the buffer is mutable, NUL-terminated, and sized as declared.
+    unsafe { plural_aux(buffer.as_mut_ptr().cast(), buffer.len()) };
+    CStr::from_bytes_until_nul(&buffer).expect("engine plural is terminated").to_bytes().to_vec()
+}
+
 /// `r_info[r_idx].base->name` (bytes up to the NUL).
 pub fn race_base_name(r_idx: usize) -> &'static [u8] {
     let base = race(r_idx).base;
@@ -826,6 +841,25 @@ pub fn cave_monster(m_idx: i32) -> MonsterView {
     unsafe {
         let c = &*crate::headers::cave_h::cave;
         monster_view(c.monsters.add(m_idx as usize))
+    }
+}
+
+/// Slow effect level for a currently observed monster, or zero for an absent slot.
+pub fn monster_slow_level(m: &MonsterView) -> i32 {
+    use crate::headers::list_mon_timed_h::MON_TMD_SLOW;
+    let max = i32::from(z_info().level_monster_max);
+    if !(1..max).contains(&m.midx) || m.ridx.is_none() {
+        return 0;
+    }
+    // SAFETY: the index is in bounds on the current level. Check the slot
+    // still has a race before passing it to the engine.
+    unsafe {
+        let cave = &*crate::headers::cave_h::cave;
+        let monster = cave.monsters.add(m.midx as usize);
+        if (*monster).race.is_null() {
+            return 0;
+        }
+        crate::headers::mon_timed_h::monster_effect_level(monster, MON_TMD_SLOW as i32)
     }
 }
 
@@ -1749,6 +1783,23 @@ pub fn prt(s: &[u8], row: i32, col: i32) {
 pub struct CarriedObject<'a>(*const crate::headers::object_h::object, PhantomData<&'a Access>);
 
 impl CarriedObject<'_> {
+    /// The game's worthless-item check, including the no-selling rune exception.
+    pub fn shops_refuse_as_worthless(self) -> bool {
+        extern "C" {
+            fn tval_has_variable_power(obj: *const object) -> bool;
+        }
+        // SAFETY: the carried handle supplies a live, nonempty pack object.
+        let value = unsafe { crate::headers::obj_power_h::object_value(self.0, 1) };
+        if value > 0 {
+            return false;
+        }
+        let no_selling = player_opt(crate::headers::list_options_h::OPT_birth_no_selling);
+        // SAFETY: the engine function only reads the carried object.
+        let unknown_variable_power = no_selling && unsafe { tval_has_variable_power(self.0) }
+            && !GameObject::from(self).runes_known();
+        !unknown_variable_power
+    }
+
     pub fn sale_quote(self, shop: usize, quantity: i32) -> i32 {
         // SAFETY: handle is a live carried object; reading number cannot re-enter.
         assert!(quantity > 0 && quantity <= unsafe { i32::from((*self.0).number) });
@@ -3330,6 +3381,24 @@ pub fn py_food_levels() -> (i32, i32, i32, i32) {
 #[no_mangle]
 pub extern "C" fn borg_rs_test_home_attempt(stored: bool, success: bool, kind: u32) -> u32 {
     enter(|st| crate::borg_town_live::test_home_attempt(st, stored, success, kind))
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_init_recall_stairs_fixture() {
+    enter(crate::borg_flow_stairs::init_recall_stairs_fixture);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_recall_stair_flow() {
+    enter(crate::borg_flow_stairs::test_recall_stair_flow);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_recall_caution() {
+    enter(crate::borg_flow_stairs::test_recall_caution);
 }
 
 #[cfg(test)]

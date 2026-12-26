@@ -8,6 +8,8 @@ use std::sync::{Mutex, OnceLock};
 
 pub(crate) const PATCHED_V17: bool =
     cfg!(all(feature = "patched-v17", not(feature = "vanilla-angband")));
+pub(crate) const PATCHED_V19: bool =
+    cfg!(all(feature = "patched-v19", not(feature = "vanilla-angband")));
 
 pub(crate) mod observations;
 pub(crate) mod execution;

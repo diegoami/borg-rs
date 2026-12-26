@@ -235,6 +235,15 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 
     /*** Flee (or leave) the level ***/
 
+    if track_r::PATCHED_V19 && st.borg.tr(BI_CLEVEL) < 5 && st.borg.times_twitch > 3 {
+        st.borg.stair_more = true;
+        st.borg.stair_less = true;
+        if !st.borg.goal.leaving && !st.borg.goal.fleeing {
+            st.borg.goal.leaving = true;
+            borg_note(st, "# Leaving (twitchy and low level)");
+        }
+    }
+
     /* Take stairs down */
     /* Usable stairs */
     if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
@@ -405,7 +414,10 @@ fn try_bravery_escape(st: &mut BorgState, stage: EscapeStage) -> bool {
     plan.0.iter().copied().any(|attempt| match attempt {
         EscapeAttempt::PhaseDoor => borg_spell(st, PHASE_DOOR),
         EscapeAttempt::ActivatePhase => borg_activate_item(st, st.act.tele_phase),
-        EscapeAttempt::PhaseScroll => borg_read_scroll(st, st.item_val.sv_scroll_phase_door),
+        EscapeAttempt::PhaseScroll => {
+            (!track_r::PATCHED_V19 || st.borg.tr(BI_GOLD) > 10_000)
+                && borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
+        }
         EscapeAttempt::DimensionDoor => borg_dimension_door(st, 90),
         EscapeAttempt::TeleportSelf => borg_spell(st, TELEPORT_SELF),
         EscapeAttempt::Portal => borg_spell(st, PORTAL),

@@ -15,7 +15,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg_cave::BorgGrid;
-use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
+use crate::borg_cave_util::{borg_cave_sight_bold, borg_cave_floor_grid};
 use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes};
 use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_MAXHP};
 use crate::headers::list_mon_race_flags_h::RF_PASS_WALL;
@@ -45,12 +45,12 @@ pub fn borg_los(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
         y2,
         x2,
         || engine::square_in_bounds_fully(x1, y1),
-        |y, x| borg_cave_floor_bold(st, y, x),
+        |y, x| borg_cave_sight_bold(st, y, x),
     )
 }
 
 /// `borg_los` with the origin check (`square_in_bounds_fully`) and the
-/// floor test (`borg_cave_floor_bold(y, x)`) passed in.
+/// floor test (`borg_cave_sight_bold(y, x)`) passed in.
 fn los_with(
     y1: i32,
     x1: i32,
@@ -325,6 +325,10 @@ pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) 
             return true;
         }
 
+        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(&ag, FEAT_PASS_RUBBLE) {
+            break;
+        }
+
         /* Calculate the new location */
         borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
         dist += 1;
@@ -411,6 +415,10 @@ pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
             return true;
         }
 
+        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
+            break;
+        }
+
         /* Stop at monsters (not the caster's own grid) */
         if (cfg!(feature = "vanilla-angband") || dist != 0) && ag.kill != 0 {
             break;
@@ -458,6 +466,10 @@ pub fn borg_projectable_dark(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
         /* Check for arrival at "final target" */
         if x == x2 && y == y2 && unknown >= 1 {
             return true;
+        }
+
+        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
+            break;
         }
 
         /* Stop at monsters */

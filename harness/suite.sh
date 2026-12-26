@@ -77,7 +77,7 @@ CACHE_IMPL=${CACHE_IMPL:-unknown}
 BID="$BUILD_DIR/BUILD_ID"
 bid() { [ -f "$BID" ] && sed -n "s/^$1=//p" "$BID" | head -1 || true; }
 STOCK_CONFIG="$ROOT/harness/borg.txt"
-if [ "$(bid rust_profile)" = patched-v17 ]; then
+if [[ "$(bid rust_profile)" =~ ^patched-v(17|19)$ ]]; then
     STOCK_CONFIG="$ROOT/harness/borg-patched-v17.txt"
 fi
 CONFIG_FILE="${BORG_CONFIG_FILE:-$STOCK_CONFIG}"

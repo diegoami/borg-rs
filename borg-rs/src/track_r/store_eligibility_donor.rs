@@ -164,6 +164,11 @@ fn donor_sell(
         }
     }
 
+    // Patched-v19 donor 2505941e checks the game's price after the estimate.
+    if item.value > 0 && probe(SellProbe::RefusedAsWorthless) {
+        return false;
+    }
+
     // make sure we are in the shop that buys this
     if !probe(SellProbe::ShopBuys) {
         return false;
@@ -401,7 +406,7 @@ fn sell_matches_donor_decisions_and_query_order() {
             ident: cases.flag(),
             ..blank_item()
         };
-        let answers = std::array::from_fn::<_, 7, _>(|_| cases.flag());
+        let answers = std::array::from_fn::<_, 8, _>(|_| cases.flag());
         let mana = cases.pick(&[99, 100]);
         let run = |donor| {
             let trace = RefCell::new(Vec::new());
@@ -410,7 +415,7 @@ fn sell_matches_donor_decisions_and_query_order() {
                 answers[p as usize]
             };
             let mana = || {
-                trace.borrow_mut().push(7);
+                trace.borrow_mut().push(8);
                 mana
             };
             let result = if donor {

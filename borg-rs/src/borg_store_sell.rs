@@ -864,6 +864,8 @@ fn borg_good_sell(st: &mut BorgState, i: i32, who: i32) -> bool {
         worth_id: borg_item_worth_id,
         randarts,
         no_selling,
+        refused_as_worthless: |st, slot| engine::inven_object(&st.access, slot as usize)
+            .is_some_and(|obj| obj.shops_refuse_as_worthless()),
         ego_has_random_power: borg_ego_has_random_power,
     })
 }
@@ -873,6 +875,7 @@ struct SellQueries {
     worth_id: fn(&mut BorgState, &borg_item) -> bool,
     randarts: fn() -> bool,
     no_selling: fn() -> bool,
+    refused_as_worthless: fn(&BorgState, i32) -> bool,
     ego_has_random_power: fn(usize) -> bool,
 }
 
@@ -892,6 +895,7 @@ fn good_sell_with(st: &mut BorgState, i: i32, who: i32, queries: &SellQueries) -
     track_r::store_sell_eligibility(
         &seller, st, &item,
         |st, probe| match probe {
+            Probe::RefusedAsWorthless => crate::track_r::PATCHED_V19 && (queries.refused_as_worthless)(st, i),
             Probe::ShopBuys => store_buys_with(&item, who, queries.no_selling),
             Probe::NeedsId => borg_item_note_needs_id(st, &item),
             Probe::HasMultiple => has_multiple_with(st, i, queries.pack_size),
@@ -1248,9 +1252,27 @@ mod tests {
             worth_id: |_, item| item.needs_ident,
             randarts: || true,
             no_selling: || false,
+            refused_as_worthless: |_, _| false,
             ego_has_random_power: |id| id == 2,
         };
         (st, queries)
+    }
+
+    #[test]
+    fn sale_adapter_preserves_profile_specific_worthless_check() {
+        let (mut st, mut queries) = sale_fixture();
+        st.items.items[1] = borg_item {
+            tval: TV_POTION as u8, value: 250, ident: true, ..blank()
+        };
+        queries.refused_as_worthless = |_, slot| {
+            assert_eq!(slot, 1);
+            true
+        };
+        assert_eq!(good_sell_with(&mut st, 1, 4, &queries), !crate::track_r::PATCHED_V19);
+        st.items.items[1].value = 0;
+        st.items.items[1].ident = false;
+        queries.refused_as_worthless = |_, _| panic!("the estimate is already zero");
+        assert!(good_sell_with(&mut st, 1, 4, &queries));
     }
 
     #[test]

@@ -1,7 +1,12 @@
 //! Stair, survival and movement decisions during caution.
 
+pub(crate) fn just_fled(now: i32, then: i32) -> bool {
+    super::PATCHED_V19 && then != 0 && now >= then && now.saturating_sub(then) < 5
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Check {
+    RecheckDive { intent: bool, depth: i32, fleeing: bool, scary: bool, danger: i32, avoidance: i32 },
     StairPlan {
         leaving: bool,
         fleeing: bool,
@@ -67,6 +72,9 @@ pub(crate) enum Check {
 impl Check {
     pub(crate) fn matches(self) -> bool {
         match self {
+            Self::RecheckDive { intent, depth, fleeing, scary, danger, avoidance } => {
+                intent && depth != 0 && !fleeing && !scary && danger <= avoidance
+            }
             Self::StairPlan {
                 leaving,
                 fleeing,

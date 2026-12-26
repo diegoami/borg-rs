@@ -58,6 +58,17 @@ pub fn borg_cave_floor_grid(ag: &BorgGrid) -> bool {
     )
 }
 
+/// Walkable rubble obstructs sight in patched-v19.
+pub fn borg_cave_sight_bold(st: &BorgState, y: i32, x: i32) -> bool {
+    borg_cave_floor_bold(st, y, x)
+        && (!crate::track_r::PATCHED_V19 || u32::from(st.cave.grid(x, y).feat) != FEAT_PASS_RUBBLE)
+}
+
+pub fn borg_cave_sight_grid(grid: &BorgGrid) -> bool {
+    borg_cave_floor_grid(grid)
+        && (!crate::track_r::PATCHED_V19 || u32::from(grid.feat) != FEAT_PASS_RUBBLE)
+}
+
 /// Is the grid protected from a monster stepping in
 /// (`borg_feature_protected`)?
 pub fn borg_feature_protected(ag: &BorgGrid) -> bool {

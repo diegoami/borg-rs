@@ -83,6 +83,10 @@ impl EscapeStage {
     pub(crate) fn plan(self) -> EscapePlan {
         use EscapeAttempt::*;
         EscapePlan(match self {
+            Self::Phase if super::PATCHED_V19 => &[
+                PhaseDoor, ActivatePhase, DimensionDoor, TeleportSelf, Portal, ShadowShift,
+                PhaseScroll,
+            ],
             Self::Phase => &[
                 PhaseDoor, ActivatePhase, PhaseScroll, DimensionDoor, TeleportSelf, Portal,
                 ShadowShift,

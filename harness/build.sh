@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the harness binary.
 #   BORG_IMPL=c    (default) engine + C Borg            -> build/c
-#   BORG_IMPL=rust engine + patched-v17 Rust Borg      -> build/rust
+#   BORG_IMPL=rust engine + patched-v19 Rust Borg      -> build/rust
 # Usage: harness/build.sh            (uses $BORG_IMPL)
-# BORG_RUST_PROFILE=patched-v16 builds the historical profile in build/rust-v16.
+# BORG_RUST_PROFILE=patched-v16 or patched-v17 selects a historical engine and Borg.
 # BORG_RUST_PROFILE=vanilla-angband is for the pinned official overlay.
 # BORG_PATCHED_V17=1 still selects the separate build/rust-v17 directory.
 # After a successful build it writes build/<impl>/BUILD_ID (key=value
@@ -19,33 +19,40 @@ BUILD="$ROOT/build/$IMPL"
 mkdir -p "$ROOT/build"
 case "$IMPL" in c|rust) ;; *) echo "BORG_IMPL must be c or rust" >&2; exit 2;; esac
 FEATURE_ARGS=()
-RUST_PROFILE="${BORG_RUST_PROFILE:-patched-v17}"
+RUST_PROFILE="${BORG_RUST_PROFILE:-patched-v19}"
 ENGINE_SOURCE="$ROOT/angband"
+HISTORICAL_PATCHES=()
 if [ "${BORG_PATCHED_V17:-0}" = 1 ]; then
-    if [ "$IMPL" != rust ] || [ "$RUST_PROFILE" != patched-v17 ]; then
+    if [ "$IMPL" != rust ] || [ "${BORG_RUST_PROFILE:-patched-v17}" != patched-v17 ]; then
         echo "BORG_PATCHED_V17 requires the patched-v17 Rust build" >&2
         exit 2
     fi
-    BUILD="$ROOT/build/rust-v17"
+    RUST_PROFILE=patched-v17
 fi
 if [ "$IMPL" = rust ]; then
     case "$RUST_PROFILE" in
-        patched-v17)
+        patched-v19)
             FEATURE_ARGS=(-DBORG_RS_USE_DEFAULT_FEATURES=ON -DBORG_RS_FEATURES=)
+            ;;
+        patched-v17)
+            BUILD="$ROOT/build/rust-v17"
+            FEATURE_ARGS=(-DBORG_RS_USE_DEFAULT_FEATURES=OFF -DBORG_RS_FEATURES=patched-v17)
+            HISTORICAL_PATCHES=(track-r-patched-v17.patch)
             ;;
         patched-v16)
             BUILD="$ROOT/build/rust-v16"
             FEATURE_ARGS=(-DBORG_RS_USE_DEFAULT_FEATURES=OFF -DBORG_RS_FEATURES=)
+            HISTORICAL_PATCHES=(track-r-patched-v17.patch track-r-patched-v16.patch)
             ;;
         vanilla-angband) ;; # The official overlay selects Cargo's features.
         *) echo "Unknown Rust Borg profile: $RUST_PROFILE" >&2; exit 2;;
     esac
 fi
-if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
-    ENGINE_SOURCE="$ROOT/build/engines/patched-v16/angband"
+if ((${#HISTORICAL_PATCHES[@]})); then
+    ENGINE_SOURCE="$ROOT/build/engines/$RUST_PROFILE/angband"
     ENGINE_PARENT="$(dirname "$ENGINE_SOURCE")"
     mkdir -p "$ENGINE_PARENT"
-    # Serialize v16 builds, receipt included: one build must not replace
+    # Serialize historical engine builds, receipt included: one build must not replace
     # the stage, or delete or publish the BUILD_ID, while another build
     # is working. The lock lasts until this script exits.
     exec 9>"$ENGINE_PARENT/.lock"
@@ -54,8 +61,8 @@ fi
 ID="$ROOT/harness/identity.sh"
 rm -f "$BUILD/BUILD_ID"
 SRC_BEFORE=$("$ID" source-hash "$IMPL")
-if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
-    # Replay v16 with its original engine and data alongside the v17 tree.
+if ((${#HISTORICAL_PATCHES[@]})); then
+    # Replay the historical profile with its original engine and data.
     ln -sfn "$ROOT/vendor" "$ENGINE_PARENT/vendor"
     STAGE=""
     INVENTORY=""
@@ -63,7 +70,7 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
     # Leftovers of a build that was killed. We hold the lock, so they are dead.
     rm -rf "$ENGINE_PARENT"/.stage.* "$ENGINE_PARENT"/.inventory.*
     STAGE_DIGEST="$ROOT/harness/stage-digest.py"
-    STAGE_MARKER=.borg-rs-patched-v16
+    STAGE_MARKER=".borg-rs-$RUST_PROFILE"
     # A digest, or a failure: an empty or failed result must never compare
     # equal to anything or be written to the marker.
     stage_digest() {
@@ -83,12 +90,14 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
         done > "$INVENTORY"
     # The key covers the patch too: it is part of the engine tree.
     STAGE_KEY=$(stage_digest "$ROOT/angband" --files0 "$INVENTORY") || {
-        echo "cannot digest the engine tree for the patched-v16 stage" >&2; exit 1; }
+        echo "cannot digest the engine tree for the historical engine stage" >&2; exit 1; }
     # The patch is applied from the staged copy, whose bytes the key covers.
     # A symlinked patch could change under the key, so it is refused.
-    if [ -L "$ROOT/angband/track-r-patched-v16.patch" ]; then
-        echo "angband/track-r-patched-v16.patch must not be a symlink" >&2; exit 1
-    fi
+    for patch in "${HISTORICAL_PATCHES[@]}"; do
+        if [ -L "$ROOT/angband/$patch" ]; then
+            echo "angband/$patch must not be a symlink" >&2; exit 1
+        fi
+    done
     # Reuse the stage only if its key matches and its files still match what
     # staging produced (contents, file kinds and permission bits): a hand
     # edit, an extra file or a changed mode restages it. Directories and
@@ -117,14 +126,16 @@ if [ "$IMPL" = rust ] && [ "$RUST_PROFILE" = patched-v16 ]; then
         (umask 022; tar -C "$ROOT/angband" --null -T "$INVENTORY" -cf - | tar -C "$STAGE" -xpf -)
         # Bind the key to what was really copied: contents and file modes.
         COPIED=$(stage_digest "$STAGE" --walk) || {
-            echo "cannot digest the copied patched-v16 stage" >&2; exit 1; }
+            echo "cannot digest the copied historical engine stage" >&2; exit 1; }
         if [ "$COPIED" != "$STAGE_KEY" ]; then
-            echo "the engine tree changed while the patched-v16 stage was copied" >&2; exit 1
+            echo "the engine tree changed while the historical engine stage was copied" >&2; exit 1
         fi
-        (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
-            git apply --no-index --whitespace=nowarn "$STAGE/track-r-patched-v16.patch")
+        for patch in "${HISTORICAL_PATCHES[@]}"; do
+            (cd "$STAGE" && GIT_CEILING_DIRECTORIES="$ENGINE_PARENT" \
+                git apply --no-index --whitespace=nowarn "$STAGE/$patch")
+        done
         PATCHED=$(stage_digest "$STAGE" --walk) || {
-            echo "cannot digest the patched-v16 stage" >&2; exit 1; }
+            echo "cannot digest the historical engine stage" >&2; exit 1; }
         printf '%s\n%s\n' "$STAGE_KEY" "$PATCHED" > "$STAGE/$STAGE_MARKER"
         rm -rf "$ENGINE_SOURCE"
         mv "$STAGE" "$ENGINE_SOURCE"

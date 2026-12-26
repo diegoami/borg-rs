@@ -77,7 +77,7 @@ def verify_sprint_expiry(run):
         raise ValueError(f"{run}: missing the ordered sprint expiry and slowness messages")
 
 
-def verify(output, donor_commit, candidate_commit):
+def verify(output, donor_commit, candidate_commit, profile="patched-v17"):
     reached = set()
     for suite, expected_count in [("smoke", 3), ("full", 45), ("options", 24)]:
         root = output / suite
@@ -108,7 +108,7 @@ def verify(output, donor_commit, candidate_commit):
             for key in ("suite_sha256", "borg_txt_sha256", *config):
                 if data[key] != native[key]:
                     raise ValueError(f"{suite}/{role} differs from the Rust donor at {key}")
-            if role == "candidate" and data["build_id_rust_profile"] != "patched-v17":
+            if role == "candidate" and data["build_id_rust_profile"] != profile:
                 raise ValueError(f"{suite}/{role} was built with the wrong profile")
 
         observed = 0
@@ -138,12 +138,12 @@ def verify(output, donor_commit, candidate_commit):
             reached.update(entry for entry, count in calls.items() if count)
             observed += 1
         print(f"{suite}: verified {expected_count} configurations and {observed} typed receipts")
-    require_entries("patched-v17 fixed suites", reached, REQUIRED_FIXED_ENTRIES)
+    require_entries(f"{profile} fixed suites", reached, REQUIRED_FIXED_ENTRIES)
     verify_failed_repeat(output / "smoke/candidate/smoke-warrior-1")
     print("smoke-warrior-1: verified repeat cancellation and dismissal")
 
 
-def load_builds(donor_source, donor_commit, candidate_commit):
+def load_builds(donor_source, donor_commit, candidate_commit, profile="patched-v17"):
     builds = {}
     for role, source, directory, commit in [
         ("native", donor_source, "rust", donor_commit),
@@ -158,13 +158,13 @@ def load_builds(donor_source, donor_commit, candidate_commit):
             raise ValueError(f"{role}: binary does not match the selected source")
         config = source / "harness" / ("borg.txt" if role == "native" else "borg-patched-v17.txt")
         builds[role] = Build(source, binary, config, {"port_commit": commit}, build_id)
-    if builds["full"].build_id["rust_profile"] != "patched-v17":
-        raise ValueError("candidate is missing the patched-v17 build profile")
+    if builds["full"].build_id["rust_profile"] != profile:
+        raise ValueError(f"candidate is missing the {profile} build profile")
     return builds
 
 
-def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
-    builds = load_builds(donor_source, donor_commit, candidate_commit)
+def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit, profile="patched-v17"):
+    builds = load_builds(donor_source, donor_commit, candidate_commit, profile)
     diff = load_diff()
     failures = []
     reached = set()
@@ -195,14 +195,14 @@ def verify_zoo(output, donor_source, checkout, donor_commit, candidate_commit):
             if not report[case]["matches"]:
                 failures.append(case)
         (output / suite / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
-        print(f"{suite}: {sum(row['matches'] for row in report.values())}/18 patched-v17 Zoo pairs matched")
+        print(f"{suite}: {sum(row['matches'] for row in report.values())}/18 {profile} Zoo pairs matched")
     if failures:
-        raise ValueError(f"{len(failures)} patched-v17 Zoo pairs differed: {failures}")
-    require_entries("patched-v17 Zoo suites", reached, REQUIRED_ZOO_ENTRIES)
+        raise ValueError(f"{len(failures)} {profile} Zoo pairs differed: {failures}")
+    require_entries(f"{profile} Zoo suites", reached, REQUIRED_ZOO_ENTRIES)
 
 
-def verify_recall(output, donor_source, donor_commit, candidate_commit):
-    builds = load_builds(donor_source, donor_commit, candidate_commit)
+def verify_recall(output, donor_source, donor_commit, candidate_commit, profile="patched-v17"):
+    builds = load_builds(donor_source, donor_commit, candidate_commit, profile)
     diff = load_diff()
     fixtures = output / "saves"
     fixtures.mkdir(parents=True)
@@ -294,6 +294,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("donor")
     parser.add_argument("candidate")
+    parser.add_argument("--candidate-profile", choices=("patched-v17", "patched-v19"), default="patched-v17")
     parser.add_argument("--zoo-checkout", type=Path)
     parser.add_argument("--donor-source", type=Path)
     parser.add_argument("--recall-fixtures", action="store_true")
@@ -301,10 +302,10 @@ if __name__ == "__main__":
     if args.zoo_checkout:
         if args.donor_source is None:
             parser.error("--zoo-checkout requires --donor-source")
-        verify_zoo(args.output, args.donor_source, args.zoo_checkout, args.donor, args.candidate)
+        verify_zoo(args.output, args.donor_source, args.zoo_checkout, args.donor, args.candidate, args.candidate_profile)
     elif args.recall_fixtures:
         if args.donor_source is None:
             parser.error("--recall-fixtures requires --donor-source")
-        verify_recall(args.output, args.donor_source, args.donor, args.candidate)
+        verify_recall(args.output, args.donor_source, args.donor, args.candidate, args.candidate_profile)
     else:
-        verify(args.output, args.donor, args.candidate)
+        verify(args.output, args.donor, args.candidate, args.candidate_profile)

@@ -24,6 +24,7 @@ pub(crate) enum Check {
         now: i32,
         last: i32,
     },
+    UnlitNeighbor { present: bool },
     Qualified {
         scan: Scan,
         count: i32,
@@ -41,6 +42,7 @@ impl Check {
             Self::WizardLight { now, last } => last == 0 || now.wrapping_sub(last) >= 1000,
             Self::Darkness { necromancer } => necromancer,
             Self::Room { now, last } => last == 0 || now.wrapping_sub(last) >= 7,
+            Self::UnlitNeighbor { present } => present,
             Self::Qualified { scan, count } => match scan {
                 Scan::Corners => count <= 2,
                 Scan::Torchlit | Scan::Glowing => count >= 11,
