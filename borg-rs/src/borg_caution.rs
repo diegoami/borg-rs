@@ -25,7 +25,7 @@ use crate::borg_escape::{
     borg_safe_to_phase, borg_escape, borg_freedom, borg_recall, borg_surrounded,
 };
 use crate::borg_flow_stairs::{
-    borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells, StairFlowCommit,
+    borg_dive_blocked_by_food, borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells, StairFlowCommit,
 };
 use crate::borg_inventory::borg_slot;
 use crate::borg_execute::{borg_execute, borg_record, Command, Record};
@@ -141,6 +141,10 @@ fn borg_adjacent_kill_in_one_blow(borg: &crate::borg::Borg, items: &crate::borg_
     }
 
     adjacent == 1 && killable == 1
+}
+
+fn just_fled(now: crate::borg::BorgTime, when: crate::borg::BorgTime) -> bool {
+    !cfg!(feature = "vanilla-angband") && when != 0 && now >= when && now.saturating_sub(when) < 5
 }
 
 /// Be "cautious" and attempt to prevent death or dishonor.
@@ -506,7 +510,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
     }
 
     // Take stairs up
-    if stair_less && !st.game.opt(OPT_birth_force_descend) {
+    if (stair_less || just_fled(st.borg.time.now, st.borg.time.flee_less)) && !st.game.opt(OPT_birth_force_descend) {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_LESS || on_upstair {
             // Log it
@@ -520,8 +524,23 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
         }
     }
 
+    if !cfg!(feature = "vanilla-angband") && stair_more && st.borg.tr(BI_CDEPTH) != 0
+        && !st.borg.goal.fleeing && !st.borg.mon.scary && pos_danger <= avoidance
+    {
+        let up = st.stairs.less.num != 0;
+        let depth = st.borg.tr(BI_CDEPTH) + 1;
+        let blocked = up && (crate::borg_prepared::borg_prepared_c(st, depth).is_some()
+            || borg_dive_blocked_by_food(&st.borg)
+            || crate::borg_trip::legacy_sale_hold(st)
+            || st.borg.tr(BI_LIGHT) == 0);
+        if blocked || st.borg.goal.recalling != 0 {
+            stair_more = false;
+            borg_record(&st.cmds, Record::StairMore(false));
+        }
+    }
+
     // Take stairs down
-    if stair_more && st.borg.goal.recalling == 0 {
+    if (stair_more || just_fled(st.borg.time.now, st.borg.time.flee_more)) && st.borg.goal.recalling == 0 {
         // Usable stairs
         if u32::from(st.cave.grid(st.borg.c).feat) == FEAT_MORE || on_dnstair {
             if borg_prep_leave_level_spells(st) {

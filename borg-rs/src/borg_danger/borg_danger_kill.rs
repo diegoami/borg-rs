@@ -555,10 +555,14 @@ pub(super) fn danger_one_kill(
 /// The crush spell condition: the monster dies (less than 4x the borg's
 /// level in hit points) and is in view on a floor grid.
 pub(super) fn crushable(cave: &crate::borg_cave::CaveState, me: &Me, kill: &BorgKill) -> bool {
-    // Either it dies or it doesn't.  For it to die it must have less
-    // than 4x the borgs leve in hp and be in view.
-    // So power(total hp) times (100-injury(percent injured)) divided by 100
-    if (i32::from(kill.power) * (100 - i32::from(kill.injury))) / 100 < me.borg.tr(BI_CLEVEL) * 4 {
+    let power = i32::from(kill.power);
+    let hp = if cfg!(feature = "vanilla-angband") {
+        power * (100 - i32::from(kill.injury)) / 100
+    } else {
+        // The estimate already includes the monster's injuries.
+        power
+    };
+    if hp < me.borg.tr(BI_CLEVEL) * 4 {
         let ag = cave.grid(kill.pos);
         if ag.info & BORG_VIEW != 0 && borg_cave_floor_grid(ag) {
             return true;

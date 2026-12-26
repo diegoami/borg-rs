@@ -647,6 +647,11 @@ pub(super) fn borg_defend_aux_rest_score(st: &BorgState, notes: &mut Notes) -> O
             continue;
         }
 
+        if !cfg!(feature = "vanilla-angband") && !st.borg.morgoth_position && d <= 1 && kill.awake {
+            notes.note("# Not resting. There is a monster next to me.");
+            return None;
+        }
+
         /* If I can see Morgoth or a guy with Ranged Attacks, don't rest. */
         if borg_los(&st.cave, &st.game, st.borg.c, kill.pos)
             && (u32::from(kill.r_idx.0) == st.borg.id.morgoth || kill.ranged_attack != 0)

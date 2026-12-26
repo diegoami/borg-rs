@@ -6,6 +6,15 @@ use crate::headers::z_type_h::loc;
 use super::*;
 
 /// Update a "new" monster (`borg_update_kill_new`)
+fn observed_speed(m: &crate::game_view::MonsterView) -> u8 {
+    use crate::headers::list_mon_timed_h::MON_TMD_FAST;
+    if cfg!(feature = "vanilla-angband") {
+        return m.mspeed;
+    }
+    let haste = if m.m_timed[MON_TMD_FAST as usize] != 0 { 10 } else { 0 };
+    (i32::from(m.mspeed) + haste - 2 * m.slow_level).clamp(0, i32::from(u8::MAX)) as u8
+}
+
 pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let mut kill = st.kills.kills[i];
 
@@ -13,7 +22,7 @@ pub(super) fn borg_update_kill_new(st: &mut BorgState, i: usize) {
     let r_idx = kill.r_idx;
 
     // Extract the monster speed
-    kill.speed = m.mspeed;
+    kill.speed = observed_speed(&m);
 
     // Extract max hitpoints (a cheat, see the C comment: the Borg reads
     // the real hit points instead of the health bar)
@@ -56,7 +65,7 @@ pub(super) fn borg_update_kill_old(st: &mut BorgState, i: usize) {
     kill.m_idx = monster_at(kill.pos).midx;
 
     // Extract the monster speed
-    kill.speed = m.mspeed;
+    kill.speed = observed_speed(&m);
 
     // Player energy per game turn
     let mut e = i32::from(crate::knowledge::extract_energy(st.borg.tr(BI_SPEED) as usize));
@@ -300,6 +309,12 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32, rng: &mut dyn crate::rng::Dr
     let oy = kill.pos.y;
 
     // Out of sight
+    // Standing on the square rules out a monster there, even out of sight.
+    if !cfg!(feature = "vanilla-angband") && (loc { x: ox, y: oy }) == st.borg.c {
+        borg_delete_kill(st, i);
+        return;
+    }
+
     if !borg_follow_kill_aux(&st.borg, &st.cave, &st.kills, iu, loc { y: oy, x: ox }) {
         return;
     }

@@ -83,6 +83,7 @@ pub struct MonsterView {
     pub maxhp: i16,
     pub m_timed: [i16; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
     pub mspeed: u8,
+    pub slow_level: i32,
     /// `race->ridx`, `None` for a NULL race (an unused slot).
     pub ridx: Option<crate::borg_types::RaceIdx>,
     /// `attr`: the colour the monster is drawn in
@@ -116,6 +117,8 @@ pub enum ObjectQuery {
     /// the store's public price of one copy, `price_item(store, obj,
     /// false, 1)` (wares only; the ware's own shop)
     PurchaseQuote,
+    /// Whether a shop would refuse the object as worthless.
+    WorthlessSale,
     /// the object's learning key (carried objects only)
     LearningKey,
 }

@@ -273,7 +273,30 @@ pub(super) fn borg_guess_race_name(borg: &crate::borg::Borg, kills: &crate::borg
     let ghost = u32::from(crate::knowledge::z_info().r_max) - 1;
     let cdepth = borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (crate::knowledge::race(crate::borg_types::RaceIdx(i as u16)).level - cdepth).abs();
-    let (r_idx, notes) = guess_race_name(&kills, who, ghost, &score);
+    let lookup_group = |subject: &[u8]| {
+        if cfg!(feature = "vanilla-angband") {
+            return None;
+        }
+        let digits = subject.iter().take_while(|byte| byte.is_ascii_digit()).count();
+        let name = &subject[digits..];
+        let name = name.strip_prefix(b" ").unwrap_or(name);
+        let mut best = None;
+        for idx in 1..ghost {
+            let race_id = crate::borg_types::RaceIdx(idx as u16);
+            let race = crate::knowledge::race(race_id);
+            if race.name.is_none() || crate::knowledge::race_flag_has(race_id, RF_UNIQUE) {
+                continue;
+            }
+            let plural = race.plural.as_deref()
+                .map(|name| &name[..name.len().min(79)])
+                .or(race.generated_plural.as_deref());
+            if plural == Some(name) && best.is_none_or(|prior| score(idx) > score(prior)) {
+                best = Some(idx);
+            }
+        }
+        best
+    };
+    let (r_idx, notes) = guess_race_name(kills, who, ghost, &score, lookup_group);
     for n in notes {
         borg_note_bytes(&log, &n);
     }
@@ -283,11 +306,12 @@ pub(super) fn borg_guess_race_name(borg: &crate::borg::Borg, kills: &crate::borg
 /// The search of `borg_guess_race_name`, without side effects: returns the
 /// race and the notes to show. `ghost` is the player ghost race
 /// (`r_max - 1`); `score(i)` is `1000 - ABS(r_info[i].level - depth)`.
-pub fn guess_race_name(
+pub(super) fn guess_race_name(
     kills: &KillState,
     who_in: &[u8],
     ghost: u32,
     score: &dyn Fn(u32) -> i32,
+    lookup_group: impl FnOnce(&[u8]) -> Option<u32>,
 ) -> (u32, Vec<Vec<u8>>) {
     let mut notes = Vec::new();
     let mut who: &[u8] = who_in;
@@ -298,7 +322,7 @@ pub fn guess_race_name(
     let m = search_last_le(&kills.unique_text, who);
 
     // Check for equality
-    if who == kills.unique_text[m].as_slice() {
+    if kills.unique_text.get(m).is_some_and(|name| who == name.as_slice()) {
         // Use this monster
         return (kills.unique_what[m], notes);
     }
@@ -313,6 +337,12 @@ pub fn guess_race_name(
 
         // Message
         notes.push([b"# Handling offscreen monster (", who, b")"].concat());
+    }
+
+    if who.first().is_some_and(u8::is_ascii_digit) {
+        if let Some(race) = lookup_group(who) {
+            return (race, notes);
+        }
     }
 
     // Assume player ghost
@@ -368,6 +398,11 @@ pub fn guess_race_name(
     (ghost, notes)
 }
 
+pub(super) fn is_invisible_group(who: &[u8]) -> bool {
+    who.first().is_some_and(u8::is_ascii_digit)
+        && who.windows(b" monsters".len()).any(|part| part == b" monsters")
+}
+
 /// Attempt to locate a monster which could explain a message involving
 /// the given monster name, near the given location, up to the given
 /// distance from the given location (`borg_locate_kill`).
@@ -378,7 +413,10 @@ pub fn guess_race_name(
 /// give up.
 pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32, rng: &mut dyn crate::rng::Draw) -> i32 {
     // Handle invisible monsters
-    if strnieq(who, b"Something", 9) || strnieq(who, b"It", if cfg!(feature = "vanilla-angband") { 2 } else { 3 }) /* (stock matches any "It" prefix, 0007, #502) */ {
+    // Stock matches any "It" prefix (0007, #502).
+    if strnieq(who, b"Something", 9) || strnieq(who, b"It", if cfg!(feature = "vanilla-angband") { 2 } else { 3 })
+        || (!cfg!(feature = "vanilla-angband") && is_invisible_group(who))
+    {
         // Note
         note(&st.log, &[b"# Invisible monster nearby."]);
         // if I can, cast detect inviso--time stamp it

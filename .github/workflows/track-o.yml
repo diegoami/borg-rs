@@ -171,7 +171,7 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
       - name: Check out the Rust donor
         run: |
-          donor=$(PYTHONPATH=harness/track-o python3 -c 'from check import DONOR; print(DONOR)')
+          donor=$(PYTHONPATH=harness/track-o python3 -c 'from patched import PATCHED_DONOR; print(PATCHED_DONOR)')
           git fetch --no-tags --depth 1 origin "$donor"
           git worktree add --detach "$RUNNER_TEMP/patched-donor" "$donor"
       - name: Compare donor and candidate on the patched build (${{ matrix.lane }})

@@ -106,6 +106,8 @@ pub struct TraitState {
     pub confuse_spell: bool,
     /// `borg_fear_mon_spell`
     pub fear_mon_spell: bool,
+    /// Equipment light before applying the Necromancer minimum.
+    pub equipment_light: i32,
     /// `borg_game_ratio`: the ratio of Borg time to game time
     pub game_ratio: i16,
 }

@@ -823,6 +823,14 @@ pub fn race_max_num(r_idx: usize) -> u8 {
 /// SAFETY (caller): `m` points at a `struct monster` of the current level.
 unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
+    use crate::headers::list_mon_timed_h::MON_TMD_SLOW;
+    let slow_level = if !cfg!(feature = "vanilla-angband") && !m.race.is_null()
+        && m.m_timed[MON_TMD_SLOW as usize] != 0
+    {
+        crate::headers::mon_timed_h::monster_effect_level(m, MON_TMD_SLOW as i32)
+    } else {
+        0
+    };
     crate::game_view::MonsterView {
         midx: crate::borg_types::MonIdx(m.midx),
         grid: m.grid,
@@ -830,6 +838,7 @@ unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::g
         maxhp: m.maxhp,
         m_timed: m.m_timed,
         mspeed: m.mspeed,
+        slow_level,
         ridx: (!m.race.is_null()).then(|| crate::borg_types::RaceIdx((*m.race).ridx as u16)),
         attr: m.attr,
         mimics: !m.mimicked_obj.is_null(),
@@ -1529,6 +1538,23 @@ pub fn prt(s: &[u8], row: i32, col: i32) {
 pub struct CarriedObject<'a>(*const crate::headers::object_h::object, PhantomData<&'a Access>);
 
 impl CarriedObject<'_> {
+    fn shops_refuse_as_worthless(self) -> bool {
+        extern "C" {
+            fn tval_has_variable_power(obj: *const object) -> bool;
+        }
+        // SAFETY: the handle supplies a live, nonempty object.
+        let value = unsafe { crate::headers::obj_power_h::object_value(self.0, 1) };
+        if value > 0 {
+            return false;
+        }
+        use crate::headers::list_options_h::OPT_birth_no_selling;
+        // SAFETY: the engine function only reads the carried object.
+        let unknown_variable_power = player_ref().opts.opt[OPT_birth_no_selling as usize]
+            && unsafe { tval_has_variable_power(self.0) }
+            && !GameObject::from(self).runes_known();
+        !unknown_variable_power
+    }
+
     pub fn sale_quote(self, shop: usize, quantity: i32) -> i32 {
         // SAFETY: handle is a live carried object; reading number cannot re-enter.
         assert!(quantity > 0 && quantity <= unsafe { i32::from((*self.0).number) });
@@ -1831,6 +1857,20 @@ fn read_kind(kidx: usize) -> crate::knowledge::Kind {
     }
 }
 
+/// Apply the same fallback pluralization as the engine's monster messages.
+fn plural_monster_name(name: &CStr) -> Vec<u8> {
+    extern "C" {
+        fn plural_aux(name: *mut c_char, max: usize);
+    }
+    let mut buffer = [0u8; 80];
+    let name = name.to_bytes();
+    let len = name.len().min(buffer.len() - 1);
+    buffer[..len].copy_from_slice(&name[..len]);
+    // SAFETY: the buffer is mutable, NUL-terminated, and sized as declared.
+    unsafe { plural_aux(buffer.as_mut_ptr().cast(), buffer.len()) };
+    CStr::from_bytes_until_nul(&buffer).expect("engine plural is terminated").to_bytes().to_vec()
+}
+
 /// What the game data fixes of `r_info[r_idx]` (see `knowledge::Race`).
 fn read_race(r_idx: usize) -> crate::knowledge::Race {
     let r = race(r_idx);
@@ -1865,6 +1905,11 @@ fn read_race(r_idx: usize) -> crate::knowledge::Race {
         ridx: crate::borg_types::RaceIdx(r.ridx as u16),
         name: text(r.name).map(CStr::to_owned),
         plural: text(r.plural).map(|p| p.to_bytes().to_vec()),
+        generated_plural: if !cfg!(feature = "vanilla-angband") && r.plural.is_null() {
+            text(r.name).map(plural_monster_name)
+        } else {
+            None
+        },
         base_name: base_name.map(|n| n.to_bytes().to_vec()),
         ac: r.ac,
         sleep: r.sleep,
@@ -2375,6 +2420,7 @@ fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::Obje
             Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop.ix(), quantity)),
             Q::PurchaseQuote => Number(o.purchase_quote(shop)),
             Q::LearningKey => panic!("borg-rs: a ware has no learning key"),
+            Q::WorthlessSale => panic!("borg-rs: a ware is not a carried object"),
         }),
         ObjectAt::Pack(_) | ObjectAt::Equip(_) | ObjectAt::Quiver(_) => {
             let o = match at {
@@ -2385,6 +2431,7 @@ fn read_object_now(at: crate::game_view::ObjectAt, query: crate::game_view::Obje
             };
             o.map(|o| match query {
                 Q::SaleQuote { shop, quantity } => Number(o.sale_quote(shop.ix(), quantity)),
+                Q::WorthlessSale => Number(i32::from(o.shops_refuse_as_worthless())),
                 Q::LearningKey => Key(object_learning_key(o)),
                 q => panic!("borg-rs: {q:?} is asked of wares only"),
             })

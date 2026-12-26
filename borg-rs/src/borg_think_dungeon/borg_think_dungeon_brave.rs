@@ -31,6 +31,14 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
 
     /*** Flee (or leave) the level ***/
 
+    if !cfg!(feature = "vanilla-angband") && st.borg.tr(BI_CLEVEL) < 5 && st.borg.times_twitch > 3 {
+        borg_record(&st.cmds, Record::StairMore(true));
+        borg_record(&st.cmds, Record::StairLess(true));
+        if !st.borg.goal.fleeing {
+            st.borg.goal.start_leaving(&st.log, "# Leaving (twitchy and low level)");
+        }
+    }
+
     /* Take stairs down */
     /* Usable stairs */
     if feat_at(&st.cave, st.borg.c) == FEAT_MORE {

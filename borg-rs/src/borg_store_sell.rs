@@ -888,6 +888,13 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
         }
     }
 
+    if !cfg!(feature = "vanilla-angband") && item.value > 0
+        && st.game.objects.get(crate::game_view::ObjectAt::Pack(i as usize), crate::game_view::ObjectQuery::WorthlessSale)
+            .is_some_and(|answer| answer.number() != 0)
+    {
+        return false;
+    }
+
     // make sure we are in the shop that buys this
     if !borg_store_buys(&st.game, &item, who) {
         return false;
