@@ -15,6 +15,7 @@
 extern void borg_rs_init_recall_stairs_fixture(void);
 extern void borg_rs_test_recall_stair_flow(void);
 extern void borg_rs_test_recall_caution(void);
+extern void borg_rs_test_monster_follow(void);
 static term screen;
 
 int setup_tests(void **state)
@@ -61,6 +62,12 @@ static int recall_caution(void *state)
     ok;
 }
 
+static int monster_follow(void *state)
+{
+    borg_rs_test_monster_follow();
+    ok;
+}
+
 int teardown_tests(void *state)
 {
     textui_prefs_free();
@@ -74,5 +81,6 @@ const char *suite_name = "rust-recall-stairs";
 struct test tests[] = {
     { "stair flow", recall_stair_flow },
     { "caution", recall_caution },
+    { "monster follow", monster_follow },
     { NULL, NULL },
 };

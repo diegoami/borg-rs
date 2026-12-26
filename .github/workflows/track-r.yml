@@ -238,7 +238,9 @@ jobs:
                                "store_stack_compatible", "store_duplicate_holding",
                                "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
                                "home_swap_candidate", "home_consider_grab", "home_consider_swap",
-                               "home_swap_ware", "home_increases_power", "home_preserves_power"})
+                               "home_swap_ware", "home_increases_power", "home_preserves_power",
+                               "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note",
+                               "follow_kill_draw"})
           if suite == "options":
               required.add("inventory_rods")
           missing = required - reached
@@ -289,7 +291,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
-      - name: Test stair flow and caution during recall
+      - name: Test recall, stair flow and monster follow
         run: |
           output="$RUNNER_TEMP/track-r-v19"
           mkdir "$output"
@@ -297,7 +299,7 @@ jobs:
           cmake -S angband -B "$build" -DCMAKE_BUILD_TYPE=Release -DSUPPORT_BORG_HARNESS=ON \
             -DBORG_IMPL=rust -DBUILD_DOC=OFF
           cmake --build "$build" --target OurCoreLib OurUnitTestLib --parallel 3
-          cargo build --locked --release --features test-recall-stairs --target-dir "$build/fixture-cargo"
+          cargo build --locked --release --features test-recall-stairs,test-monster-follow --target-dir "$build/fixture-cargo"
           python3 harness/regress/recall-stairs/run.py "$build" "$RUNNER_TEMP/track-r-recall-stairs" \
             | tee "$output/recall-stairs.log"
       - name: Build the selected Rust donor and its matching C oracle

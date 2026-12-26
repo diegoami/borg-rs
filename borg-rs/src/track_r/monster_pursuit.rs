@@ -1,5 +1,7 @@
 //! Policy for approaching known monsters.
 
+pub(crate) mod follow;
+
 use std::fmt;
 
 #[derive(Clone, Copy, Debug)]

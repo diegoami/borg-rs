@@ -49,3 +49,20 @@ for the home rules. The historical patched full suite requires all nine
 home decision receipts in aggregate. The checker exempts them from the
 general coverage requirement because short runs can finish without
 reaching home withdrawal and swap decisions.
+
+## R10.3 tracking and pursuit
+
+`monster_pursuit::follow` owns visibility and the first decisions for a
+missing tracked monster. The adapter supplies the old grid, senses and
+race flags. Patched-v19 deletes the tracked monster underfoot before
+checking its visibility. The follow loop snapshots the kill record at
+entry, so its original position is also the position used by the
+stationary-monster check. C's `randint1(100)` becomes
+`randint0(100) + 1`, preserving the draw between the floor and race checks.
+
+The historical full suite requires all four follow receipts in aggregate.
+Visibility is counted for the original grid and each candidate grid
+checked during the neighbor scan. The other receipts count gates reached
+once per follow. The Rust tests compare decisions and query order with
+the pinned C transcriptions. The native fixture checks engine reads,
+coordinate order, tracked state and RNG consumption.
