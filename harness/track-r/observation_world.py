@@ -94,6 +94,8 @@ def instrument(label, baseline):
     patch = subprocess.check_output(['git', 'diff', '--', 'borg-rs/src'], cwd=source)
     (output / f'{label}-instrumentation.patch').write_bytes(patch)
     env = dict(os.environ, BORG_IMPL='rust')
+    if baseline_ids[label].get('vanilla_caution'):
+        env['BORG_TRACK_R_CAUTION'] = baseline_ids[label]['vanilla_caution']
     with (output / f'{label}-build.log').open('w') as log:
         subprocess.run(['bash', 'harness/build.sh'], cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
     return source

@@ -62,7 +62,7 @@ use crate::track_r::caution::{
     BackAwayDanger, BackAwayTie, CautionAction, CautionGoal, CautionResponse, CautionStep, GoalEffect, MoveEffect, RetreatPosition, RetreatRouteRule, RetreatStep,
     StairApproach, StairChange, StairPlan, StairRule,
 };
-use crate::track_r::caution_travel::{Check as Travel, FoodMethod};
+use crate::track_r::caution_travel::{back_away_grid, BackAwayGrid, Check as Travel, FoodMethod};
 use crate::track_r::caution_travel_check as check_travel;
 use crate::track_r::combat_injury::{Check as Injury, Stage as InjuryStage};
 use crate::track_r::combat_injury_check as check_injury;
@@ -878,9 +878,9 @@ fn note_standing(st: &mut BorgState) -> (bool, bool) {
     (on_upstair, on_dnstair)
 }
 
-/// The distance of the nearest stair of `track` without a monster on it,
-/// or -1.
-fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
+/// The distance to the chosen free stair, or -1. Stock C keeps the
+/// farthest stair, and carry 0055 keeps the nearest.
+fn desperation_stair_distance(st: &BorgState, up: bool) -> i32 {
     let track = if up { &st.stairs.less } else { &st.stairs.more };
     let mut best = -1;
     for i in 0..track.num.max(0) as usize {
@@ -892,7 +892,7 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
 
         let occupied = st.cave.grid(x, y).kill != 0;
         if !check_travel(
-            Travel::NearerStair { best, distance: j, occupied },
+            Travel::DesperationStair { best, distance: j, occupied },
         ) {
             continue;
         }
@@ -938,10 +938,10 @@ fn desperate_flow(st: &mut BorgState, plan: StairPlan) -> bool {
 /// desperation.
 fn desperate_for_stairs(st: &mut BorgState, pos_danger: i32) -> bool {
     // Check for an existing "up stairs"
-    let b_j = nearest_free_stair(st, true);
+    let b_j = desperation_stair_distance(st, true);
 
     // Check for an existing "down stairs"
-    let b_m = nearest_free_stair(st, false);
+    let b_m = desperation_stair_distance(st, false);
 
     // If you are within a few (3) steps of the stairs
     // and you can take some damage to get there
@@ -1130,8 +1130,10 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
                     break;
                 }
 
-                // A faster monster adjacent to the first step can hit us there.
-                if !borg_surround
+                // In stock C the check only leaves the inner monster loop.
+                // Carry 0138 rejects the first step in the patched profiles.
+                if !crate::track_r::STOCK_CAUTION
+                    && !borg_surround
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
                         .any(|kill| {
@@ -1196,8 +1198,8 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_i = -1;
     let mut g_k = 0;
-    // Whether the grid being examined is next to a monster (reset per grid)
-    let mut adjacent_monster;
+    // Stock C keeps the adjacency flag across the scan (0056).
+    let mut adjacent_monster = false;
 
     // Current danger
     let mut b_k = pos_danger;
@@ -1238,9 +1240,10 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             continue;
         }
 
-        // Mega-Hack -- skip traps XXX XXX XXX
-        if ag.trap && !ag.glyph {
-            continue;
+        match back_away_grid(ag.trap, ag.glyph) {
+            BackAwayGrid::Evaluate => {}
+            BackAwayGrid::Skip => continue,
+            BackAwayGrid::Stop => break,
         }
 
         // If i was here last round and 3 rounds ago, suggesting a "bounce"
@@ -1250,7 +1253,9 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
         // Skip this grid if it is adjacent to a monster.  He will just hit
         // me when I land on that grid.
-        adjacent_monster = false;
+        if !crate::track_r::STOCK_CAUTION {
+            adjacent_monster = false;
+        }
         for ii in 1..i32::from(st.kills.nxt).max(1) {
             let kill = &st.kills.kills[ii as usize];
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the pinned vanilla smoke gate using committed Borg-rs inputs.
+# Run the pinned vanilla parity gate using committed Borg-rs inputs.
 # Usage: harness/vanilla/check.sh NEW_OUTPUT_DIRECTORY [LOCAL_UPSTREAM_CHECKOUT]
 set -euo pipefail
 
@@ -96,9 +96,50 @@ git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$OUT/referenc
 "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/reference/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
 
 build rust
+CAUTION="${BORG_TRACK_R_CAUTION:-stock}"
+grep -Fxq "vanilla_caution=$CAUTION" "$STAGE/build/rust/BUILD_ID"
 suite rust rust
 comparison=0
 "$STAGE/harness/diff" --suite smoke --expect-impl rust "$OUT/c-first" "$OUT/rust" | tee "$OUT/rust-parity.log" || comparison=$?
 audit=0
 "$STAGE/harness/check-no-c-borg.sh" | tee "$OUT/link-audit.log" || audit=$?
-test "$comparison" = 0 && test "$audit" = 0
+
+# These longer starts exercise stock caution beyond the smoke suite.
+# The mage starts with spell points and the warrior does not.
+compare_start() {
+    local name="$1" seed="$2" race="$3" class="$4" formulas="$5"
+    local case_dir="$OUT/regression-$name-formulas-$formulas"
+    local flags="menu,cheat,borg_uses_dynamic_calcs=$formulas"
+    local impl log result=0
+
+    for impl in c rust; do
+        if ! env -i PATH="$PATH" BORG_IMPL="$impl" BORGH_DATA_ROOT="$STAGE/angband/lib" \
+            RUN_TIMEOUT_SECONDS="${RUN_TIMEOUT_SECONDS:-120}" \
+            "$STAGE/harness/run.sh" "$case_dir/$impl" "$seed" "$race" "$class" 20000 "$flags" \
+            > "$case_dir-$impl.log" 2>&1; then
+            echo "$name formulas=$formulas $impl failed, see $case_dir-$impl.log" >&2
+            return 1
+        fi
+        if [ "$formulas" = TRUE ] && grep -aq "formulas disabled" "$case_dir/$impl/messages.log"; then
+            echo "$name formulas=$formulas $impl disabled formulas" >&2
+            result=1
+        fi
+    done
+    for log in keys.log messages.log state.log; do
+        cmp "$case_dir/c/$log" "$case_dir/rust/$log" || result=1
+    done
+    if [ "$result" = 0 ]; then
+        echo "$name formulas=$formulas: identical keys, messages and state"
+    fi
+    return "$result"
+}
+
+regression=0
+if [ "$CAUTION" = stock ]; then
+    for formulas in FALSE TRUE; do
+        compare_start warrior 42 0 0 "$formulas" || regression=1
+        compare_start mage 12345 1 1 "$formulas" || regression=1
+    done > "$OUT/regression.log" 2>&1
+    cat "$OUT/regression.log"
+fi
+test "$comparison" = 0 && test "$audit" = 0 && test "$regression" = 0
