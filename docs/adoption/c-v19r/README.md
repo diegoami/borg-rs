@@ -6,7 +6,7 @@ The native source is `4.2.6-impact-v19` at `c06ea80861862434fbd4383876d0538cb368
 
 ## Official import
 
-The import applies the official engine delta between v17 and v19 to `angband/`, retaining Track P’s harness and fork hooks. It includes the expanded detection lore (`7df97c76f`), the current-weapon digging tie break (`bfdcf3a65`), and the build rename to `visuals` (`083678277`). The mirrored header changes consist of comments, equivalent field declarations, and uncalled new UTF-8 functions. Builds used fresh directories for the renamed objects. [Official engine delta](https://github.com/angband/angband/compare/57ec343debeb743092e1b58de48eaeb1255268b0...df767401d73577d5164d635fe8203eb5c95d0470)
+The import applies the official engine delta between v17 and v19 to `angband/`, retaining Track P’s harness and fork hooks. It includes the expanded detection lore (`7df97c76f`), the current-weapon digging tie break (`bfdcf3a65`), and the build rename to `visuals` (`083678277`). The mirrored header changes consist of comments, equivalent field declarations, and new UTF-8 functions used by the engine and its tests. The Borg makes no calls to those functions. Builds used fresh directories for the renamed objects. [Official engine delta](https://github.com/angband/angband/compare/57ec343debeb743092e1b58de48eaeb1255268b0...df767401d73577d5164d635fe8203eb5c95d0470)
 
 Adam Goodman’s `6f414b6` moved the first Phase Door scroll attempt behind the gold check and added the low-level leave decision. The four Rust cases show that a poor character skips the first attempt, a rich character can take it, and only the level-3 stuck character sets the leave flag. Later fallback still attempts 23 reads in each staged case. `05e89a3` is already correct in Rust via the prior v17 adaptation. Ordinary monster messages reach the reaction queue without a preceding Word of Destruction. [Phase Door follow-up](https://github.com/diegoami/neo-angband-tracker/issues/726) · [Message-block issue](https://github.com/diegoami/neo-angband-tracker/issues/695)
 
@@ -44,7 +44,9 @@ The scenarios use the native engine, the production Rust Borg entry for the rele
 
 ## Gates and owner decisions
 
-The patched C and Rust build paths have separate identities. Both builds used committed source inputs at `1dc27d0dbe46`, with source hashes beginning `d27832ff58d120be` (C) and `d6e35ebc8c5ef2fc` (Rust). The pristine vanilla comparison uses `c14fa18b0c94c29904ce834f243a5d2af1152935`. The pre-existing Track P seed-42 gap is tracked separately. [Seed-42 issue](https://github.com/diegoami/borg-rs/issues/506)
+The original patched C and Rust receipts used committed source inputs at `1dc27d0dbe46`, with source hashes beginning `d27832ff58d120be` (C) and `d6e35ebc8c5ef2fc` (Rust). The worktree was marked dirty because the report files were untracked. The independent clean rebuild at `9e7926c2cf13` reproduced both source hashes and all comparison results. [Independent review](https://github.com/diegoami/borg-rs/pull/621#pullrequestreview-6512117562)
+
+Track P’s pristine evidence covers the three smoke starts at `c14fa18b0c94c29904ce834f243a5d2af1152935`. The reviewer also reran seed 42 with formulas off and on and reproduced the pre-carry C/Rust divergences. Evidence beyond smoke requires porting #500’s four vanilla caution gates and two regression starts onto Track P. [Seed-42 issue](https://github.com/diegoami/borg-rs/issues/506) · [Earlier caution fixes](https://github.com/diegoami/borg-rs/pull/500)
 
 - All 72 patched C/Rust runs matched for keys, messages and state. The smoke suite matched 3 of 3, the full suite matched 45 of 45, and the options suite matched 24 of 24. The link audit found zero C Borg compilation units or objects in the Rust binary, and all 154 engine objects were byte-identical across implementations. [Comparison and link receipts](parity-receipts.log)
 - The pristine C repeat, pristine C against the frozen reference, and pristine Rust against pristine C each matched in all 3 smoke runs. The pristine Rust binary also passed the link audit.
@@ -54,7 +56,7 @@ The owner approved upgrading both patched donor pins. The local Track O candidat
 
 Track O passed its state-access ratchet at the existing baseline and matched the patched donor in all 3 smoke runs at `3b8ee96430bf`. Track R matched the patched donor in all 3 smoke runs and the healthy, poisoned, bleeding and sprint saved replays at runtime commit `264eb88eb2a8`. Its link audit passed, and the test commit `570beba` passed 567 Rust unit tests with 4 ignored.
 
-The three candidates are local. Independent review, downstream full-gate and Zoo receipts, promotion, and release tagging are pending. The 95-HP Crush trade and the short desperation timer follow the donor’s behavior.
+Track P is under review in PR #621. The review accepted the carry with conditions. The follow-up puts group lookup after the offscreen note, matches the donor’s invisible-group substring test and decimal prefix count, and returns zero slow levels for absent monster slots. The Track O and Track R candidates are local. Re-review of the follow-up, downstream full-gate and Zoo receipts, promotion, and release tagging are pending. The 95-HP Crush trade and the short desperation timer follow the donor’s behavior. [Track P review](https://github.com/diegoami/borg-rs/pull/621#pullrequestreview-6512117562)
 
 ## Reproduction
 

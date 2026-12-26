@@ -1287,29 +1287,31 @@ fn borg_guess_race_name(st: &mut BorgState, who: &[u8]) -> u32 {
     let ghost = u32::from(engine::z_info().r_max) - 1;
     let cdepth = st.borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
-    if !cfg!(feature = "vanilla-angband") {
-        let subject = who.strip_suffix(b" (offscreen)").unwrap_or(who);
-        if let Some((_, name)) = crate::borg_messages_react::monster_group(subject) {
-            let mut best = None;
-            for idx in 1..ghost {
-                let race = engine::race(idx as usize);
-                if race.name.is_null() || rf_has(idx, RF_UNIQUE) {
-                    continue;
-                }
-                let matches = match engine::race_plural(idx as usize) {
-                    Some(plural) => plural == name,
-                    None => engine::plural_monster_name(engine::race_name(idx as usize)) == name,
-                };
-                if matches && best.is_none_or(|prior| score(idx) > score(prior)) {
-                    best = Some(idx);
-                }
+    let lookup_group = |subject: &[u8]| {
+        if cfg!(feature = "vanilla-angband") {
+            return None;
+        }
+        let digits = subject.iter().take_while(|byte| byte.is_ascii_digit()).count();
+        let name = &subject[digits..];
+        let name = name.strip_prefix(b" ").unwrap_or(name);
+        let mut best = None;
+        for idx in 1..ghost {
+            let race = engine::race(idx as usize);
+            if race.name.is_null() || rf_has(idx, RF_UNIQUE) {
+                continue;
             }
-            if let Some(idx) = best {
-                return idx;
+            let matches = match engine::race_plural(idx as usize) {
+                // The donor copies the explicit plural into a char[80].
+                Some(plural) => &plural[..plural.len().min(79)] == name,
+                None => engine::plural_monster_name(engine::race_name(idx as usize)) == name,
+            };
+            if matches && best.is_none_or(|prior| score(idx) > score(prior)) {
+                best = Some(idx);
             }
         }
-    }
-    let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
+        best
+    };
+    let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score, lookup_group);
     for n in notes {
         borg_note_bytes(st, &n);
     }
@@ -1319,11 +1321,12 @@ fn borg_guess_race_name(st: &mut BorgState, who: &[u8]) -> u32 {
 /// The search of `borg_guess_race_name`, without side effects: returns the
 /// race and the notes to show. `ghost` is the player ghost race
 /// (`r_max - 1`); `score(i)` is `1000 - ABS(r_info[i].level - depth)`.
-pub fn guess_race_name(
+fn guess_race_name(
     kills: &KillState,
     who_in: &[u8],
     ghost: u32,
     score: &dyn Fn(u32) -> i32,
+    lookup_group: impl FnOnce(&[u8]) -> Option<u32>,
 ) -> (u32, Vec<Vec<u8>>) {
     let mut notes = Vec::new();
     let mut who: &[u8] = who_in;
@@ -1334,7 +1337,7 @@ pub fn guess_race_name(
     let m = search_last_le(&kills.unique_text, who);
 
     // Check for equality
-    if who == kills.unique_text[m].as_slice() {
+    if kills.unique_text.get(m).is_some_and(|name| who == name.as_slice()) {
         // Use this monster
         return (kills.unique_what[m], notes);
     }
@@ -1349,6 +1352,12 @@ pub fn guess_race_name(
 
         // Message
         notes.push([b"# Handling offscreen monster (", who, b")"].concat());
+    }
+
+    if who.first().is_some_and(u8::is_ascii_digit) {
+        if let Some(race) = lookup_group(who) {
+            return (race, notes);
+        }
     }
 
     // Assume player ghost
@@ -1404,6 +1413,11 @@ pub fn guess_race_name(
     (ghost, notes)
 }
 
+fn is_invisible_group(who: &[u8]) -> bool {
+    who.first().is_some_and(u8::is_ascii_digit)
+        && who.windows(b" monsters".len()).any(|part| part == b" monsters")
+}
+
 /// Attempt to locate a monster which could explain a message involving
 /// the given monster name, near the given location, up to the given
 /// distance from the given location (`borg_locate_kill`).
@@ -1415,9 +1429,7 @@ pub fn guess_race_name(
 pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i32 {
     // Handle invisible monsters
     if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3)
-        || (!cfg!(feature = "vanilla-angband")
-            && crate::borg_messages_react::monster_group(who)
-                .is_some_and(|(_, name)| prefix(name, b"monsters")))
+        || (!cfg!(feature = "vanilla-angband") && is_invisible_group(who))
     {
         // Note
         note(st, &[b"# Invisible monster nearby."]);
@@ -3383,20 +3395,45 @@ mod tests {
         // race 3 is level 2, race 7 level 10; depth 8
         let score = |i: u32| 1000 - (if i == 7 { 10 } else { 2 } - 8i32).abs();
 
-        assert_eq!(guess_race_name(&k, b"Grip", ghost, &score), (4, vec![]));
-        assert_eq!(guess_race_name(&k, b"The kobold", ghost, &score).0, 7);
-        assert_eq!(guess_race_name(&k, b"the kobolds", ghost, &score).0, 3);
-        assert_eq!(guess_race_name(&k, b"The cave spiders", ghost, &score).0, 9);
-        let (r, notes) = guess_race_name(&k, b"kobold", ghost, &score);
+        let guess = |who: &[u8], score: &dyn Fn(u32) -> i32| guess_race_name(&k, who, ghost, score, |_| None);
+
+        assert_eq!(guess(b"Grip", &score), (4, vec![]));
+        assert_eq!(guess(b"The kobold", &score).0, 7);
+        assert_eq!(guess(b"the kobolds", &score).0, 3);
+        assert_eq!(guess(b"The cave spiders", &score).0, 9);
+        let (r, notes) = guess(b"kobold", &score);
         assert_eq!((r, notes), (99, vec![b"# Assuming player ghost (kobold) (a)".to_vec()]));
-        let (r, notes) = guess_race_name(&k, b"The kobold (offscreen)", ghost, &score);
+        let (r, notes) = guess(b"The kobold (offscreen)", &score);
         assert_eq!(r, 7);
         assert_eq!(notes, vec![b"# Handling offscreen monster (The kobold)".to_vec()]);
-        let (r, notes) = guess_race_name(&k, b"The orc", ghost, &score);
+        let (r, notes) = guess(b"The orc", &score);
         assert_eq!((r, notes), (99, vec![b"# Assuming player ghost (orc)(b)".to_vec()]));
         // equal scores: the scan runs backwards, the earlier entry wins ties
         let flat = |_: u32| 1000;
-        assert_eq!(guess_race_name(&k, b"The kobold", ghost, &flat).0, 3);
+        assert_eq!(guess(b"The kobold", &flat).0, 3);
+    }
+
+    #[test]
+    fn group_lookup_follows_unique_lookup_and_offscreen_note() {
+        let mut kills = KillState::default();
+        (kills.unique_text, kills.unique_what) = table(&[("3 wolves", 4)]);
+        let score = |_: u32| 1000;
+
+        let unique = guess_race_name(&kills, b"3 wolves", 99, &score, |_| panic!("unique takes priority"));
+        assert_eq!(unique, (4, vec![]));
+        let offscreen = guess_race_name(&kills, b"3 wolves (offscreen)", 99, &score, |subject| {
+            assert_eq!(subject, b"3 wolves");
+            Some(7)
+        });
+        assert_eq!(offscreen, (7, vec![b"# Handling offscreen monster (3 wolves)".to_vec()]));
+    }
+
+    #[test]
+    fn invisible_group_checks_the_whole_subject() {
+        assert!(is_invisible_group(b"3 monsters (offscreen)"));
+        assert!(is_invisible_group(b"3unknown monsters"));
+        assert!(!is_invisible_group(b"The monsters"));
+        assert!(!is_invisible_group(b"3 wolves"));
     }
 
     #[test]

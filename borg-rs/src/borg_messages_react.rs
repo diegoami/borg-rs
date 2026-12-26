@@ -89,14 +89,11 @@ pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
     // some uniques messages
     let (text, cut) = cut_comma(buf);
 
-    let mut copies = 1;
-    if !cfg!(feature = "vanilla-angband") {
-        if let Some((count, _)) = text.strip_prefix(b"DIED:").or_else(|| text.strip_prefix(b"BLINK:"))
-            .and_then(monster_group)
-        {
-            copies = count.min(usize::try_from(st.kills.cnt).unwrap_or_default()).max(1);
-        }
-    }
+    let copies = if cfg!(feature = "vanilla-angband") {
+        1
+    } else {
+        reaction_copies(text, usize::try_from(st.kills.cnt).unwrap_or_default())
+    };
 
     for i in 0..copies {
         if let Err(note) = st.msgs.push(text) {
@@ -109,16 +106,20 @@ pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
     cut
 }
 
-/// The count and subject in an engine message such as `3 wolves`.
-pub(crate) fn monster_group(text: &[u8]) -> Option<(usize, &[u8])> {
-    let digits = text.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    if digits == 0 || text.get(digits) != Some(&b' ') {
-        return None;
-    }
-    let count = text[..digits].iter().fold(0usize, |n, &digit| {
+/// Count a decimal prefix as the C Borg's `atoi` does, capped by the number
+/// of tracked monsters. A missing, zero, or negative count gives one copy.
+fn reaction_copies(text: &[u8], tracked: usize) -> usize {
+    let Some(subject) = text.strip_prefix(b"DIED:").or_else(|| text.strip_prefix(b"BLINK:")) else {
+        return 1;
+    };
+    // ASCII whitespace for C includes vertical tab.
+    let first = subject.iter().take_while(|&&byte| matches!(byte, b' ' | b'\t'..=b'\r')).count();
+    let digits = &subject[first..];
+    let digits = digits.strip_prefix(b"+").unwrap_or(digits);
+    let count = digits.iter().take_while(|byte| byte.is_ascii_digit()).fold(0usize, |n, &digit| {
         n.saturating_mul(10).saturating_add(usize::from(digit - b'0'))
     });
-    Some((count, &text[digits + 1..]))
+    count.min(tracked).max(1)
 }
 
 /// `buf` without a trailing ',', and whether there was one.
@@ -392,7 +393,7 @@ pub fn borg_clear_reactions(st: &mut BorgState) {
     st.msgs.num = 0;
 }
 
-// The tests cover the queue only: notes need the game's terminal.
+// These tests exercise message handling without the game's terminal.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,6 +423,22 @@ mod tests {
         assert_eq!(cut_comma(b","), (&b""[..], true));
         assert_eq!(cut_comma(b""), (&b""[..], false));
         assert_eq!(cut_comma(b"SELF:lite"), (&b"SELF:lite"[..], false));
+    }
+
+    #[test]
+    fn reaction_counts_follow_the_donor_decimal_prefix() {
+        for (text, tracked, expected) in [
+            (&b"DIED: 3 wolves"[..], 5, 3),
+            (&b"DIED:3"[..], 5, 3),
+            (&b"BLINK:\x0b+3wolves"[..], 2, 2),
+            (&b"DIED:-3 wolves"[..], 5, 1),
+            (&b"DIED:0 wolves"[..], 5, 1),
+            (&b"DIED:3 wolves"[..], 0, 1),
+            (&b"DIED:The wolf"[..], 5, 1),
+            (&b"PAIN:3 wolves"[..], 5, 1),
+        ] {
+            assert_eq!(reaction_copies(text, tracked), expected, "{text:?}");
+        }
     }
 
     #[test]
