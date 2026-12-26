@@ -838,7 +838,9 @@ fn borg_notice_equipment(st: &mut BorgState) {
         bonuses.apply(item, |write| t.apply_write(write));
     }
 
-    st.light.equipment_strength = st.borg.tr(BI_LIGHT);
+    if crate::track_r::PATCHED_V19 {
+        st.light.equipment_strength = st.borg.tr(BI_LIGHT);
+    }
     apply_equipment_curse_penalties(st);
 
     project_equipment_stats(

@@ -225,7 +225,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         return false;
     }
 
-    if !borg_may_dive(st, brave) {
+    if !borg_may_dive(st, brave) || st.borg.goal.recalling != 0 {
         return false;
     }
 
@@ -241,7 +241,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
     commit_and_step(st, c"down-stairs", why)
 }
 
-/// Check whether the player is prepared to descend.
+/// Check whether the player is prepared to descend. Recall blocks the descent itself.
 pub(crate) fn borg_may_dive(st: &mut BorgState, brave: bool) -> bool {
     /* if there are no down stairs, don't filter use of up stairs */
     if st.stairs.less.num != 0 {
@@ -269,10 +269,9 @@ pub(crate) fn borg_may_dive(st: &mut BorgState, brave: bool) -> bool {
         }
     }
 
-    let input = StairEligibility::DownFinish {
+    let input = StairEligibility::DownLight {
         up: st.stairs.less.num != 0,
         light: st.borg.tr(BI_LIGHT) != 0,
-        recalling: st.borg.goal.recalling != 0,
     };
     track_r::stair_allowed(input)
 }
@@ -392,7 +391,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn track_r_routes_respect_food_light_and_recall() {
+    fn track_r_routes_respect_food_and_light() {
         let cases = [
             (StairEligibility::Either {
                 up: false, down: true, fleeing: false, scary: false, avoidance: 15,
@@ -404,13 +403,22 @@ mod tests {
             }, true),
             (StairEligibility::Up { available: true, forced_descent: true }, false),
             (StairEligibility::DownFood { brave: true, depth: 1, scary: false, low_food: true }, true),
-            (StairEligibility::DownFinish { up: true, light: false, recalling: false }, false),
-            (StairEligibility::DownFinish { up: false, light: false, recalling: false }, true),
-            (StairEligibility::DownFinish { up: false, light: true, recalling: true }, false),
+            (StairEligibility::DownLight { up: true, light: false }, false),
+            (StairEligibility::DownLight { up: false, light: false }, true),
         ];
         for (input, expected) in cases {
             assert_eq!(input.allowed(), expected);
         }
+    }
+
+    #[test]
+    fn recall_blocks_descent_without_making_the_dive_unfit() {
+        use crate::track_r::caution_travel::Check;
+
+        let eligible = StairEligibility::DownLight { up: false, light: true }.allowed();
+        assert!(eligible);
+        assert!(Check::Descend { allowed: eligible, recalling: 0 }.matches());
+        assert!(!Check::Descend { allowed: eligible, recalling: 10 }.matches());
     }
 
     #[test]

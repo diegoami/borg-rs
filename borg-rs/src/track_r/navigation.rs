@@ -172,7 +172,7 @@ pub(crate) enum StairEligibility {
     },
     Up { available: bool, forced_descent: bool },
     DownFood { brave: bool, depth: i32, scary: bool, low_food: bool },
-    DownFinish { up: bool, light: bool, recalling: bool },
+    DownLight { up: bool, light: bool },
 }
 
 impl StairEligibility {
@@ -184,7 +184,7 @@ impl StairEligibility {
             }
             Self::Up { available, forced_descent } => available && !forced_descent,
             Self::DownFood { brave, depth, scary, low_food } => brave || depth == 0 || scary || !low_food,
-            Self::DownFinish { up, light, recalling } => (light || !up) && !recalling,
+            Self::DownLight { up, light } => light || !up,
         }
     }
 }

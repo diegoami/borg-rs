@@ -2001,8 +2001,10 @@ fn new_level(st: &mut BorgState, change: crate::track_r::observations::LevelChan
 
     // Do not use any stairs
     b.stair_more = false;
-    b.time.flee_less = 0;
-    b.time.flee_more = 0;
+    if crate::track_r::PATCHED_V19 {
+        b.time.flee_less = 0;
+        b.time.flee_more = 0;
+    }
     b.stair_less = false;
 
     // Cannot rise past town

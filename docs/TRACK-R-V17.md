@@ -1,6 +1,6 @@
 # Track R patched-v17 checkpoint
 
-The Track R roadmap records the acceptance and evidence for each donor. Patched-v17 is the default Rust profile. The interactive launcher, ordinary Cargo builds and native CMake builds select it. Use `cargo test --no-default-features` or `BORG_IMPL=rust BORG_RUST_PROFILE=patched-v16 harness/build.sh` for the historical v16 profile. The official Angband gate explicitly builds with `--no-default-features --features vanilla-angband`. The `vanilla-angband` feature takes precedence when both features are selected.
+The Track R roadmap records the acceptance and evidence for each donor. This checkpoint used `patched-v17` as its default Rust profile. The current default and the command for rebuilding the staged v17 profile are in [the v19 carry](TRACK-R-V19.md). Use `cargo test --no-default-features` or `BORG_IMPL=rust BORG_RUST_PROFILE=patched-v16 harness/build.sh` for the historical v16 profile. The official Angband gate explicitly builds with `--no-default-features --features vanilla-angband`. The `vanilla-angband` feature takes precedence when both features are selected.
 
 ## Source pins
 
@@ -113,7 +113,7 @@ pass at depths above 20. These checks include fire resistance, two basic resists
 and strength. Smoke receipts count route calls. Unit tests cover the town and
 victory exits and the transition to the late checks.
 
-The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
+At the v17 checkpoint the native comparison used `BORG_IMPL=rust harness/build.sh` and `build/rust`. To build the v17 profile from the v19 carry, run `BORG_IMPL=rust BORG_RUST_PROFILE=patched-v17 harness/build.sh` and use `build/rust-v17`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
 

@@ -156,6 +156,14 @@ jobs:
           # borg-rs harness files that build identity and the v17 profile.
           diff -qr -x buildid.c -x buildid.h -x main-borgh.c -x main-borgh.h -x main.c \
             "$RUNNER_TEMP/patched-donor/angband/src" build/engines/patched-v16/angband/src
+      - name: Build the staged patched-v17 profile
+        if: matrix.suite == 'smoke'
+        run: |
+          output="$RUNNER_TEMP/track-r-patched"
+          BORG_RUST_PROFILE=patched-v17 harness/build.sh | tee "$output/build-v17.log"
+          cp build/rust-v17/BUILD_ID "$output/BUILD_ID.v17"
+          grep -Fxq 'rust_profile=patched-v17' "$output/BUILD_ID.v17"
+          test -f build/engines/patched-v17/angband/.borg-rs-patched-v17
       - name: Compare patched donor and typed full route
         run: |
           output="$RUNNER_TEMP/track-r-patched"
@@ -285,6 +293,17 @@ jobs:
           test "$(git rev-parse HEAD:angband)" = "$V19_ANGBAND_TREE"
           test "$(git rev-parse HEAD:angband/src/borg)" = "$V19_C_BORG_TREE"
           test "$(git rev-parse HEAD:angband/lib)" = "$V19_DATA_TREE"
+          python3 - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+
+          source = Path("angband/src/borg/borg-trait.c").read_text()
+          start = source.index("/* if the player has unlight")
+          end = source.index("/* Bloating slows the player", start)
+          expected = "3bb9cf58ee0ac5c7ea526843755564b72298f90cf1940ce1770925090942e6aa"
+          if sha256("".join(source[start:end].split()).encode()).hexdigest() != expected:
+              raise SystemExit("The v19 donor's equipment attribute block differs from the Rust reference")
+          PY
           BORG_IMPL=c harness/build.sh | tee "$output/build-c.log"
           BORG_IMPL=rust harness/build.sh | tee "$output/build-rust.log"
           cp build/c/BUILD_ID "$output/BUILD_ID.c"
@@ -305,6 +324,9 @@ jobs:
         run: |
           output="$RUNNER_TEMP/track-r-v19"
           test "$(git rev-parse HEAD:angband/lib)" = "$V19_DATA_TREE"
+          # The candidate has its historical C Borg and its own harness integration.
+          diff -qr -x borg -x buildid.c -x buildid.h -x main-borgh.c -x main-borgh.h -x main.c \
+            "$RUNNER_TEMP/track-r-v19-donor/angband/src" angband/src
           cmp harness/borg-patched-v17.txt "$RUNNER_TEMP/track-r-v19-donor/harness/borg.txt"
           BORG_IMPL=rust harness/build.sh | tee "$output/build-candidate.log"
           cp build/rust/BUILD_ID "$output/BUILD_ID.candidate"
