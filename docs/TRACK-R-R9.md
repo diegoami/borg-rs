@@ -47,6 +47,17 @@ callback in both full settings and that the candidate rejects the retired
 
 For a local replay, pass `--shadow-reference` to `harness/track-r/check.py`
 with the vanilla harness output directory for the frozen shadow build.
+Stage the candidate for this comparison with
+`BORG_TRACK_R_CAUTION=frozen harness/vanilla/check.sh`. The two frozen
+Rust references predate the stock C caution corrections. The candidate's
+build receipt records the historical caution rules so the comparison uses
+the same policy on all arms.
+
+The ordinary pristine build uses stock C caution for recall mana (0054),
+stair distance (0055), backing away (0056), and retreat's first step
+(0138). Run `harness/vanilla/check.sh` with its default settings for the
+stock C comparison. It checks smoke and both 20,000-turn warrior and mage
+starts with formulas off and on.
 
 The constructed recovery saves require one actual activation each.
 The Heavy Stun case starts above 50 timed-stun units and reaches zero

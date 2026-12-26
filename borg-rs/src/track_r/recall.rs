@@ -26,7 +26,7 @@ impl Check {
                 current,
             } => {
                 // Stock C compares against a quarter of current mana (0054).
-                let threshold = if cfg!(feature = "vanilla-angband") {
+                let threshold = if super::STOCK_CAUTION {
                     current
                 } else {
                     maximum
@@ -48,7 +48,8 @@ fn recall_mana_uses_the_profile_threshold() {
         maximum: 80,
         current,
     }.matches();
-    assert_eq!(restore(19), !cfg!(feature = "vanilla-angband"));
+    let stock = cfg!(all(feature = "vanilla-angband", not(feature = "test-frozen-vanilla-caution")));
+    assert_eq!(restore(19), !stock);
     assert!(!restore(20));
     assert!(restore(-1));
 }

@@ -1132,7 +1132,7 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
                 // In stock C the check only leaves the inner monster loop.
                 // Carry 0138 rejects the first step in the patched profiles.
-                if !cfg!(feature = "vanilla-angband")
+                if !crate::track_r::STOCK_CAUTION
                     && !borg_surround
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
@@ -1253,7 +1253,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
         // Skip this grid if it is adjacent to a monster.  He will just hit
         // me when I land on that grid.
-        if !cfg!(feature = "vanilla-angband") {
+        if !crate::track_r::STOCK_CAUTION {
             adjacent_monster = false;
         }
         for ii in 1..i32::from(st.kills.nxt).max(1) {

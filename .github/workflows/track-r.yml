@@ -12,6 +12,8 @@ jobs:
   r1-parity:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      BORG_TRACK_R_CAUTION: frozen
     steps:
       - uses: actions/checkout@v4
         with:

@@ -378,7 +378,9 @@ class ReplaySetupTests(unittest.TestCase):
                     patch.object(check, "comparison", return_value=True):
                 self.assertEqual(check.main(), 0)
         self.assertEqual(load.call_args_list, [
-            call(paths[0], check.DONOR), call(paths[1], "candidate-sha"), call(paths[3], check.SHADOW_REFERENCE),
+            call(paths[0], check.DONOR),
+            call(paths[1], "candidate-sha", vanilla_caution="frozen"),
+            call(paths[3], check.SHADOW_REFERENCE),
         ])
         self.assertEqual(compatible.call_args_list, [
             call(donor, candidate), call(donor, shadow), call(shadow, candidate),
@@ -1113,6 +1115,14 @@ class GateTests(unittest.TestCase):
         (self.output / "identity").write_text("parity_target=vanilla\nport_commit=wrong\n")
         with self.assertRaisesRegex(ValueError, "expected vanilla build at fixed"):
             Build.load(self.output, "fixed")
+
+    def test_stock_candidate_is_not_the_frozen_reference_build(self):
+        (self.output / "identity").write_text("parity_target=vanilla\nport_commit=fixed\n")
+        rust = self.output / "source/build/rust"
+        rust.mkdir(parents=True)
+        (rust / "BUILD_ID").write_text("vanilla_caution=stock\n")
+        with self.assertRaisesRegex(ValueError, "expected the frozen caution build"):
+            Build.load(self.output, "fixed", vanilla_caution="frozen")
 
     def test_saved_control_checks_the_input_and_loaded_boundary(self):
         attempt = self.dirs["check"]

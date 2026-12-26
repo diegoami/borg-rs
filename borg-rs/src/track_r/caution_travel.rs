@@ -97,7 +97,7 @@ impl Check {
             Self::Stair { here, tracked } => here || tracked,
             Self::Dungeon(depth) => depth != 0,
             Self::DesperationStair { best, distance, occupied } => {
-                !occupied && if cfg!(feature = "vanilla-angband") {
+                !occupied && if super::STOCK_CAUTION {
                     distance > best
                 } else {
                     best == -1 || distance < best
@@ -158,7 +158,7 @@ pub(crate) enum BackAwayGrid {
 pub(crate) fn back_away_grid(trap: bool, glyph: bool) -> BackAwayGrid {
     if !trap || glyph {
         BackAwayGrid::Evaluate
-    } else if cfg!(feature = "vanilla-angband") {
+    } else if super::STOCK_CAUTION {
         BackAwayGrid::Stop
     } else {
         BackAwayGrid::Skip
@@ -207,7 +207,7 @@ fn consumer_caution_preserves_build_switch_and_lethal_boundaries() {
 #[cfg(test)]
 #[test]
 fn desperation_stairs_and_trap_scan_follow_the_profile() {
-    let stock = cfg!(feature = "vanilla-angband");
+    let stock = cfg!(all(feature = "vanilla-angband", not(feature = "test-frozen-vanilla-caution")));
     let stair = |best, distance, occupied| {
         Check::DesperationStair { best, distance, occupied }.matches()
     };

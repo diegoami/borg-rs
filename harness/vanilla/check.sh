@@ -96,6 +96,8 @@ git -C "$ROOT" archive "$PORT_COMMIT" -- "$REFERENCE" | tar -x -C "$OUT/referenc
 "$STAGE/harness/diff" --suite smoke --expect-impl c "$OUT/reference/$REFERENCE" "$OUT/c-first" | tee "$OUT/frozen-reference.log"
 
 build rust
+CAUTION="${BORG_TRACK_R_CAUTION:-stock}"
+grep -Fxq "vanilla_caution=$CAUTION" "$STAGE/build/rust/BUILD_ID"
 suite rust rust
 comparison=0
 "$STAGE/harness/diff" --suite smoke --expect-impl rust "$OUT/c-first" "$OUT/rust" | tee "$OUT/rust-parity.log" || comparison=$?
@@ -133,11 +135,11 @@ compare_start() {
 }
 
 regression=0
-{
+if [ "$CAUTION" = stock ]; then
     for formulas in FALSE TRUE; do
         compare_start warrior 42 0 0 "$formulas" || regression=1
         compare_start mage 12345 1 1 "$formulas" || regression=1
-    done
-} > "$OUT/regression.log" 2>&1
-cat "$OUT/regression.log"
+    done > "$OUT/regression.log" 2>&1
+    cat "$OUT/regression.log"
+fi
 test "$comparison" = 0 && test "$audit" = 0 && test "$regression" = 0
