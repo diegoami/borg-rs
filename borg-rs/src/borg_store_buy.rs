@@ -54,13 +54,6 @@ use crate::track_r::buying_strategy_check as check_buy;
 use crate::track_r::effects::Effect;
 use crate::track_r::town::{TradeMenu, TradePreference, TradeTrial};
 
-const CLASS_MAGE: i32 = 1;
-const CLASS_DRUID: i32 = 2;
-const CLASS_PRIEST: i32 = 3;
-const CLASS_PALADIN: i32 = 5;
-const CLASS_ROGUE: i32 = 6;
-const CLASS_RANGER: i32 = 7;
-
 /// borg-store-buy.c globals: the money-scum target (file statics) and the
 /// last items bought (to avoid buy/sell loops).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -210,159 +203,76 @@ fn min_quantity(st: &mut BorgState, k: i32, n: i32) -> i32 {
     crate::borg_store_sell::borg_min_item_quantity(st, &w)
 }
 
-/// Help decide if an item should be bought from a real store
-/// (`borg_good_buy`).
-///
-/// We prevent the purchase of enchanted (or expensive) ammo,
-/// so we do not spend all our money on temporary power.
-///
-/// if level 35, who needs cash?  buy the expensive ammo!
-///
-/// We prevent the purchase of low level discounted books,
-/// so we will not waste slots on cheap books.
-///
-/// We prevent the purchase of items from the black market
-/// which are often available at normal stores, currently,
-/// this includes low level books, and all wands and staffs.
+/// Decide whether to buy a store ware and apply any money-scumming target.
 fn borg_good_buy(st: &mut BorgState, who: i32, ware_n: i32) -> bool {
-    // the item does not change in here
+    good_buy_with(st, who, ware_n, &BuyQueries {
+        can_browse,
+        dungeon_book: borg_is_dungeon_book,
+        book_number: borg_get_book_num,
+        pack_size: || usize::from(engine::z_info().pack_size),
+        primarily_caster: borg_primarily_caster,
+        dex_safe: engine::adj_dex_safe,
+        note: note_desc,
+    })
+}
+
+struct BuyQueries {
+    can_browse: fn(&borg_item) -> bool,
+    dungeon_book: fn(i32, i32) -> bool,
+    book_number: fn(i32) -> i32,
+    pack_size: fn() -> usize,
+    primarily_caster: fn() -> bool,
+    dex_safe: fn(usize) -> i32,
+    note: fn(&mut BorgState, &str, &borg_item, &str),
+}
+
+fn good_buy_with(st: &mut BorgState, who: i32, ware_n: i32, queries: &BuyQueries) -> bool {
+    use crate::track_r::store_buy_eligibility::{Buyer, Decision, Probe};
+
     let item = *ware(st, who, ware_n);
-    let tval = u32::from(item.tval);
+    let b = &st.borg;
     let sval = i32::from(item.sval);
-
-    /* Check the object */
-    match tval {
-        TV_SHOT | TV_ARROW | TV_BOLT => {
-            if st.borg.tr(BI_CLEVEL) < 35 {
-                if item.to_h != 0 {
-                    return false;
-                }
-                if item.to_d != 0 {
-                    return false;
-                }
+    let buyer = Buyer {
+        level: b.tr(BI_CLEVEL),
+        max_level: b.tr(BI_MAXCLEVEL),
+        class: b.tr(BI_CLASS),
+        gold: b.tr(BI_GOLD),
+        cursed_item: b.tr(BI_FIRST_CURSED) != 0,
+        stats: [BI_CSTR, BI_CINT, BI_CWIS, BI_CDEX, BI_CCON].map(|index| b.tr(index)),
+        light_sources: b.tr(BI_ALITE),
+        light: b.tr(BI_LIGHT),
+        food: b.tr(BI_FOOD) + i32::from(st.home.num_food),
+        self_scum: st.cfg(BORG_SELF_SCUM) != 0,
+    };
+    let decision = track_r::store_buy_eligibility(
+        &buyer, &item, who, &st.item_val,
+        |probe| match probe {
+            Probe::CanBrowse => (queries.can_browse)(&item),
+            Probe::DungeonBook => (queries.dungeon_book)(i32::from(item.tval), sval),
+            Probe::HasDigger => (0..(queries.pack_size)())
+                .any(|slot| u32::from(st.items.items[slot].tval) == TV_DIGGING),
+            Probe::PrimarilyCaster => (queries.primarily_caster)(),
+        },
+        || i32::from(b.amt_book[(queries.book_number)(sval) as usize]),
+        || (queries.dex_safe)(b.tr(BI_DEX_INDEX) as usize),
+        (0..st.store_sell.sold_item_num).map(|p| crate::borg_store_sell::sold_item(st, p as usize)),
+    );
+    match decision {
+        Decision::Reject => false,
+        Decision::RecentlySold => {
+            if st.cfg(BORG_VERBOSE) != 0 {
+                (queries.note)(st, "# Choosing not to buy back ", &item, "");
             }
+            false
         }
-        /* not our book */
-        TV_PRAYER_BOOK | TV_MAGIC_BOOK | TV_NATURE_BOOK | TV_SHADOW_BOOK | TV_OTHER_BOOK
-            if !can_browse(&item) =>
-        {
-            return false;
-        }
-        _ => {}
-    }
-
-    /* Don't buy from the BM until we are rich */
-    if who == 6 {
-        let iv = &st.item_val;
-        let b = &st.borg;
-
-        /* buying Remove Curse scroll is acceptable */
-        if tval == TV_SCROLL && sval == iv.sv_scroll_remove_curse && b.tr(BI_FIRST_CURSED) != 0 {
-            return true;
-        }
-
-        /* Buying certain special items are acceptable */
-        let class = b.tr(BI_CLASS);
-        if (tval == TV_POTION
-            && (sval == iv.sv_potion_star_healing
-                || sval == iv.sv_potion_life
-                || sval == iv.sv_potion_healing
-                || (sval == iv.sv_potion_inc_str && b.tr(BI_CSTR) < (18 + 100))
-                || (sval == iv.sv_potion_inc_int && b.tr(BI_CINT) < (18 + 100))
-                || (sval == iv.sv_potion_inc_wis && b.tr(BI_CWIS) < (18 + 100))
-                || (sval == iv.sv_potion_inc_dex && b.tr(BI_CDEX) < (18 + 100))
-                || (sval == iv.sv_potion_inc_con && b.tr(BI_CCON) < (18 + 100))))
-            || (tval == TV_ROD
-                && (sval == iv.sv_rod_healing
-                    /* priests and paladins can cast recall */
-                    || (sval == iv.sv_rod_recall
-                        && class != CLASS_PRIEST
-                        && class != CLASS_PALADIN)
-                    /* druid and ranger can cast haste*/
-                    || (sval == iv.sv_rod_speed && class != CLASS_DRUID && class != CLASS_RANGER)
-                    /* mage and rogue can cast teleport away */
-                    || (sval == iv.sv_rod_teleport_other
-                        && class != CLASS_MAGE
-                        && class != CLASS_ROGUE)
-                    || (sval == iv.sv_rod_illumination && b.tr(BI_ALITE) == 0)))
-            || (can_browse(&item)
-                && b.amt_book[borg_get_book_num(sval) as usize] == 0
-                && borg_is_dungeon_book(tval as i32, sval))
-            || (tval == TV_SCROLL
-                && (sval == iv.sv_scroll_teleport_level || sval == iv.sv_scroll_teleport))
-        {
-            /* Hack-- Allow the borg to scum for this Item */
-            if st.core.cfg[BORG_SELF_SCUM as usize] != 0 /* borg is allowed to scum */
-                && b.tr(BI_CLEVEL) >= 10 /* Be of sufficient level */
-                && b.tr(BI_LIGHT) != 0 /* Have some Perma lite source */
-                && b.tr(BI_FOOD) + i32::from(st.home.num_food) >= 100 /* Have plenty of food */
-                && item.cost <= 85000
-            /* Its not too expensive */
-            {
-                /* Good chance to thwart mugging */
-                if engine::adj_dex_safe(b.tr(BI_DEX_INDEX) as usize) + b.tr(BI_CLEVEL) > 90 {
-                    /* Record the amount that I need to make purchase */
-                    st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = item.cost;
-                    st.buy.money_scum_who = who;
-                    st.buy.money_scum_ware = ware_n;
-                }
-            }
-
-            /* Ok to buy this */
-            return true;
-        }
-
-        if b.tr(BI_CLEVEL) < 15 && b.tr(BI_GOLD) < 20000 {
-            return false;
-        }
-        if b.tr(BI_CLEVEL) < 35 && b.tr(BI_GOLD) < 15000 {
-            return false;
-        }
-        if b.tr(BI_GOLD) < 10000 {
-            return false;
+        Decision::Buy => true,
+        Decision::BuyAndSetScumTarget => {
+            st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = item.cost;
+            st.buy.money_scum_who = who;
+            st.buy.money_scum_ware = ware_n;
+            true
         }
     }
-
-    /* do not buy the item if I just sold it. */
-    let mut p = 0;
-    while p < st.store_sell.sold_item_num {
-        let (s_tval, s_sval, s_store) = crate::borg_store_sell::sold_item(st, p as usize);
-        if s_tval == tval as i32 && s_sval == sval && s_store == who {
-            if st.core.cfg[BORG_VERBOSE as usize] != 0 {
-                note_desc(st, "# Choosing not to buy back ", &item, "");
-            }
-            return false;
-        }
-        p += 1;
-    }
-
-    /* Do not buy a second digger */
-    if tval == TV_DIGGING {
-        /* scan for an existing digger */
-        for ii in 0..i32::from(engine::z_info().pack_size) {
-            /* skip non diggers */
-            if u32::from(st.items.items[ii as usize].tval) == TV_DIGGING {
-                return false;
-            }
-        }
-    }
-
-    /* Low level borgs should not waste the money on certain things */
-    if st.borg.tr(BI_MAXCLEVEL) < 5 {
-        /* next book, cant read it */
-        if can_browse(&item) && sval >= 1 {
-            return false;
-        }
-    }
-
-    /* Not direct spell casters and the extra books */
-    /* classes that are direct spell casters get more than 3 books */
-    if !borg_primarily_caster() && st.borg.tr(BI_MAXCLEVEL) <= 8 && can_browse(&item) && sval >= 1 {
-        return false;
-    }
-
-    /* Okay */
-    true
 }
 
 /// Point the Borg at one shop ware for purchase. A pending pack-sale goal
@@ -1527,6 +1437,113 @@ fn buy_selected(st: &mut BorgState, keep_purchase: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn purchase_fixture() -> (BorgState, BuyQueries) {
+        use crate::borg_headers::{borg_h::BORG_MAX_SETTINGS, borg_trait_h::BI_MAX};
+        use crate::borg_item::blank_item;
+        let mut st = BorgState::default();
+        st.core.cfg.resize(BORG_MAX_SETTINGS as usize, 0);
+        st.borg.trait_.resize(BI_MAX as usize, 0);
+        for (index, value) in [(BI_CLEVEL, 20), (BI_MAXCLEVEL, 20), (BI_CINT, 117),
+            (BI_CWIS, 118), (BI_LIGHT, 1), (BI_FOOD, 99), (BI_DEX_INDEX, 25)] {
+            st.borg.trait_[index as usize] = value;
+        }
+        st.core.cfg[BORG_SELF_SCUM as usize] = 1;
+        st.home.num_food = 1;
+        st.item_val.sv_potion_inc_int = 9;
+        st.item_val.sv_potion_inc_wis = 10;
+        st.item_val.sv_rod_illumination = 11;
+        st.item_val.sv_scroll_remove_curse = 12;
+        st.store.shops.resize_with(8, || crate::borg_store::BorgShop { ware: vec![blank_item(); 4] });
+        st.items.items = vec![blank_item(); 2];
+        let queries = BuyQueries {
+            can_browse: |item| item.kind == 42,
+            dungeon_book: |tval, sval| tval == TV_MAGIC_BOOK as i32 && sval == 3,
+            book_number: |sval| { assert!(matches!(sval, 2 | 3)); 4 },
+            pack_size: || 2,
+            primarily_caster: || false,
+            dex_safe: |index| { assert_eq!(index, 25); 71 },
+            note: |st, before, item, after| {
+                assert_eq!((before, item.sval, after), ("# Choosing not to buy back ", 2, ""));
+                st.borg.goal.ware += 1;
+            },
+        };
+        (st, queries)
+    }
+
+    #[test]
+    fn purchase_adapter_reads_stats_and_writes_scum_target() {
+        let (mut st, queries) = purchase_fixture();
+        let mut item = crate::borg_item::blank_item();
+        item.tval = TV_POTION as u8;
+        item.sval = 9;
+        item.cost = 5000;
+        *ware_mut(&mut st, 6, 3) = item;
+        assert!(good_buy_with(&mut st, 6, 3, &queries));
+        assert_eq!((st.cfg(BORG_MONEY_SCUM_AMOUNT), st.buy.money_scum_who, st.buy.money_scum_ware), (5000, 6, 3));
+
+        st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = 0;
+        st.core.cfg[BORG_SELF_SCUM as usize] = 0;
+        assert!(good_buy_with(&mut st, 6, 3, &queries));
+        assert_eq!(st.cfg(BORG_MONEY_SCUM_AMOUNT), 0);
+        ware_mut(&mut st, 6, 3).sval = 10;
+        assert!(!good_buy_with(&mut st, 6, 3, &queries));
+
+        item.tval = TV_ROD as u8;
+        item.sval = 11;
+        *ware_mut(&mut st, 6, 3) = item;
+        assert!(good_buy_with(&mut st, 6, 3, &queries));
+        st.borg.trait_[BI_ALITE as usize] = 1;
+        assert!(!good_buy_with(&mut st, 6, 3, &queries));
+
+        item.tval = TV_SCROLL as u8;
+        item.sval = 12;
+        *ware_mut(&mut st, 6, 3) = item;
+        assert!(!good_buy_with(&mut st, 6, 3, &queries));
+        st.borg.trait_[BI_FIRST_CURSED as usize] = 1;
+        assert!(good_buy_with(&mut st, 6, 3, &queries));
+    }
+
+    #[test]
+    fn purchase_adapter_reads_books_pack_and_sale_history() {
+        let (mut st, queries) = purchase_fixture();
+        let mut item = crate::borg_item::blank_item();
+        item.tval = TV_MAGIC_BOOK as u8;
+        item.kind = 42;
+        item.sval = 3;
+        *ware_mut(&mut st, 6, 3) = item;
+        assert!(good_buy_with(&mut st, 6, 3, &queries));
+        st.borg.amt_book[4] = 1;
+        assert!(!good_buy_with(&mut st, 6, 3, &queries));
+        st.borg.amt_book[4] = 0;
+        ware_mut(&mut st, 6, 3).sval = 2;
+        assert!(!good_buy_with(&mut st, 6, 3, &queries));
+
+        st.borg.trait_[BI_MAXCLEVEL as usize] = 8;
+        item.sval = 2;
+        *ware_mut(&mut st, 3, 1) = item;
+        assert!(!good_buy_with(&mut st, 3, 1, &queries));
+        st.borg.trait_[BI_MAXCLEVEL as usize] = 9;
+        assert!(good_buy_with(&mut st, 3, 1, &queries));
+
+        item.tval = TV_DIGGING as u8;
+        *ware_mut(&mut st, 0, 3) = item;
+        st.items.items[1] = item;
+        assert!(!good_buy_with(&mut st, 0, 3, &queries));
+        assert_eq!(st.store_sell.sold_item_num, -1);
+
+        item.tval = TV_ARROW as u8;
+        item.kind = 0;
+        *ware_mut(&mut st, 0, 3) = item;
+        st.store_sell.sold_item_num = 1;
+        st.store_sell.sold_item_tval[0] = TV_ARROW as i32;
+        st.store_sell.sold_item_sval[0] = 2;
+        st.store_sell.sold_item_store[0] = 0;
+        st.core.cfg[BORG_VERBOSE as usize] = 1;
+        st.borg.goal.ware = 0;
+        assert!(!good_buy_with(&mut st, 0, 3, &queries));
+        assert_eq!(st.borg.goal.ware, 1);
+    }
 
     #[test]
     fn buy_state_starts_like_c() {

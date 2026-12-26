@@ -748,7 +748,11 @@ pub fn borg_think_home_sell_useful(st: &mut BorgState, best_home_power: &mut i32
 
 /// scan inventory and equipment to see if we have
 /// more than one of this (`borg_has_mutiple(&borg_items[idx])`)
-fn borg_has_mutiple(st: &mut BorgState, idx: i32) -> bool {
+fn borg_has_mutiple(st: &BorgState, idx: i32) -> bool {
+    has_multiple_with(st, idx, pack_size)
+}
+
+fn has_multiple_with(st: &BorgState, idx: i32, pack_size: impl FnOnce() -> i32) -> bool {
     let in_item = st.items.items[idx as usize];
     if in_item.iqty > 1 {
         return true;
@@ -766,8 +770,9 @@ fn borg_has_mutiple(st: &mut BorgState, idx: i32) -> bool {
         }
     }
 
+    let pack_size = pack_size();
     // check the pack
-    for i in 0..pack_size() {
+    for i in 0..pack_size {
         if i == idx {
             continue;
         }
@@ -778,7 +783,7 @@ fn borg_has_mutiple(st: &mut BorgState, idx: i32) -> bool {
     }
 
     // check equipment
-    for i in inven_wield()..inven_total() {
+    for i in pack_size..pack_size + 12 {
         let item = &st.items.items[i as usize];
         if item.tval == in_item.tval && item.sval == in_item.sval && item.iqty != 0 {
             return true;
@@ -788,6 +793,14 @@ fn borg_has_mutiple(st: &mut BorgState, idx: i32) -> bool {
 }
 
 pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
+    store_buys_with(item, who, no_selling)
+}
+
+fn no_selling() -> bool {
+    engine::player_opt(OPT_birth_no_selling)
+}
+
+fn store_buys_with(item: &borg_item, who: i32, no_selling: impl FnOnce() -> bool) -> bool {
     let tval = u32::from(item.tval);
     match who + 1 {
         // General Store
@@ -834,7 +847,7 @@ pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
         7 => {
             // if we don't get money on sales, allow anything to be
             // sold to the black market
-            if engine::player_opt(OPT_birth_no_selling) {
+            if no_selling() {
                 return true;
             }
 
@@ -844,125 +857,58 @@ pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
     }
 }
 
-/// Determine if an item should be sold (`borg_good_sell(&borg_items[i], who)`)
+/// Determine whether the pack item should be sold to this shop.
 fn borg_good_sell(st: &mut BorgState, i: i32, who: i32) -> bool {
+    good_sell_with(st, i, who, &SellQueries {
+        pack_size,
+        worth_id: borg_item_worth_id,
+        randarts,
+        no_selling,
+        refused_as_worthless: |st, slot| engine::inven_object(&st.access, slot as usize)
+            .is_some_and(|obj| obj.shops_refuse_as_worthless()),
+        ego_has_random_power: borg_ego_has_random_power,
+    })
+}
+
+struct SellQueries {
+    pack_size: fn() -> i32,
+    worth_id: fn(&mut BorgState, &borg_item) -> bool,
+    randarts: fn() -> bool,
+    no_selling: fn() -> bool,
+    refused_as_worthless: fn(&BorgState, i32) -> bool,
+    ego_has_random_power: fn(usize) -> bool,
+}
+
+fn good_sell_with(st: &mut BorgState, i: i32, who: i32, queries: &SellQueries) -> bool {
+    use crate::track_r::store_sell_eligibility::{matches_recent_purchase, Probe, Seller};
+
     let item = st.items.items[i as usize];
-    // do I have more than one, even if not stacked
-    // only used for non-IDd items
-    let mut multiple = false;
-    let tval = u32::from(item.tval);
-
-    // Never attempt to sell worthless items, shops won't buy them
-    if item.value <= 0 {
-        // except unidentified potions and scrolls.  Since these can't be IDd,
-        // best to sell them
-        if !((tval == TV_POTION || tval == TV_SCROLL) && !item.ident) {
-            return false;
-        }
-    }
-
-    if crate::track_r::PATCHED_V19 && item.value > 0
-        && engine::inven_object(&st.access, i as usize).is_some_and(|obj| obj.shops_refuse_as_worthless())
-    {
-        return false;
-    }
-
-    // make sure we are in the shop that buys this
-    if !borg_store_buys(&item, who) {
-        return false;
-    }
-
-    // Never sell valuable non-id'd items
-    // unless you have a stack, in which case, sell one to ID them
-    if borg_item_note_needs_id(st, &item) {
-        // note if we have more than one
-        multiple = borg_has_mutiple(st, i);
-        if !multiple {
-            return false;
-        }
-    }
-
-    // Worshipping gold or scumming will allow the sale
-    let scum = st.cfg(BORG_MONEY_SCUM_AMOUNT);
-    if item.value > 0
-        && ((st.cfg(BORG_WORSHIPS_GOLD) != 0 || st.borg.tr(BI_MAXCLEVEL) < 10)
-            || (scum < st.borg.tr(BI_GOLD) && scum != 0))
-    {
-        // Borg is allowed to continue in this routine to sell
-    } else {
-        // Some items must be ID, or at least 'known'
-        // Analyze the type
-        match tval {
-            TV_POTION | TV_SCROLL => {
-                // Always sell potions and scrolls, it is the only way to ID other
-                // than using
-                if !item.ident {
-                    return true;
-                }
-
-                // Spell casters should not sell ResMana to shop unless
-                // they have tons in the house
-                if tval == TV_POTION
-                    && i32::from(item.sval) == st.item_val.sv_potion_restore_mana
-                    && st.borg.tr(BI_MAXSP) > 100
-                    && st.borg.has[st.item_val.kv_potion_restore_mana as usize]
-                        + i32::from(st.home.num_mana)
-                        > 99
-                {
-                    return false;
-                }
-            }
-
-            // Never sell if not "known"
-            // unless we have more than one or are deep
-            TV_FOOD | TV_ROD | TV_WAND | TV_STAFF | TV_RING | TV_AMULET | TV_LIGHT
-                if borg_item_worth_id(st, &item) && st.borg.tr(BI_MAXDEPTH) < 35 && !multiple =>
-            {
-                return false;
-            }
-
-            // Only sell "known" items (unless we have more than one)
-            TV_BOW | TV_DIGGING | TV_HAFTED | TV_POLEARM | TV_SWORD | TV_BOOTS | TV_GLOVES
-            | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK | TV_SOFT_ARMOR | TV_HARD_ARMOR
-            | TV_DRAG_ARMOR
-                if borg_item_worth_id(st, &item) && !multiple =>
-            {
-                return false;
-            }
-            _ => {}
-        }
-    }
-
-    // Do not sell stuff that is not fully id'd and should be
-    if randarts() && item.art_idx != 0 && !item.ident {
-        // CHECK THE ARTIFACTS
-        // For now check all artifacts
-        return false;
-    }
-
-    // Do not sell stuff that is not fully id'd and should be
-    if !item.ident
-        && item.ego_idx != 0
-        && item.iqty < 2
-        && borg_ego_has_random_power(usize::from(item.ego_idx))
-    {
-        return false;
-    }
-
-    // Do not sell it if I just bought one
-    // do not buy the item if I just sold it.
-    let bought_num = st.buy.bought_item_num;
-    for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
-        if b.tval == i32::from(item.tval)
-            && b.sval == i32::from(item.sval)
-            && (b.store == who || who != BORG_HOME as i32)
-        {
-            return false;
-        }
-    }
-
-    true
+    let seller = Seller {
+        max_level: st.borg.tr(BI_MAXCLEVEL),
+        max_depth: st.borg.tr(BI_MAXDEPTH),
+        max_sp: st.borg.tr(BI_MAXSP),
+        gold: st.borg.tr(BI_GOLD),
+        worships_gold: st.cfg(BORG_WORSHIPS_GOLD) != 0,
+        scum_amount: st.cfg(BORG_MONEY_SCUM_AMOUNT),
+        restore_mana_sval: st.item_val.sv_potion_restore_mana,
+    };
+    track_r::store_sell_eligibility(
+        &seller, st, &item,
+        |st, probe| match probe {
+            Probe::RefusedAsWorthless => crate::track_r::PATCHED_V19 && (queries.refused_as_worthless)(st, i),
+            Probe::ShopBuys => store_buys_with(&item, who, queries.no_selling),
+            Probe::NeedsId => borg_item_note_needs_id(st, &item),
+            Probe::HasMultiple => has_multiple_with(st, i, queries.pack_size),
+            Probe::WorthId => (queries.worth_id)(st, &item),
+            Probe::Randarts => (queries.randarts)(),
+            Probe::EgoHasRandomPower => (queries.ego_has_random_power)(usize::from(item.ego_idx)),
+            Probe::RecentlyBought => (0..st.buy.bought_item_num).any(|p| {
+                let b = crate::borg_store_buy::bought_item(st, p as usize);
+                matches_recent_purchase(&item, b.tval, b.sval, b.store == who, who == BORG_HOME as i32)
+            }),
+        },
+        |st| st.borg.has[st.item_val.kv_potion_restore_mana as usize] + i32::from(st.home.num_mana),
+    )
 }
 
 /// Step 2 -- sell "useless" items to a shop (for cash)
@@ -1287,6 +1233,96 @@ pub fn borg_free_store_sell(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sale_fixture() -> (BorgState, SellQueries) {
+        use crate::borg_headers::{borg_h::BORG_MAX_SETTINGS, borg_trait_h::BI_MAX};
+        let mut st = BorgState::default();
+        st.core.cfg.resize(BORG_MAX_SETTINGS as usize, 0);
+        st.borg.trait_.resize(BI_MAX as usize, 0);
+        st.borg.trait_[BI_MAXCLEVEL as usize] = 20;
+        st.borg.trait_[BI_MAXDEPTH as usize] = 34;
+        st.borg.trait_[BI_MAXSP as usize] = 101;
+        st.borg.trait_[BI_GOLD as usize] = 1000;
+        st.items.items = vec![blank(); 14];
+        st.borg.has.resize(5, 0);
+        st.item_val.sv_potion_restore_mana = 7;
+        st.item_val.kv_potion_restore_mana = 4;
+        let queries = SellQueries {
+            pack_size: || 2,
+            worth_id: |_, item| item.needs_ident,
+            randarts: || true,
+            no_selling: || false,
+            refused_as_worthless: |_, _| false,
+            ego_has_random_power: |id| id == 2,
+        };
+        (st, queries)
+    }
+
+    #[test]
+    fn sale_adapter_preserves_profile_specific_worthless_check() {
+        let (mut st, mut queries) = sale_fixture();
+        st.items.items[1] = borg_item {
+            tval: TV_POTION as u8, value: 250, ident: true, ..blank()
+        };
+        queries.refused_as_worthless = |_, slot| {
+            assert_eq!(slot, 1);
+            true
+        };
+        assert_eq!(good_sell_with(&mut st, 1, 4, &queries), !crate::track_r::PATCHED_V19);
+        st.items.items[1].value = 0;
+        st.items.items[1].ident = false;
+        queries.refused_as_worthless = |_, _| panic!("the estimate is already zero");
+        assert!(good_sell_with(&mut st, 1, 4, &queries));
+    }
+
+    #[test]
+    fn sale_adapter_reads_mana_gold_and_store() {
+        let (mut st, queries) = sale_fixture();
+        st.items.items[0] = borg_item {
+            tval: TV_POTION as u8, sval: 7, ident: true, value: 250, ..blank()
+        };
+        st.borg.has[4] = 99;
+        st.home.num_mana = 1;
+        assert!(!good_sell_with(&mut st, 0, 4, &queries));
+        st.borg.trait_[BI_MAXSP as usize] = 100;
+        assert!(good_sell_with(&mut st, 0, 4, &queries));
+        assert!(!good_sell_with(&mut st, 0, 1, &queries));
+        st.borg.trait_[BI_MAXSP as usize] = 101;
+        st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = 1000;
+        assert!(!good_sell_with(&mut st, 0, 4, &queries));
+        st.borg.trait_[BI_GOLD as usize] = 1001;
+        assert!(good_sell_with(&mut st, 0, 4, &queries));
+        st.core.cfg[BORG_MONEY_SCUM_AMOUNT as usize] = 0;
+        st.core.cfg[BORG_WORSHIPS_GOLD as usize] = 1;
+        assert!(good_sell_with(&mut st, 0, 4, &queries));
+        st.core.cfg[BORG_WORSHIPS_GOLD as usize] = 0;
+        st.items.items[0].sval = 8;
+        assert!(good_sell_with(&mut st, 0, 4, &queries));
+    }
+
+    #[test]
+    fn sale_adapter_reads_identification_equipment_and_purchase_history() {
+        let (mut st, queries) = sale_fixture();
+        st.items.items[0] = borg_item {
+            tval: TV_RING as u8, sval: 4, value: 100, iqty: 1, needs_ident: true, ..blank()
+        };
+        assert!(!good_sell_with(&mut st, 0, 5, &queries));
+        st.items.items[13] = st.items.items[0];
+        assert!(good_sell_with(&mut st, 0, 5, &queries));
+        st.items.items[13] = blank();
+        st.items.items[0].needs_ident = false;
+        assert!(good_sell_with(&mut st, 0, 5, &queries));
+        st.items.items[0].ego_idx = 1;
+        assert!(good_sell_with(&mut st, 0, 5, &queries));
+        st.items.items[0].ego_idx = 2;
+        assert!(!good_sell_with(&mut st, 0, 5, &queries));
+        st.items.items[0].ego_idx = 0;
+        st.buy.bought_item_num = 1;
+        st.buy.bought_item_tval[0] = TV_RING as i32;
+        st.buy.bought_item_sval[0] = 4;
+        st.buy.bought_item_store[0] = 0;
+        assert!(!good_sell_with(&mut st, 0, 5, &queries));
+    }
 
     #[test]
     fn track_r_trade_quantity_keeps_donor_bundle_boundaries() {

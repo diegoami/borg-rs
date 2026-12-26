@@ -19,6 +19,24 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class StoreEligibilityDonorTests(unittest.TestCase):
+    def test_store_eligibility_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        rust = (root / "borg-rs/src/track_r/store_eligibility_donor.rs").read_text()
+        for kind, c_hash, rust_hash in (
+            ("buy", "f5e4909215f6226a9ff4e52c5a37568f573bc6b544817f2986fdfe7cdd410fbf",
+             "3eb74190e76197738be9a95075a48a3d9cc7381cd1e655788f537eda05e8d510"),
+            ("sell", "2b3dcbf65c12a1aac92f2f0b5bf5476f2bb261f8b97d0201fa28c6e96251de77",
+             "1d727b913610bd42962d67fe6622830c55bd8faa055f1b443b1ce3d30a40074a"),
+        ):
+            c = (root / f"angband/src/borg/borg-store-{kind}.c").read_text()
+            c = c.split(f"static bool borg_good_{kind}(", 1)[1].split("\n}", 1)[0]
+            donor = rust.split(f"fn donor_{kind}(", 1)[1].split("\n}", 1)[0]
+            for label, source, expected in (("C", c, c_hash), ("Rust", donor, rust_hash)):
+                with self.subTest(rule=kind, reference=label):
+                    self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class EquipmentAttributeDonorTests(unittest.TestCase):
     def test_equipment_attribute_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

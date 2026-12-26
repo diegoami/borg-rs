@@ -13,3 +13,19 @@ Track R uses the same engine data and imports the engine changes outside `angban
 The default launcher selects `patched-v19`. Use `BORG_IMPL=rust BORG_RUST_PROFILE=patched-v17 harness/build.sh` for the previous profile, or substitute `patched-v16` for the earlier profile. Each historical build stages its matching engine and data. The v17 stage includes borg-rs's current CMake guard, which checks the profile marker written by staging. For new user profiles, the launcher copies `harness/borg-patched-v17.txt`, which is byte-identical to the v19 donor configuration.
 
 Track R applies the changed policies through its assessment, navigation, recovery, room lighting, equipment and dungeon adapters. The v19 recheck preserves a fit dive intent during recall and checks recall before descending. Policy receipts report calls to the existing policy families. The focused Track P carry scenarios exercise individual v19 decisions, and the engine-linked Track R stair regression runs both the stair flow and caution decisions with a pending recall and with recall cleared. The v19 comparison retains fixed-suite C/Rust parity on the donor, fixed-suite Rust replays on the candidate, ordinary smoke, saved recall and sprint replays, and the pinned Zoo comparison. Promotion requires that evidence and independent review. [Track R v17 checkpoint](TRACK-R-V17.md) · [Track R CI](../.github/workflows/track-r.yml)
+
+## R10.2 store eligibility
+
+`store_buy_eligibility.rs` owns the ammunition and book restrictions,
+black-market exceptions and gold tiers, scumming eligibility and purchase
+history guard. `store_sell_eligibility.rs` owns the sale checks for shop
+acceptance, identification, mana supply, artifacts and purchase history.
+The adapters supply live observations, emit the buy-back note and record
+the money-scum target. The patched-v19 adapter also checks whether the
+shop refuses the actual item as worthless, after checking the Borg estimate.
+
+The Track R checker pins the two C functions and the independent test
+transcriptions. The Rust suite compares decisions and the order of engine
+queries and tests trait reads, history and target writes through the same
+adapter functions used in play. The full route must reach both rules in the
+checker. The historical patched full suite also requires both call counts.
