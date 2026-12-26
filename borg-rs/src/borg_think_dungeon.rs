@@ -798,6 +798,30 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn twitchy_bravery_records_both_stair_requests_before_leaving() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::BI_CLEVEL;
+
+        for (level, twitch, requests) in [(4, 4, true), (5, 4, false), (4, 3, false)] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.borg.trait_[BI_CLEVEL as usize] = level;
+            st.borg.times_twitch = twitch;
+            st.cave.grid_mut(st.borg.c).feat = super::FEAT_MORE as u8;
+            let mut rng = crate::rng::QuickRng { value: 7 };
+            let carried_request = requests && !cfg!(feature = "vanilla-angband");
+
+            assert!(super::borg_think_dungeon_brave(&mut st, &mut rng));
+            assert_eq!(st.cmds.recorded(), [Command::GoDown]);
+            let expected = [Record::StairMore(true), Record::StairLess(true)];
+            assert_eq!(st.cmds.records(), if carried_request { &expected[..] } else { &[] });
+            assert_eq!(st.borg.goal.leaving, carried_request);
+            assert!(!st.borg.stair_more && !st.borg.stair_less);
+            crate::borg_execute::apply_records(&mut st);
+            assert_eq!((st.borg.stair_more, st.borg.stair_less), (carried_request, carried_request));
+        }
+    }
+
+    #[test]
     fn power_dive_honors_the_up_stair_request_from_leave_level() {
         use crate::borg_execute::Record;
         use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;

@@ -533,7 +533,7 @@ pub fn borg_caution(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) -> bool 
             || borg_dive_blocked_by_food(&st.borg)
             || crate::borg_trip::legacy_sale_hold(st)
             || st.borg.tr(BI_LIGHT) == 0);
-        if blocked || st.borg.goal.recalling != 0 {
+        if blocked {
             stair_more = false;
             borg_record(&st.cmds, Record::StairMore(false));
         }
@@ -960,6 +960,26 @@ mod engine_free_tests {
             assert!(st.cmds.records().contains(&request));
             crate::borg_execute::apply_records(&mut st);
             assert!(st.borg.stair_less && st.borg.stair_more);
+        }
+    }
+
+    #[test]
+    fn caution_preserves_dive_intent_during_recall() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_trait_h::BI_ISHUNGRY;
+
+        for recalling in [0, 1000] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            // Hunger skips recall rest. With no up stair, it permits the dive.
+            st.borg.trait_[BI_ISHUNGRY as usize] = 1;
+            st.borg.stair_more = true;
+            st.borg.goal.recalling = recalling;
+            st.cave.grid_mut(st.borg.c).feat = super::FEAT_MORE as u8;
+            let mut rng = crate::rng::QuickRng { value: 7 };
+
+            super::borg_caution(&mut st, &mut rng);
+            assert_eq!(st.cmds.recorded().contains(&Command::GoDown), recalling == 0);
+            assert!(!st.cmds.records().contains(&Record::StairMore(false)));
         }
     }
 

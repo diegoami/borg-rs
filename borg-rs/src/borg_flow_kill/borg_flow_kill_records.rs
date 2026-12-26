@@ -12,6 +12,7 @@ fn observed_speed(m: &crate::game_view::MonsterView) -> u8 {
         return m.mspeed;
     }
     let haste = if m.m_timed[MON_TMD_FAST as usize] != 0 { 10 } else { 0 };
+    // The highest shipped race speed is 140, so the C Borg’s u8 haste add cannot wrap.
     (i32::from(m.mspeed) + haste - 2 * m.slow_level).clamp(0, i32::from(u8::MAX)) as u8
 }
 

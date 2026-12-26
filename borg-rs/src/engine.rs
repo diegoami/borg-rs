@@ -824,6 +824,7 @@ pub fn race_max_num(r_idx: usize) -> u8 {
 unsafe fn monster_view(m: *const crate::headers::monster_h::monster) -> crate::game_view::MonsterView {
     let m = &*m;
     use crate::headers::list_mon_timed_h::MON_TMD_SLOW;
+    // Empty cave slots contribute no slow adjustment.
     let slow_level = if !cfg!(feature = "vanilla-angband") && !m.race.is_null()
         && m.m_timed[MON_TMD_SLOW as usize] != 0
     {

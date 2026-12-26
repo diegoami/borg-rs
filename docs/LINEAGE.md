@@ -62,7 +62,7 @@ Since v17R the two builds use different engines: the default build the vendored 
 
 The code differs between the two builds only at `cfg(feature = "vanilla-angband")` sites. A check on one build says nothing about the code that only the other build runs.
 
-The v19 carry candidate uses the Track P runtime `2505941e18a5b1fe0079eb5567d1682ac78f8000` for the Track O patched comparison and Angband `df767401d73577d5164d635fe8203eb5c95d0470` for the default build. The vanilla comparison continues to use the Rust checkpoint `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5` and pristine Angband `c14fa18b0c94c29904ce834f243a5d2af1152935`. The patched pin is declared in [the patched comparison driver](../harness/track-o/patched.py).
+The v19 carry candidate uses the Track P runtime `2505941e18a5b1fe0079eb5567d1682ac78f8000` for the Track O patched comparison and the vendored Angband tree `c33dd9367f4682c0a7929151690bfc09626a2c75` for the default build. This tree incorporates upstream Angband `df767401d73577d5164d635fe8203eb5c95d0470` and matches `2505941e18a5:angband`. The vanilla comparison continues to use the Rust checkpoint `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5` and pristine Angband `c14fa18b0c94c29904ce834f243a5d2af1152935`. The patched pin is declared in [the patched comparison driver](../harness/track-o/patched.py).
 
 ## The track donors
 
