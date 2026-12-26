@@ -1240,9 +1240,20 @@ pub(crate) fn remember_sold(s: &mut StoreSellState, deal: crate::borg_store_buy:
     }
 }
 
-/// `gold_greed` reading the Borg's own records from `me` (Track O, O4).
-fn gold_greed_as( me: &Me, add: i64) -> i32 {
-    (i64::from(me.borg.tr(BI_GOLD)) / 100 + add) as i32
+/// Minimum stack value for the sell count. Low character levels override
+/// the usual clamp and the deep-dungeon floor, in donor order.
+fn sell_count_greed(gold: i32, clevel: i32, max_depth: i32) -> i32 {
+    let gold_share = (i64::from(gold) / 100) as i32;
+    match clevel {
+        ..=4 => gold_share,
+        5..=9 => gold_share + 5,
+        10..=12 => gold_share + 10,
+        13..=14 => gold_share + 20,
+        15..=19 => gold_share + 35,
+        20..=24 => gold_share + 50,
+        _ if max_depth >= 50 => 75_000,
+        _ => (gold_share + 100).clamp(1000, 25_000),
+    }
 }
 
 /// Count the number of items worth "selling"
@@ -1259,32 +1270,12 @@ pub fn borg_count_sell(st: &mut BorgState) -> i32 {
 fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) -> i32 {
     let mut k: i32 = 0;
 
-    // Calculate "greed" factor
-    let mut greed = gold_greed_as( &tr.view(st), 100);
-
-    // Minimal greed
-    greed = greed.clamp(1000, 25000);
-    if tr.view(st).borg.tr(BI_MAXDEPTH) >= 50 {
-        greed = 75000;
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 25 {
-        greed = gold_greed_as( &tr.view(st), 50);
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 20 {
-        greed = gold_greed_as( &tr.view(st), 35);
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 15 {
-        greed = gold_greed_as( &tr.view(st), 20);
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 13 {
-        greed = gold_greed_as( &tr.view(st), 10);
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 10 {
-        greed = gold_greed_as( &tr.view(st), 5);
-    }
-    if tr.view(st).borg.tr(BI_CLEVEL) < 5 {
-        greed = gold_greed_as( &tr.view(st), 0);
-    }
+    let initial_view = tr.view(st);
+    let greed = sell_count_greed(
+        initial_view.borg.tr(BI_GOLD),
+        initial_view.borg.tr(BI_CLEVEL),
+        initial_view.borg.tr(BI_MAXDEPTH),
+    );
 
     // Count "sellable" items
     for i in 0..pack_size() {
@@ -1564,6 +1555,24 @@ mod engine_free_tests {
             assert!(st.items.items[..stacks].iter().all(|item| item.iqty == 10));
             assert_eq!(st.borg.power, power);
         }
+    }
+
+    #[test]
+    fn sell_count_greed_preserves_the_level_depth_and_gold_boundaries() {
+        for (level, expected) in [
+            (4, 321), (5, 326), (9, 326), (10, 331), (12, 331),
+            (13, 341), (14, 341), (15, 356), (19, 356), (20, 371), (24, 371),
+        ] {
+            for depth in [49, 50] {
+                assert_eq!(super::sell_count_greed(32_199, level, depth), expected);
+            }
+        }
+        assert_eq!(super::sell_count_greed(0, 25, 49), 1000);
+        assert_eq!(super::sell_count_greed(90_100, 25, 49), 1001);
+        assert_eq!(super::sell_count_greed(2_489_999, 25, 49), 24_999);
+        assert_eq!(super::sell_count_greed(2_490_100, 25, 49), 25_000);
+        assert_eq!(super::sell_count_greed(0, 25, 50), 75_000);
+        assert_eq!(super::sell_count_greed(-199, 4, 49), -1);
     }
 
     #[test]
