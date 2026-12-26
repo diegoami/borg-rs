@@ -119,6 +119,8 @@ pub(super) fn new_level(st: &mut BorgState) {
 
     // Do not use any stairs
     b.stair_more = false;
+    b.time.flee_less = 0;
+    b.time.flee_more = 0;
     b.stair_less = false;
 
     // Cannot rise past town

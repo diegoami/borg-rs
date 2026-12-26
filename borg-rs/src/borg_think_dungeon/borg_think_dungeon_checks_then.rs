@@ -612,16 +612,20 @@ pub(super) fn dungeon_twitch_phase(st: &mut BorgState) -> bool {
                     let act = st.act.tele_phase;
                     borg_activate_item(st, act)
                 }
-                || {
-                    let sv = st.item_val.sv_scroll_phase_door;
-                    borg_read_scroll(st, sv)
-                }
+                || (cfg!(feature = "vanilla-angband") && borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
                 || borg_dimension_door(st, 90)
                 || borg_spell(st, TELEPORT_SELF)
                 || borg_spell(st, PORTAL)
                 || borg_shadow_shift(st, 90))
         {
             /* Success */
+            return true;
+        }
+        if !cfg!(feature = "vanilla-angband")
+            && borg_allow_teleport(&st.borg, &st.game)
+            && st.borg.tr(BI_GOLD) > 10_000
+            && borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
+        {
             return true;
         }
     }

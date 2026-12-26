@@ -262,40 +262,18 @@ pub(crate) fn borg_flow_stair_more(
         return false;
     }
 
-    /* if there are no down stairs, don't filter use of up stairs */
-    if st.stairs.less.num != 0 {
-        /* not unless safe or brave */
-        if !brave {
-            let depth = st.borg.tr(BI_CDEPTH) + 1;
-            if crate::borg_prepared::borg_prepared_c(st, depth).is_some() {
-                return false;
-            }
-        }
-
-        /* dont go down if hungry or low on food, unless fleeing a scary town */
-        if !brave
-            && st.borg.tr(BI_CDEPTH) != 0
-            && !st.borg.mon.scary
-            && (st.borg.tr(BI_ISWEAK) != 0
-                || st.borg.tr(BI_ISHUNGRY) != 0
-                || st.borg.tr(BI_FOOD) < 2)
+    let up = st.stairs.less.num != 0;
+    let depth = st.borg.tr(BI_CDEPTH) + 1;
+    if up {
+        if !brave && (crate::borg_prepared::borg_prepared_c(st, depth).is_some()
+            || borg_dive_blocked_by_food(&st.borg))
         {
             return false;
         }
-
-        /* If I need to sell crap, then don't go down */
-        if crate::borg_trip::legacy_sale_hold(st) {
-            return false;
-        }
-
-        /* No diving if no light */
-        if st.borg.tr(BI_LIGHT) == 0 {
+        if crate::borg_trip::legacy_sale_hold(st) || st.borg.tr(BI_LIGHT) == 0 {
             return false;
         }
     }
-
-    /* don't head for the stairs if you are recalling,  */
-    /* even if you are fleeing. */
     if st.borg.goal.recalling != 0 {
         return false;
     }
@@ -313,6 +291,12 @@ pub(crate) fn borg_flow_stair_more(
         StairFlowCommit::Immediate => commit_and_step(st, &map, c"down-stairs", why, rng),
         StairFlowCommit::AtCheckEnd => borg_flow::flow_start(st, &map, b"down-stairs", why, rng),
     }
+}
+
+/// A low food supply blocks an ordinary dive unless the level is scary.
+pub(crate) fn borg_dive_blocked_by_food(borg: &crate::borg::Borg) -> bool {
+    borg.tr(BI_CDEPTH) != 0 && !borg.mon.scary
+        && (borg.tr(BI_ISWEAK) != 0 || borg.tr(BI_ISHUNGRY) != 0 || borg.tr(BI_FOOD) < 2)
 }
 
 /// Note a spell cast before leaving the level and keep from resting.

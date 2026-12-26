@@ -25,7 +25,7 @@
 
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_cave_light::{borg_update_light, BORG_LIGHT};
+use crate::borg_cave_light::{borg_update_light, sight_radius, uses_unlight, BORG_LIGHT};
 use crate::borg_cave_util::{borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
 use crate::borg_cave_view::{borg_forget_view, borg_update_view, BORG_VIEW};
 use crate::borg_danger::borg_danger;
@@ -455,11 +455,13 @@ pub fn borg_update(st: &mut BorgState, rng: &mut dyn crate::rng::Draw) {
     if st.update.do_update_view {
         borg_update_view(st);
         st.update.do_update_view = false;
+        st.update.do_update_lite |= uses_unlight(&st.borg, &st.traits);
     }
 
-    // Update the lite
-    if st.update.do_update_lite {
+    let unlight = uses_unlight(&st.borg, &st.traits).then(|| sight_radius(&st.borg, &st.traits));
+    if st.update.do_update_lite || st.light.mapped_unlight != unlight {
         borg_update_light(st);
+        st.light.mapped_unlight = unlight;
         st.update.do_update_lite = false;
     }
 

@@ -102,6 +102,14 @@ extern "C" fn no_light() -> ! {
     engine_called("no_light")
 }
 #[no_mangle]
+extern "C" fn object_runes_known() -> ! {
+    engine_called("object_runes_known")
+}
+#[no_mangle]
+extern "C" fn object_value() -> ! {
+    engine_called("object_value")
+}
+#[no_mangle]
 static mut panel_contains_hook: [u64; 8] = [0; 8];
 #[no_mangle]
 static mut player: [u64; 8] = [0; 8];
@@ -194,6 +202,10 @@ static mut turn: [u64; 8] = [0; 8];
 #[no_mangle]
 extern "C" fn tval_find_name() -> ! {
     engine_called("tval_find_name")
+}
+#[no_mangle]
+extern "C" fn tval_has_variable_power() -> ! {
+    engine_called("tval_has_variable_power")
 }
 #[no_mangle]
 static mut window_flag: [u64; 8] = [0; 8];

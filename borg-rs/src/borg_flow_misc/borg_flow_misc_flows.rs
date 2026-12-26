@@ -138,7 +138,38 @@ pub(super) fn recover_grid_ok(st: &BorgState, at: loc) -> bool {
     }
 
     /* Can I rest on that one? */
-    borg_check_rest(st, loc { y: y, x: x })
+    if !borg_check_rest(st, at) {
+        return false;
+    }
+    if cfg!(feature = "vanilla-angband") {
+        return true;
+    }
+
+    // Candidate danger must allow healing, mana recovery, or rod recharging.
+    use crate::borg_headers::borg_magic_h::RECHARGING;
+    use crate::borg_recover::rod_charging;
+
+    let danger = borg_danger(st, at, 1, true, false);
+    let avoidance = i32::from(st.borg.avoidance);
+    if danger > avoidance / 4 {
+        return false;
+    }
+    let means = Means::of(st);
+    let healing = st.item_val.kv_rod_healing as usize;
+    let recall = st.item_val.kv_rod_recall as usize;
+    if ((st.borg.has[healing] != 0 && rod_charging(&means, st.item_val.sv_rod_healing))
+        || (st.borg.has[recall] != 0 && rod_charging(&means, st.item_val.sv_rod_recall)))
+        && !crate::borg_magic::borg_spell_okay(&means, RECHARGING)
+    {
+        return true;
+    }
+    if danger <= i32::from(st.danger.fear_region[(at.y / 11) as usize][(at.x / 11) as usize]) {
+        return true;
+    }
+    st.borg.tr(BI_MAXSP) != 0
+        && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85)
+        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) * 8 / 10
+        && danger < avoidance / 10
 }
 
 /// Prepare to "flow" towards mineral veins with treasure
@@ -201,6 +232,10 @@ fn borg_flow_vein_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, viewab
 
         /* Require line of sight if requested */
         if viewable && ag.info & BORG_VIEW == 0 {
+            continue;
+        }
+
+        if !cfg!(feature = "vanilla-angband") && !borg_can_dig(&Means::of(st), true, ag.feat) {
             continue;
         }
 

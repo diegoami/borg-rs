@@ -58,6 +58,18 @@ pub fn borg_cave_floor_grid(ag: &BorgGrid) -> bool {
     )
 }
 
+/// Walkable rubble obstructs sight in the patched profile.
+pub fn borg_cave_sight_bold(cave: &crate::borg_cave::CaveState, game: &crate::game_view::LiveGame, at: loc) -> bool {
+    borg_cave_floor_bold(cave, game, at)
+        && (cfg!(feature = "vanilla-angband") || u32::from(cave.grid(at).feat) != FEAT_PASS_RUBBLE)
+}
+
+/// The view scan also admits unknown grids and lava.
+pub fn borg_cave_sight_grid(grid: &BorgGrid) -> bool {
+    borg_cave_floor_grid(grid)
+        && (cfg!(feature = "vanilla-angband") || u32::from(grid.feat) != FEAT_PASS_RUBBLE)
+}
+
 /// Is the grid protected from a monster stepping in
 /// (`borg_feature_protected`)?
 pub fn borg_feature_protected(ag: &BorgGrid) -> bool {

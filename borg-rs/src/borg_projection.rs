@@ -16,7 +16,7 @@
 
 use crate::borg_danger::Me;
 use crate::borg_cave::BorgGrid;
-use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
+use crate::borg_cave_util::{borg_cave_sight_bold, borg_cave_floor_grid};
 use crate::borg_execute::{borg_execute, Command};
 use crate::borg_io::{borg_note, borg_note_bytes};
 use crate::borg_headers::borg_trait_h::{BI_CURHP, BI_MAXHP};
@@ -46,12 +46,12 @@ pub fn borg_los(cave: &crate::borg_cave::CaveState, game: &crate::game_view::Liv
         loc { y: y1, x: x1 },
         loc { y: y2, x: x2 },
         || game.in_bounds_fully(loc { x: x1, y: y1 }),
-        |y, x| borg_cave_floor_bold(&cave, &game, loc { y: y, x: x }),
+        |y, x| borg_cave_sight_bold(&cave, &game, loc { y: y, x: x }),
     )
 }
 
 /// `borg_los` with the origin check (`square_in_bounds_fully`) and the
-/// floor test (`borg_cave_floor_bold(y, x)`) passed in.
+/// floor test (`borg_cave_sight_bold(y, x)`) passed in.
 fn los_with(
     at1: loc,
     at2: loc,
@@ -335,6 +335,10 @@ pub fn borg_projectable_as(borg: &crate::borg::Borg, cave: &crate::borg_cave::Ca
             return true;
         }
 
+        if !cfg!(feature = "vanilla-angband") && dist != 0 && feat_is(&ag, FEAT_PASS_RUBBLE) {
+            break;
+        }
+
         /* Calculate the new location */
         borg_inc_motion(&mut y, &mut x, loc { y: y1, x: x1 }, loc { y: y2, x: x2 });
         dist += 1;
@@ -425,6 +429,10 @@ pub fn borg_projectable_pure(cave: &crate::borg_cave::CaveState, at1: loc, at2: 
             return true;
         }
 
+        if !cfg!(feature = "vanilla-angband") && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
+            break;
+        }
+
         /* Stop at monsters (not the caster's own grid) */
         if (cfg!(feature = "vanilla-angband") || dist != 0) && ag.kill != 0 {
             break;
@@ -474,6 +482,10 @@ pub fn borg_projectable_dark(cave: &crate::borg_cave::CaveState, at1: loc, at2: 
         /* Check for arrival at "final target" */
         if x == x2 && y == y2 && unknown >= 1 {
             return true;
+        }
+
+        if !cfg!(feature = "vanilla-angband") && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
+            break;
         }
 
         /* Stop at monsters */

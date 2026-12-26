@@ -42,11 +42,11 @@ part's mutable borrow.
 ## borg_caution.rs
 
 - owns: nothing
-- writes: `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.borg.trait_` (6 functions take the state mutably)
+- writes: `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop`, `st.borg.status`, `st.borg.time`, `st.borg.trait_` (6 functions take the state mutably)
 - reads: `st.act`, `st.borg`, `st.cave`, `st.cmds`, `st.danger`, `st.flow`, `st.game`, `st.glyph`, `st.item_val`, `st.items`, `st.kills`, `st.log`, `st.stairs`, `st.traits`, `st.view`
 - records: `st.cmds`, `st.log`
 - views: `Means`
-- lends the state to: `borg_escape.rs`, `borg_fight_defend.rs`, `borg_flow_stairs.rs`, `borg_item_val.rs`, `borg_item_wear.rs`, `borg_prepared.rs`, `borg_store_sell.rs`
+- lends the state to: `borg_escape.rs`, `borg_fight_defend.rs`, `borg_flow_stairs.rs`, `borg_item_val.rs`, `borg_item_wear.rs`, `borg_prepared.rs`, `borg_store_sell.rs`, `borg_trip.rs`
 - game: game view, knowledge table
 - takes: the generator
 
@@ -62,7 +62,7 @@ part's mutable borrow.
 
 - owns: `st.light`
 - writes: `st.cave`, `st.light.light_n`, `st.light.light_x`, `st.light.light_y` (4 functions take the state mutably)
-- reads: `st.borg`, `st.game`, `st.items`, `st.light`
+- reads: `st.borg`, `st.game`, `st.items`, `st.light`, `st.traits`
 - game: game view, knowledge table
 
 ## borg_cave_util.rs
@@ -162,7 +162,7 @@ part's mutable borrow.
 
 - owns: nothing
 - writes: nothing (5 functions take the state mutably)
-- reads: `st.borg`, `st.cave`, `st.flow`, `st.light`, `st.stairs`
+- reads: `st.borg`, `st.cave`, `st.flow`, `st.light`, `st.stairs`, `st.traits`
 - records: `st.work (borg_flow_enqueue_grid)`, `st.work (borg_flow_spread)`, `st.work (set_cost)`, `st.work (the flow work)`
 - views: `Means`
 - lends the state to: `borg_flow.rs`, `borg_flow_misc.rs`, `borg_flow_stairs.rs`
@@ -431,7 +431,7 @@ part's mutable borrow.
 
 - owns: `st.msgs`
 - writes: `st.borg.time`, `st.io.confirm_target`, `st.msgs`, `st.msgs.len`, `st.msgs.num` (3 functions take the state mutably)
-- reads: `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.io`, `st.log`
+- reads: `st.borg`, `st.cmds`, `st.core`, `st.game`, `st.io`, `st.kills`, `st.log`
 - records: `st.log`
 - lends the state to: `borg_io.rs`, `borg_log.rs`, `borg_messages.rs`, `borg_reincarnate.rs`, `borg_think.rs`, `engine.rs`
 - game: game view, engine (1 uses)
@@ -670,7 +670,7 @@ part's mutable borrow.
 ## borg_update.rs
 
 - owns: `st.update`
-- writes: `st.borg`, `st.borg.antibounce_count`, `st.borg.avoidance`, `st.borg.c`, `st.borg.escapes`, `st.borg.goal`, `st.borg.light_here`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.resistance`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.times_twitch`, `st.buy.bought_item_num`, `st.buy.bought_item_nxt`, `st.buy.bought_item_pval`, `st.buy.bought_item_store`, `st.buy.bought_item_sval`, `st.buy.bought_item_tval`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.danger.fear_monsters`, `st.danger.fear_region`, `st.fight_attack.successful_target`, `st.flow`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_shop_x`, `st.flow_misc.track_shop_y`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.inventory.do_crush_junk`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.nxt`, `st.kills.race_death`, `st.msgs.len`, `st.msgs.num`, `st.msgs.use_`, `st.prepared`, `st.prepared.depth_hunted_unique`, `st.prepared.first_living_unique`, `st.prepared.numb_live_unique`, `st.stairs.less`, `st.stairs.more`, `st.store_sell.sold_item_num`, `st.store_sell.sold_item_nxt`, `st.store_sell.sold_item_pval`, `st.store_sell.sold_item_store`, `st.store_sell.sold_item_sval`, `st.store_sell.sold_item_tval`, `st.takes.cnt`, `st.takes.nxt`, `st.takes.takes`, `st.think.do_spell`, `st.think_dungeon.feeling_danger`, `st.think_dungeon.feeling_stuff`, `st.update`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num`, `st.update.wanks`, `st.wear.track_worn_num`, `st.work` (28 functions take the state mutably)
+- writes: `st.borg`, `st.borg.antibounce_count`, `st.borg.avoidance`, `st.borg.c`, `st.borg.escapes`, `st.borg.goal`, `st.borg.light_here`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.near`, `st.borg.need_shift_panel`, `st.borg.no_rest_prep`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.resistance`, `st.borg.see_inv`, `st.borg.status`, `st.borg.time`, `st.borg.times_twitch`, `st.buy.bought_item_num`, `st.buy.bought_item_nxt`, `st.buy.bought_item_pval`, `st.buy.bought_item_store`, `st.buy.bought_item_sval`, `st.buy.bought_item_tval`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.danger.fear_monsters`, `st.danger.fear_region`, `st.fight_attack.successful_target`, `st.flow`, `st.flow.data_flow`, `st.flow.track_closed`, `st.flow.track_door`, `st.flow.track_step`, `st.flow_misc.track_shop_x`, `st.flow_misc.track_shop_y`, `st.flow_misc.track_vein`, `st.glyph.needs_new_sea`, `st.glyph.track`, `st.inventory.do_crush_junk`, `st.kills.cnt`, `st.kills.kills`, `st.kills.nasties_count`, `st.kills.nxt`, `st.kills.race_death`, `st.light.mapped_unlight`, `st.msgs.len`, `st.msgs.num`, `st.msgs.use_`, `st.prepared`, `st.prepared.depth_hunted_unique`, `st.prepared.first_living_unique`, `st.prepared.numb_live_unique`, `st.stairs.less`, `st.stairs.more`, `st.store_sell.sold_item_num`, `st.store_sell.sold_item_nxt`, `st.store_sell.sold_item_pval`, `st.store_sell.sold_item_store`, `st.store_sell.sold_item_sval`, `st.store_sell.sold_item_tval`, `st.takes.cnt`, `st.takes.nxt`, `st.takes.takes`, `st.think.do_spell`, `st.think_dungeon.feeling_danger`, `st.think_dungeon.feeling_stuff`, `st.update`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num`, `st.update.wanks`, `st.wear.track_worn_num`, `st.work` (28 functions take the state mutably)
 - reads: `st.buy`, `st.core`, `st.danger`, `st.fight_attack`, `st.flow_misc`, `st.game`, `st.glyph`, `st.inventory`, `st.kills`, `st.light`, `st.log`, `st.msgs`, `st.stairs`, `st.store_sell`, `st.takes`, `st.think`, `st.think_dungeon`, `st.traits`, `st.wear`
 - records: `st.log`
 - views: `Means`

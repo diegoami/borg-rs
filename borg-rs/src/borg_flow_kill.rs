@@ -716,6 +716,7 @@ mod tests {
             hp: 0,
             maxhp: 0,
             m_timed: [0; crate::headers::list_mon_timed_h::MON_TMD_MAX as usize],
+            slow_level: 0,
             mspeed: 110,
             ridx: None,
             attr: 0,
@@ -786,20 +787,45 @@ mod tests {
         // race 3 is level 2, race 7 level 10; depth 8
         let score = |i: u32| 1000 - (if i == 7 { 10 } else { 2 } - 8i32).abs();
 
-        assert_eq!(guess_race_name(&k, b"Grip", ghost, &score), (4, vec![]));
-        assert_eq!(guess_race_name(&k, b"The kobold", ghost, &score).0, 7);
-        assert_eq!(guess_race_name(&k, b"the kobolds", ghost, &score).0, 3);
-        assert_eq!(guess_race_name(&k, b"The cave spiders", ghost, &score).0, 9);
-        let (r, notes) = guess_race_name(&k, b"kobold", ghost, &score);
+        let guess = |who: &[u8], score: &dyn Fn(u32) -> i32| guess_race_name(&k, who, ghost, score, |_| None);
+
+        assert_eq!(guess(b"Grip", &score), (4, vec![]));
+        assert_eq!(guess(b"The kobold", &score).0, 7);
+        assert_eq!(guess(b"the kobolds", &score).0, 3);
+        assert_eq!(guess(b"The cave spiders", &score).0, 9);
+        let (r, notes) = guess(b"kobold", &score);
         assert_eq!((r, notes), (99, vec![b"# Assuming player ghost (kobold) (a)".to_vec()]));
-        let (r, notes) = guess_race_name(&k, b"The kobold (offscreen)", ghost, &score);
+        let (r, notes) = guess(b"The kobold (offscreen)", &score);
         assert_eq!(r, 7);
         assert_eq!(notes, vec![b"# Handling offscreen monster (The kobold)".to_vec()]);
-        let (r, notes) = guess_race_name(&k, b"The orc", ghost, &score);
+        let (r, notes) = guess(b"The orc", &score);
         assert_eq!((r, notes), (99, vec![b"# Assuming player ghost (orc)(b)".to_vec()]));
         // equal scores: the scan runs backwards, the earlier entry wins ties
         let flat = |_: u32| 1000;
-        assert_eq!(guess_race_name(&k, b"The kobold", ghost, &flat).0, 3);
+        assert_eq!(guess(b"The kobold", &flat).0, 3);
+    }
+
+    #[test]
+    fn group_lookup_follows_unique_lookup_and_offscreen_note() {
+        let mut kills = KillState::default();
+        (kills.unique_text, kills.unique_what) = table(&[("3 wolves", 4)]);
+        let score = |_: u32| 1000;
+
+        let unique = guess_race_name(&kills, b"3 wolves", 99, &score, |_| panic!("unique takes priority"));
+        assert_eq!(unique, (4, vec![]));
+        let offscreen = guess_race_name(&kills, b"3 wolves (offscreen)", 99, &score, |subject| {
+            assert_eq!(subject, b"3 wolves");
+            Some(7)
+        });
+        assert_eq!(offscreen, (7, vec![b"# Handling offscreen monster (3 wolves)".to_vec()]));
+    }
+
+    #[test]
+    fn invisible_group_checks_the_whole_subject() {
+        assert!(is_invisible_group(b"3 monsters (offscreen)"));
+        assert!(is_invisible_group(b"3unknown monsters"));
+        assert!(!is_invisible_group(b"The monsters"));
+        assert!(!is_invisible_group(b"3 wolves"));
     }
 
     #[test]
