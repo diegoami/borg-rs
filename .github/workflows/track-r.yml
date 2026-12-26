@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [feature/track-r]
   push:
-    branches: [feature/track-r]
+    branches: [feature/track-r, task/track-r-v19-gates]
 
 permissions:
   contents: read
