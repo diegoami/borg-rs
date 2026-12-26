@@ -676,6 +676,44 @@ fn apply_equipment_curse_penalties(st: &mut BorgState) {
     });
 }
 
+fn project_equipment_stats(
+    st: &mut BorgState,
+    stat_cur: [i16; STAT_MAX as usize],
+    race: [i32; STAT_MAX as usize],
+    class: [i32; STAT_MAX as usize],
+    base_hp: impl FnOnce() -> i32,
+    mut modify: impl FnMut(i32, i32) -> i32,
+) {
+    let mut traits = tr(st);
+    for i in 0..STAT_MAX {
+        let index = i as usize;
+        let current = i32::from(stat_cur[index]);
+        let stat = crate::track_r::equipment_stat_projection(
+            current, traits[BI_ASTR + i], race[index], class[index],
+            &mut modify,
+        );
+        traits[BI_STR_INDEX + i] = stat.index;
+        traits[BI_STR + i] = stat.effective;
+        traits[BI_CSTR + i] = current;
+    }
+    traits[BI_HP_ADJ] = crate::track_r::equipment_hp_adjustment(
+        base_hp(),
+        traits[BI_CON_INDEX], traits[BI_CLEVEL],
+    );
+}
+
+fn apply_equipment_spells(st: &mut BorgState, spell_stat: i32, spell_first: i32) {
+    if spell_stat >= 0 {
+        let mut traits = tr(st);
+        let spell = crate::track_r::equipment_spell_adjustments(
+            traits[BI_STR_INDEX + spell_stat as u32], traits[BI_CLEVEL], spell_first,
+        );
+        traits[BI_SP_ADJ] = spell.mana;
+        traits[BI_FAIL1] = spell.failure_adjustment;
+        traits[BI_FAIL2] = spell.minimum_failure;
+    }
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -796,33 +834,12 @@ fn borg_notice_equipment(st: &mut BorgState) {
 
     apply_equipment_curse_penalties(st);
 
-    let mut traits = tr(st);
-    for i in 0..STAT_MAX {
-        let index = i as usize;
-        let current = i32::from(p.stat_cur[index]);
-        let stat = crate::track_r::equipment_stat_projection(
-            current, traits[BI_ASTR + i], rb.r_adj[index], cb.c_adj[index],
-            |value, adjustment| i32::from(engine::modify_stat_value(value, adjustment)),
-        );
-        traits[BI_STR_INDEX + i] = stat.index;
-        traits[BI_STR + i] = stat.effective;
-        traits[BI_CSTR + i] = current;
-    }
-    traits[BI_HP_ADJ] = crate::track_r::equipment_hp_adjustment(
-        i32::from(p.player_hp[(i32::from(p.lev) - 1) as usize]),
-        traits[BI_CON_INDEX], traits[BI_CLEVEL],
+    project_equipment_stats(
+        st, p.stat_cur, rb.r_adj, cb.c_adj,
+        || i32::from(p.player_hp[(i32::from(p.lev) - 1) as usize]),
+        |value, adjustment| i32::from(engine::modify_stat_value(value, adjustment)),
     );
-
-    let spell_stat = borg_spell_stat();
-    if spell_stat >= 0 {
-        let mut traits = tr(st);
-        let spell = crate::track_r::equipment_spell_adjustments(
-            traits[BI_STR_INDEX + spell_stat as u32], traits[BI_CLEVEL], cb.magic.spell_first,
-        );
-        traits[BI_SP_ADJ] = spell.mana;
-        traits[BI_FAIL1] = spell.failure_adjustment;
-        traits[BI_FAIL2] = spell.minimum_failure;
-    }
+    apply_equipment_spells(st, borg_spell_stat(), cb.magic.spell_first);
 
     let hold = {
         use crate::track_r::stat_modifiers::StatModifiers;
@@ -1691,6 +1708,54 @@ mod tests {
 
     use crate::borg_item::blank_item;
     use crate::track_r::stat_modifiers::StatModifiers;
+
+    #[test]
+    fn equipment_attributes_project_live_stats_hp_and_spells() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_CLEVEL] = 7;
+
+        let current = [10, 11, 12, 13, 14];
+        let adjustment = [1, 3, 3, 2, 6];
+        let effective = [11, 14, 15, 15, 20];
+        let indices = [8, 11, 12, 12, 15];
+        for i in 0..STAT_MAX {
+            tr(&mut st)[BI_ASTR + i] = i as i32 + 1;
+            tr(&mut st)[BI_CSTR + i] = -1;
+        }
+        let calls = Cell::new(0);
+        project_equipment_stats(
+            &mut st,
+            current,
+            [0, 1, -1, 0, 1],
+            [0, 0, 1, -2, 0],
+            || {
+                assert_eq!(calls.get(), STAT_MAX as usize);
+                50
+            },
+            |value, added| {
+                let i = calls.get();
+                assert_eq!((value, added), (i32::from(current[i]), adjustment[i]));
+                calls.set(i + 1);
+                value + added
+            },
+        );
+        for i in 0..STAT_MAX {
+            assert_eq!(t(&st, BI_STR_INDEX + i), indices[i as usize]);
+            assert_eq!(t(&st, BI_STR + i), effective[i as usize]);
+            assert_eq!(t(&st, BI_CSTR + i), i32::from(current[i as usize]));
+        }
+        assert_eq!(t(&st, BI_HP_ADJ), 60);
+
+        let spell_traits = |st: &BorgState| (t(st, BI_SP_ADJ), t(st, BI_FAIL1), t(st, BI_FAIL2));
+        tr(&mut st)[BI_SP_ADJ] = 41;
+        tr(&mut st)[BI_FAIL1] = 42;
+        tr(&mut st)[BI_FAIL2] = 43;
+        apply_equipment_spells(&mut st, -1, 3);
+        assert_eq!(spell_traits(&st), (41, 42, 43));
+        apply_equipment_spells(&mut st, 1, 3);
+        assert_eq!(spell_traits(&st), (275, 1, 10));
+    }
 
     #[test]
     fn equipment_attributes_apply_curse_totals_to_live_traits() {

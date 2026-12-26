@@ -215,6 +215,8 @@ jobs:
               missing_attributes = {"equipment_curse_penalties", "equipment_stat_projection", "equipment_hp_adjustment"} - covered
               if missing_attributes:
                   raise ValueError(f"{path}: full route did not reach {', '.join(sorted(missing_attributes))}")
+              if suite == "smoke" and name == "smoke-warrior-1" and counts["equipment_spell_adjustments"]:
+                  raise ValueError(f"{path}: warrior unexpectedly calculated equipment spell adjustments")
               reached.update(covered)
               receipts += 1
           required = {"ammo_scan", "inventory_potions", "inventory_scrolls", "minimum_route", "equipment_spell_adjustments"}

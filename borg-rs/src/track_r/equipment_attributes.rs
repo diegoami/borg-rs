@@ -70,6 +70,7 @@ pub(crate) fn stat_projection(
     let index = if effective <= 18 {
         effective - 3
     } else {
+        // The last table entry groups every stat at 18/220 or higher.
         (15 + (effective - 18) / 10).min(37)
     };
     Stat { index, effective }
