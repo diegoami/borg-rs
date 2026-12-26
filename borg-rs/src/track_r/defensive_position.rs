@@ -8,6 +8,7 @@ pub(crate) enum Check {
     FreshAntisummon(i32),
     Dungeon(i32),
     ThreatInRange { dx: i32, dy: i32, range: i32 },
+    AdjacentThreat { positioned: bool, dx: i32, dy: i32, awake: bool },
     ThreatPreventsRest { morgoth: bool, ranged: bool, avoidance: i32, hp: i32 },
 }
 
@@ -22,6 +23,7 @@ impl Check {
             Self::FreshAntisummon(age) => age < 50,
             Self::Dungeon(depth) => depth != 0,
             Self::ThreatInRange { dx, dy, range } => dx.max(dy) <= range,
+            Self::AdjacentThreat { positioned, dx, dy, awake } => !positioned && dx.max(dy) <= 1 && awake,
             Self::ThreatPreventsRest { morgoth, ranged, avoidance, hp } => {
                 (morgoth || ranged) && avoidance <= hp
             }

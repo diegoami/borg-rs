@@ -639,6 +639,12 @@ fn notice_equipped_item(st: &mut BorgState, slot: i32) -> bool {
 fn notice_equipped_item_stats(st: &mut BorgState, slot: i32, known_modifiers: &[i16; 16]) -> bool {
     use crate::track_r::equipment_stats_slays::EquipmentStatsSlays;
 
+    if crate::track_r::PATCHED_V19 {
+        let item = &st.items.items[slot as usize];
+        let mut traits = Traits(&mut st.borg.trait_);
+        crate::track_r::equipment_curses::worn_stat_curses(item, |write| traits.apply_write(write));
+    }
+
     if !notice_equipped_item(st, slot) {
         return false;
     }
@@ -832,6 +838,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
         bonuses.apply(item, |write| t.apply_write(write));
     }
 
+    st.light.equipment_strength = st.borg.tr(BI_LIGHT);
     apply_equipment_curse_penalties(st);
 
     project_equipment_stats(
@@ -1540,7 +1547,9 @@ pub fn borg_notice_player(st: &mut BorgState) {
             (&mut speed.stone_skin, TMD_STONESKIN),
             (&mut speed.slow, TMD_SLOW),
         ] {
-            if !*flag && timed(effect) != 0 {
+            if crate::track_r::PATCHED_V19 {
+                *flag = timed(effect) != 0;
+            } else if !*flag && timed(effect) != 0 {
                 *flag = true;
             }
         }
@@ -1770,13 +1779,20 @@ mod tests {
         traits[BI_CRSANNOY] = 1;
         traits[BI_ARMOR] = 100;
         traits[BI_CSTR] = 60;
+        traits[BI_ASTR] = 60;
         traits[BI_SPEED] = 120;
 
         apply_equipment_curse_penalties(&mut st);
 
         assert_eq!(t(&st, BI_LIGHT), 1);
         assert_eq!(t(&st, BI_ARMOR), 50);
-        assert_eq!(t(&st, BI_CSTR), 45);
+        if crate::track_r::PATCHED_V19 {
+            assert_eq!(t(&st, BI_ASTR), 45);
+            assert_eq!(t(&st, BI_CSTR), 60);
+        } else {
+            assert_eq!(t(&st, BI_ASTR), 60);
+            assert_eq!(t(&st, BI_CSTR), 45);
+        }
         assert_eq!(t(&st, BI_SPEED), 105);
         assert_eq!(t(&st, BI_CRSAGRV), 1);
     }

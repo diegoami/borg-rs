@@ -23,7 +23,7 @@ use crate::borg_escape::{
     borg_safe_to_phase, borg_escape, borg_freedom, borg_recall, borg_surrounded,
 };
 use crate::borg_flow_stairs::{
-    borg_flow_stair_less, borg_flow_stair_more, borg_prep_leave_level_spells,
+    borg_flow_stair_less, borg_flow_stair_more, borg_may_dive, borg_prep_leave_level_spells,
 };
 use crate::borg_inventory::borg_slot;
 use crate::borg_io::{borg_keypress, borg_note, borg_note_bytes, KC_ENTER};
@@ -918,6 +918,13 @@ fn desperate_flow(st: &mut BorgState, plan: StairPlan) -> bool {
     };
     if ok {
         borg_note(st, note);
+        if crate::track_r::PATCHED_V19 {
+            if up {
+                st.borg.time.flee_less = st.borg.time.now;
+            } else {
+                st.borg.time.flee_more = st.borg.time.now;
+            }
+        }
     }
     crate::track_r::observe(Effect::StairFlow { up, note, succeeded: ok });
     st.borg.status.desperate = false;
@@ -1797,7 +1804,8 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         choose_stairs(st, pos_danger);
     }
 
-    let allowed = st.borg.stair_less;
+    let allowed = st.borg.stair_less
+        || crate::track_r::caution_travel::just_fled(st.borg.time.now, st.borg.time.flee_less);
     let forced_down = allowed && engine::player_opt(OPT_birth_force_descend);
     if check_travel(Travel::Ascend { allowed, forced_down }) {
         let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_LESS;
@@ -1808,7 +1816,14 @@ pub fn borg_caution(st: &mut BorgState) -> bool {
         }
     }
 
-    let allowed = st.borg.stair_more;
+    if crate::track_r::PATCHED_V19 && check_travel(Travel::RecheckDive {
+        intent: st.borg.stair_more, depth: st.borg.tr(BI_CDEPTH), fleeing, scary,
+        danger: pos_danger, avoidance,
+    }) && !borg_may_dive(st, false) {
+        st.borg.stair_more = false;
+    }
+    let allowed = st.borg.stair_more
+        || crate::track_r::caution_travel::just_fled(st.borg.time.now, st.borg.time.flee_more);
     let recalling = st.borg.goal.recalling;
     if check_travel(Travel::Descend { allowed, recalling }) {
         let here = u32::from(st.cave.grid(st.borg.c.x, st.borg.c.y).feat) == FEAT_MORE;

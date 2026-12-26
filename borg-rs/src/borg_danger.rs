@@ -1521,7 +1521,7 @@ fn crush_danger_input(
     level: impl FnOnce() -> i32,
     visible_floor: impl FnOnce() -> bool,
 ) -> crate::track_r::assessment::CrushDanger {
-    let hp = (power * (100 - injury)) / 100;
+    let hp = crate::track_r::assessment::crush_hp(power, injury);
     let player_level = level();
     crate::track_r::assessment::CrushDanger::Active {
         power,
@@ -1538,7 +1538,8 @@ fn native_crush_danger(input: crate::track_r::assessment::CrushDanger) -> bool {
     let CrushDanger::Active { power, injury, player_level, visible_floor } = input else {
         return false;
     };
-    if (power * (100 - injury)) / 100 < player_level * 4 {
+    let hp = if crate::track_r::PATCHED_V19 { power } else { power * (100 - injury) / 100 };
+    if hp < player_level * 4 {
         return visible_floor == Some(true);
     }
     false
@@ -1806,7 +1807,12 @@ mod tests {
 
         assert!(!CrushDanger::Inactive.applies());
         assert!(!native_crush_danger(CrushDanger::Inactive));
-        for (power, below_hp_cutoff) in [(79, true), (80, false), (83, false)] {
+        let cases = if crate::track_r::PATCHED_V19 {
+            [(39, true), (40, false), (43, false)]
+        } else {
+            [(79, true), (80, false), (83, false)]
+        };
+        for (power, below_hp_cutoff) in cases {
             for floor in [false, true] {
                 let reads = std::cell::Cell::new(0);
                 let input = crush_danger_input(

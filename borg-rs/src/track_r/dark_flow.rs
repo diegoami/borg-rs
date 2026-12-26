@@ -25,7 +25,7 @@ impl fmt::Display for Target {
 pub(crate) fn target(feature: u32) -> Target {
     match feature {
         FEAT_NONE => Target::Unknown,
-        FEAT_MAGMA_K | FEAT_QUARTZ_K => Target::Vein,
+        FEAT_MAGMA_K | FEAT_QUARTZ_K if !super::PATCHED_V19 => Target::Vein,
         FEAT_GRANITE | FEAT_MAGMA | FEAT_QUARTZ => Target::VaultWall,
         FEAT_RUBBLE => Target::Rubble,
         FEAT_CLOSED => Target::Door,

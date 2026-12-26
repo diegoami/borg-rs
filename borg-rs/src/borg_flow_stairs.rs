@@ -225,6 +225,24 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         return false;
     }
 
+    if !borg_may_dive(st, brave) {
+        return false;
+    }
+
+    /* Clear the flow codes */
+    borg_flow::borg_flow_clear(st);
+
+    /* Enqueue useful grids */
+    enqueue_stairs(st, Which::More);
+
+    /* Spread the flow */
+    borg_flow::borg_flow_spread(st, 250, true, false, false, -1, sneak);
+
+    commit_and_step(st, c"down-stairs", why)
+}
+
+/// Check whether the player is prepared to descend.
+pub(crate) fn borg_may_dive(st: &mut BorgState, brave: bool) -> bool {
     /* if there are no down stairs, don't filter use of up stairs */
     if st.stairs.less.num != 0 {
         /* not unless safe or brave */
@@ -256,20 +274,7 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         light: st.borg.tr(BI_LIGHT) != 0,
         recalling: st.borg.goal.recalling != 0,
     };
-    if !track_r::stair_allowed(input) {
-        return false;
-    }
-
-    /* Clear the flow codes */
-    borg_flow::borg_flow_clear(st);
-
-    /* Enqueue useful grids */
-    enqueue_stairs(st, Which::More);
-
-    /* Spread the flow */
-    borg_flow::borg_flow_spread(st, 250, true, false, false, -1, sneak);
-
-    commit_and_step(st, c"down-stairs", why)
+    track_r::stair_allowed(input)
 }
 
 fn needed_for_departure(st: &BorgState, prep: Prep) -> bool {

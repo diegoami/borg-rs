@@ -62,10 +62,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev
       - run: bash -n start-recording.sh run-rust-borg.sh
       - run: ./start-recording.sh --help && ./record-random-runs.py --help
-      - name: Verify the interactive launcher defaults to patched-v17
+      - name: Verify the interactive launcher defaults to patched-v19
         run: |
           ./run-rust-borg.sh --build-only
-          test "$(build/play-rust/game/angband --borg-profile)" = patched-v17
+          test "$(build/play-rust/game/angband --borg-profile)" = patched-v19
       - run: python3 -m unittest discover -s tools
         env:
           BORG_DEATH_RECORDS_DIR: ${{ runner.temp }}/tools-test-deaths

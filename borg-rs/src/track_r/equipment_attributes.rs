@@ -2,9 +2,13 @@
 //! C reference: `angband/src/borg/borg-trait.c`, unlight through mana and spell failure.
 
 use crate::borg_headers::borg_trait_h::*;
+use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS};
 
 use super::equipment_traits::Write;
 use super::minimum::CLASS_NECROMANCER;
+
+// v19 applies stat curses before projecting the equipment-adjusted stats.
+const CURSE_STAT_BASE: u32 = if super::PATCHED_V19 { BI_ASTR } else { BI_CSTR };
 
 const CURSES: &[(u32, &[Write])] = &[
     (
@@ -13,18 +17,18 @@ const CURSES: &[(u32, &[Write])] = &[
     ),
     (
         BI_CRSDULL,
-        &[Write::Add(BI_CINT, -5), Write::Add(BI_CWIS, -5)],
+        &[Write::Add(CURSE_STAT_BASE + STAT_INT, -5), Write::Add(CURSE_STAT_BASE + STAT_WIS, -5)],
     ),
     (
         BI_CRSSICK,
         &[
-            Write::Add(BI_CSTR, -5),
-            Write::Add(BI_CDEX, -5),
-            Write::Add(BI_CCON, -5),
+            Write::Add(CURSE_STAT_BASE + STAT_STR, -5),
+            Write::Add(CURSE_STAT_BASE + STAT_DEX, -5),
+            Write::Add(CURSE_STAT_BASE + STAT_CON, -5),
         ],
     ),
-    (BI_CRSWEAK, &[Write::Add(BI_CSTR, -10)]),
-    (BI_CRSCLUM, &[Write::Add(BI_CDEX, -10)]),
+    (BI_CRSWEAK, &[Write::Add(CURSE_STAT_BASE + STAT_STR, -10)]),
+    (BI_CRSCLUM, &[Write::Add(CURSE_STAT_BASE + STAT_DEX, -10)]),
     (BI_CRSSLOW, &[Write::Add(BI_SPEED, -5)]),
     (
         BI_CRSANNOY,
@@ -153,6 +157,11 @@ mod tests {
     }
 
     fn donor_curses(st: &mut Trace) {
+        let [str_, int, wis, dex, con] = if super::super::PATCHED_V19 {
+            [BI_ASTR, BI_AINT, BI_AWIS, BI_ADEX, BI_ACON]
+        } else {
+            [BI_CSTR, BI_CINT, BI_CWIS, BI_CDEX, BI_CCON]
+        };
         /* if the player has unlight count them as having light if they have none */
         if st.read(BI_CLASS) == CLASS_NECROMANCER && st.read(BI_LIGHT) <= 0 {
             st.write(Write::Set(BI_LIGHT, 1));
@@ -163,19 +172,19 @@ mod tests {
             st.write(Write::Add(BI_ARMOR, -50));
         }
         if st.read(BI_CRSDULL) != 0 {
-            st.write(Write::Add(BI_CINT, -5));
-            st.write(Write::Add(BI_CWIS, -5));
+            st.write(Write::Add(int, -5));
+            st.write(Write::Add(wis, -5));
         }
         if st.read(BI_CRSSICK) != 0 {
-            st.write(Write::Add(BI_CSTR, -5));
-            st.write(Write::Add(BI_CDEX, -5));
-            st.write(Write::Add(BI_CCON, -5));
+            st.write(Write::Add(str_, -5));
+            st.write(Write::Add(dex, -5));
+            st.write(Write::Add(con, -5));
         }
         if st.read(BI_CRSWEAK) != 0 {
-            st.write(Write::Add(BI_CSTR, -10));
+            st.write(Write::Add(str_, -10));
         }
         if st.read(BI_CRSCLUM) != 0 {
-            st.write(Write::Add(BI_CDEX, -10));
+            st.write(Write::Add(dex, -10));
         }
         if st.read(BI_CRSSLOW) != 0 {
             st.write(Write::Add(BI_SPEED, -5));

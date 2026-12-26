@@ -41,6 +41,13 @@ pub(crate) enum Check {
     RecoveryDistance {
         distance: i32,
     },
+    Comfortable {
+        danger: i32,
+        fear: i32,
+        avoidance: i32,
+        mana: Option<(i32, i32)>,
+        charging_rod: bool,
+    },
     RestSurface {
         wall: bool,
         passable_rubble: bool,
@@ -78,6 +85,10 @@ impl Check {
             } => (!lava || immune) && !weak && lit && elapsed < 2_000,
             Self::RecentStep { index } => index < 25,
             Self::RecoveryDistance { distance } => distance >= 7,
+            Self::Comfortable { danger, fear, avoidance, mana, charging_rod } => {
+                danger <= avoidance / 4 && (charging_rod || danger <= fear
+                    || (danger < avoidance / 10 && mana.is_some_and(|(current, max)| current < max * 8 / 10)))
+            }
             Self::RestSurface {
                 wall,
                 passable_rubble,
