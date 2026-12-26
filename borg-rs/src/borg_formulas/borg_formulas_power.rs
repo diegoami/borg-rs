@@ -5,26 +5,26 @@
 use super::*;
 
 /// `check_condition()`
-pub(super) fn check_condition<E: FormulaEnv>(env: &mut E, condition: MathSection, range: i32) -> bool {
+pub(super) fn check_condition(env: &mut MeEnv, condition: MathSection, range: i32) -> bool {
     // not sure why you would ever do this
     if !condition.is_calculation {
         return condition.calculation_index != 0;
     }
 
-    calculate(env, condition.calculation_index, range) != 0
+    calculate_dynamic_in(env, &env.st.formulas_calc.calculations, condition.calculation_index, range) != 0
 }
 
 /// One reward: the number, or the formula's value at `range_index`.
-pub(super) fn reward_value<E: FormulaEnv>(env: &mut E, reward: MathSection, range_index: i32) -> i32 {
+pub(super) fn reward_value(env: &mut MeEnv, reward: MathSection, range_index: i32) -> i32 {
     if reward.is_calculation {
-        calculate(env, reward.calculation_index, range_index)
+        calculate_dynamic_in(env, &env.st.formulas_calc.calculations, reward.calculation_index, range_index)
     } else {
         reward.calculation_index
     }
 }
 
 /// `calc_power()`: get a single value from a power line.
-pub(super) fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
+pub(super) fn calc_power(env: &mut MeEnv, p: &PowerLine) -> i32 {
     let mut total: i32 = 0;
     if let Some(condition) = p.condition {
         if !check_condition(env, condition, 0) {
@@ -35,7 +35,7 @@ pub(super) fn calc_power<E: FormulaEnv>(env: &mut E, p: &PowerLine) -> i32 {
     if let Some(range) = p.range {
         // loop from the "from" to the count or the "to", whichever is lower
         let value = p.value.expect("range() comes with value()");
-        let end = env.value(&value, 0).min(range.to);
+        let end = env.calculate_from_value(&value, 0).min(range.to);
         let mut i = range.from;
         while i <= end {
             total = total.wrapping_add(reward_value(env, p.reward, i - 1));
@@ -90,7 +90,7 @@ pub(super) fn sub_long(total: i32, n: i32, k: i64) -> i32 {
 }
 
 /// `borg_power_dynamic` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_power_dynamic_as(st: &mut BorgState, me: &Me) -> i32 {
+pub fn borg_power_dynamic_as(st: &BorgState, me: &Me) -> i32 {
     let mut total: i32 = 0;
 
     for i in 0..st.formulas.power.len() {
@@ -295,9 +295,9 @@ pub(super) fn depth_lines(formulas: &crate::borg_formulas::FormulasState, restoc
 
 /// The index of the first depth (or restock) line at or above `depth`
 /// whose condition holds.
-pub(super) fn dynamic_reason<E: FormulaEnv>(env: &mut E, restock: bool, depth: i32) -> Option<usize> {
+pub(super) fn dynamic_reason(env: &mut MeEnv, restock: bool, depth: i32) -> Option<usize> {
     let mut i = 0;
-    while let Some(d) = depth_lines(&(env.st()).formulas, restock).get(i) {
+    while let Some(d) = depth_lines(&env.st.formulas, restock).get(i) {
         let (dlevel, condition) = (d.dlevel, d.condition);
         if dlevel > depth {
             break;
@@ -311,13 +311,11 @@ pub(super) fn dynamic_reason<E: FormulaEnv>(env: &mut E, restock: bool, depth: i
 }
 
 /// `borg_prepared_dynamic` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_prepared_dynamic_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'s CStr> {
-    let i = dynamic_reason(&mut MeEnv { st, me }, false, depth)?;
-    Some(st.formulas.depth[i].reason.as_c_str())
+pub fn borg_prepared_dynamic_as(st: &BorgState, me: &Me, depth: i32) -> Option<usize> {
+    dynamic_reason(&mut MeEnv { st, me }, false, depth)
 }
 
 /// `borg_restock_dynamic` reading the Borg's own records from `me` (Track O, O4).
-pub fn borg_restock_dynamic_as<'s>(st: &'s mut BorgState, me: &Me, depth: i32) -> Option<&'s CStr> {
-    let i = dynamic_reason(&mut MeEnv { st, me }, true, depth)?;
-    Some(st.formulas.restock[i].reason.as_c_str())
+pub fn borg_restock_dynamic_as(st: &BorgState, me: &Me, depth: i32) -> Option<usize> {
+    dynamic_reason(&mut MeEnv { st, me }, true, depth)
 }

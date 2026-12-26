@@ -30,6 +30,7 @@ use crate::borg_item::borg_item_weight;
 use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_analyze::borg_ego_has_random_power;
 use crate::borg_magic::{borg_get_spell_entry, borg_spell_stat};
+use crate::borg_prepared::{borg_prepared_as, write_buffer, Reason};
 use crate::borg_headers::borg_h::{
     BORG_USES_DYNAMIC_CALCS, BORG_WORSHIPS_AC,
     BORG_WORSHIPS_DAMAGE, BORG_WORSHIPS_HP, BORG_WORSHIPS_MANA, BORG_WORSHIPS_SPEED,
@@ -127,19 +128,13 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
         value = value.wrapping_add(borg_power_inventory_as(&st.game, &st.item_val, &st.magic, me));
     }
 
-    // Add a bonus for deep level prep
-    // Dump prep codes
-    // Scan from surface to deep , stop when not preped
-    // (`borg_prepared_c`, so `borg_prepared_buffer` is written as in C)
-    let mut i = 1;
-    while i <= me.borg.tr(BI_MAXDEPTH) + 50 {
-        // Dump fear code
-        if crate::borg_prepared::borg_prepared_c_as(st, me, home, i).is_some() {
-            break;
-        }
-        i += 1;
+    let mut ready_morgoth = st.borg.ready_morgoth;
+    let (depth, reason) = deepest_prepared(st, me, home, &mut ready_morgoth);
+    st.borg.ready_morgoth = ready_morgoth;
+    if let Some(Reason::Formatted(bytes)) = reason {
+        write_buffer(&mut st.prepared, &bytes);
     }
-    value = add(value, i64::from(i - 1) * 40000);
+    value = add(value, i64::from(depth) * 40000);
 
     // Add the value for the swap items
     value = value.wrapping_add(me.trait_swap.weapon_swap_value);
@@ -147,6 +142,21 @@ pub fn borg_power_as(st: &mut BorgState, me: &Me, home: &mut HomeState) -> i32 {
 
     // Return the value
     value
+}
+
+/// Scan the supplied loadout until the first refusal. Later depths read
+/// the same readiness and home counts that earlier depths updated.
+fn deepest_prepared(
+    st: &BorgState, me: &Me, home: &mut HomeState, ready_morgoth: &mut i32,
+) -> (i32, Option<Reason>) {
+    let mut depth = 1;
+    while depth <= me.borg.tr(BI_MAXDEPTH) + 50 {
+        if let Some(reason) = borg_prepared_as(st, me, home, depth, ready_morgoth) {
+            return (depth - 1, Some(reason));
+        }
+        depth += 1;
+    }
+    (depth - 1, None)
 }
 
 #[cfg(test)]
@@ -196,14 +206,78 @@ mod tests {
 /// bare-handed level 10 Warrior of the test room (`test_state`).
 #[cfg(test)]
 mod engine_free_tests {
-    use crate::borg_headers::borg_h::BORG_WORSHIPS_SPEED;
-    use crate::borg_headers::borg_trait_h::BI_SPEED;
+    use crate::borg_headers::borg_h::{BORG_USES_DYNAMIC_CALCS, BORG_WORSHIPS_SPEED};
+    use crate::borg_headers::borg_trait_h::{BI_CDEPTH, BI_MAXDEPTH, BI_SPEED};
     use crate::headers::list_player_timed_h::TMD_FOOD;
     use crate::state::BorgState;
 
     fn test_power(st: &mut BorgState) -> i32 {
         crate::borg_trait::borg_notice(st, true);
         super::borg_power(st)
+    }
+
+    #[test]
+    fn trial_power_publishes_preparedness_without_installing_the_trial_traits() {
+        use crate::borg_headers::borg_h::BORG_NO_DEEPER;
+        use crate::borg_headers::borg_trait_h::{BI_FOOD, BI_LIGHT};
+
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 0;
+        st.core.cfg[BORG_NO_DEEPER as usize] = 2;
+        st.borg.trait_[BI_LIGHT as usize] = 1;
+        st.borg.trait_[BI_FOOD as usize] = 5;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        st.borg.trait_[BI_FOOD as usize] = 0;
+        st.borg.ready_morgoth = -1;
+        st.prepared.buffer = b"previous reason".to_vec();
+
+        let score = kit.power(&mut st);
+        assert_eq!(st.borg.ready_morgoth, 0);
+        assert_eq!(st.prepared.buffer, b"No deeper 2.");
+        assert_eq!(st.borg.tr(BI_FOOD), 0);
+        assert_eq!(kit.me().borg.tr(BI_FOOD), 5);
+        assert_eq!(kit.power(&mut st), score);
+
+        kit.borg.trait_[BI_FOOD as usize] = 2;
+        st.prepared.buffer = b"keep this reason".to_vec();
+        let _ = kit.power(&mut st);
+        assert_eq!(st.prepared.buffer, b"keep this reason");
+    }
+
+    #[test]
+    fn preparedness_scan_stops_at_fifty_beyond_the_trial_max_depth() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        kit.borg.trait_[BI_MAXDEPTH as usize] = 3;
+        let (me, home) = kit.split();
+        let mut ready_morgoth = -1;
+
+        assert_eq!(
+            super::deepest_prepared(&st, &me, home, &mut ready_morgoth),
+            (53, None)
+        );
+    }
+
+    #[test]
+    fn trial_power_awards_the_bonus_for_the_last_prepared_depth() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Depth Requirement\n[\ndepth(4):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_CDEPTH as usize] = 0;
+        let mut kit = crate::borg_trait::Kit::copy_of(&st);
+        let me = kit.me();
+        let loadout_score = super::borg_power_dynamic_as(&st, &me)
+            .wrapping_add(me.trait_swap.weapon_swap_value)
+            .wrapping_add(me.trait_swap.armour_swap_value);
+
+        assert_eq!(kit.power(&mut st), loadout_score.wrapping_add(3 * 40_000));
     }
 
     #[test]

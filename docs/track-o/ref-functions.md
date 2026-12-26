@@ -8,7 +8,7 @@ the state to nothing could take its parts (`harness/track-o/views.py`);
 its row says what the tool does not narrow (a method, a returned
 borrow, a name defined in several places or called another way).
 
-404 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 18, hands on the whole state: 284, reads more than 3 parts: 31.
+411 functions (the ratchet's raw `fn_ref_state`, before its named exceptions). checks of a table: 71, could take its parts: 19, hands on the whole state: 290, reads more than 3 parts: 31.
 
 ## checks of a table
 
@@ -98,6 +98,7 @@ borrow, a name defined in several places or called another way).
 | borg_item_wear.rs | `antibounce` | `st.cmds` |  | name shared with another function or method |
 | borg_junk.rs | `antibounce` | `st.cmds` |  | name shared with another function or method |
 | borg_prepared.rs | `Reason::text` | `st.formulas` |  | method, returns a borrow, name shared with another function or method |
+| borg_prepared.rs | `borg_prepared_aux_as` | `st.cfg`, `st.game`, `st.item_val` |  | returns a borrow |
 | borg_town_budget.rs | `Facts::of` | `st.borg`, `st.items` |  | method, name shared with another function or method |
 | borg_town_live.rs | `CarryContext::of` | `st.borg`, `st.items` |  | method, name shared with another function or method |
 | borg_town_live.rs | `HomeMove::pending` | `st.items`, `st.store` |  | method, name shared with another function or method |
@@ -320,6 +321,9 @@ borrow, a name defined in several places or called another way).
 | borg_flow_take.rs | `spread_to_temp` | `st.flow` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
 | borg_flow_take.rs | `take_map` |  | `spread_to_temp`, `take_select`, `with_work` |  |
 | borg_flow_take.rs | `take_select` | `st.borg`, `st.cave`, `st.cfg`, `st.flow`, `st.game`, `st.items`, `st.stairs`, `st.takes` | `borg_flow_cost_stair` |  |
+| borg_formulas/borg_formulas_power.rs | `borg_power_dynamic_as` | `st.formulas`, `st.game`, `st.item_val`, `st.magic` | `(an environment holding the state)` |  |
+| borg_formulas/borg_formulas_power.rs | `borg_prepared_dynamic_as` |  | `(an environment holding the state)` |  |
+| borg_formulas/borg_formulas_power.rs | `borg_restock_dynamic_as` |  | `(an environment holding the state)` |  |
 | borg_home_notice.rs | `borg_notice_home_as` |  | `borg_notice_home_aux` |  |
 | borg_inventory.rs | `borg_item_worth_id` | `st.store` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |
 | borg_inventory.rs | `deinscribe_if_marked` |  | `borg_deinscribe`, `borg_get_note` |  |
@@ -366,6 +370,9 @@ borrow, a name defined in several places or called another way).
 | borg_magic.rs | `borg_spell_fail` |  | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_spell` |  |
 | borg_magic_play.rs | `borg_play_magic` | `st.borg`, `st.cave`, `st.cmds`, `st.game`, `st.log`, `st.magic` | `borg_spell` |  |
 | borg_power/borg_power_equipment.rs | `borg_power_equipment` |  | `(a view: Me::of, Means::of, Kit)`, `Me::of`, `borg_power_equipment_as` |  |
+| borg_power.rs | `deepest_prepared` |  | `borg_prepared_as` |  |
+| borg_prepared.rs | `borg_prepared_as` | `st.cfg`, `st.game`, `st.magic`, `st.prepared` | `borg_notice_home_as`, `borg_prepared_aux_as`, `borg_prepared_dynamic_as`, `borg_restock_as` |  |
+| borg_prepared.rs | `borg_restock_as` | `st.borg`, `st.cfg`, `st.item_val` | `borg_restock_dynamic_as` |  |
 | borg_projection.rs | `borg_projectable` | `st.borg`, `st.cave`, `st.danger` | `(a view: Me::of, Means::of, Kit)`, `Me::of` |  |
 | borg_store_buy.rs | `borg_think_shop_buy` |  | `buy_selected` |  |
 | borg_store_buy.rs | `take_selected_for_sale` |  | `buy_selected` |  |

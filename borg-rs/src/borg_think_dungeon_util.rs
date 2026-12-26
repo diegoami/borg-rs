@@ -1012,7 +1012,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
         if !st.game.opt(OPT_birth_force_descend) {
             /* Take next stairs */
             borg_note(&st.log, "# Looking for up stairs.  Going up.");
-            st.borg.stair_less = true;
+            borg_record(&st.cmds, Record::StairLess(true));
         }
 
         /* don't recall to town from 100 if we are prepared for 99 */
@@ -1062,7 +1062,7 @@ pub fn borg_leave_level(st: &mut BorgState, mut bored: bool, rng: &mut dyn crate
     /* Go Down */
     if g > 0 {
         /* Take next stairs */
-        st.borg.stair_more = true;
+        borg_record(&st.cmds, Record::StairMore(true));
 
         /* Attempt to use those stairs */
         if borg_flow_stair_more(st, GOAL_BORE, false, false, StairFlowCommit::Immediate, rng) {
@@ -1094,7 +1094,7 @@ fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -
         /* These pple must crawl down to 100, Sorry */
         st.borg.goal.set_fleeing(true);
         st.borg.goal.set_leaving(true);
-        st.borg.stair_more = true;
+        borg_record(&st.cmds, Record::StairMore(true));
 
         /* Note */
         borg_note(&st.log, "# Borg must crawl to deep dungeon- no recall to 100.");
@@ -1135,7 +1135,7 @@ fn leave_town(st: &mut BorgState, bored: bool, rng: &mut dyn crate::rng::Draw) -
     st.borg.goal.set_fleeing(true);
     st.borg.goal.set_leaving(true);
 
-    st.borg.stair_more = true;
+    borg_record(&st.cmds, Record::StairMore(true));
 
     /* Attempt to use those stairs */
     borg_flow_stair_more(st, GOAL_BORE, false, false, StairFlowCommit::Immediate, rng)

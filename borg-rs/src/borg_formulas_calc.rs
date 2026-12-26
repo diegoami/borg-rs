@@ -76,15 +76,17 @@ pub struct CalcState {
     pub calculations: Vec<Calculation>,
 }
 
-/// What the calculator needs from the rest of the Borg.
+/// What parsing needs from the rest of the Borg.
 pub trait CalcEnv {
     /// `parse_value(value, full_line)`; `None` for NULL.
     fn parse_value(&mut self, value: &[u8], full_line: &[u8]) -> Option<ValueSec>;
-    /// `calculate_from_value(value, range_index)`
-    fn calculate_from_value(&mut self, value: &ValueSec, range_index: i32) -> i32;
     /// `borg_formula_error(section, full_line, label, error)`
     fn formula_error(&mut self, section: &[u8], full_line: &[u8], label: &str, error: &str);
-    /// `borg_note(what)`
+}
+
+/// Evaluation reads values and can report diagnostics.
+pub(crate) trait CalcEval {
+    fn calculate_from_value(&mut self, value: &ValueSec, range_index: i32) -> i32;
     fn note(&mut self, what: &str);
 }
 
@@ -538,7 +540,7 @@ pub(crate) fn parse_calculation_line_in(
 }
 
 /// The value of a single (non-operator) operand token.
-fn operand_value(env: &mut impl CalcEnv, t: &Token, range_index: i32) -> i32 {
+fn operand_value(env: &mut impl CalcEval, t: &Token, range_index: i32) -> i32 {
     let mut v = 0;
     match t.kind {
         TokenKind::Number(n) => {
@@ -561,7 +563,7 @@ fn operand_value(env: &mut impl CalcEnv, t: &Token, range_index: i32) -> i32 {
 /// `calculate_value_from_formula_depth()`: the value of the formula at
 /// one parenthesis level, recursing for deeper levels.
 fn calculate_value_from_formula_depth(
-    env: &mut impl CalcEnv,
+    env: &mut impl CalcEval,
     f: &[Token],
     i: &mut usize,
     pdepth: i32,
@@ -640,7 +642,7 @@ fn calculate_value_from_formula_depth(
 
 /// `borg_calculate_dynamic()` on an explicit list of calculations.
 pub(crate) fn calculate_dynamic_in(
-    env: &mut impl CalcEnv,
+    env: &mut impl CalcEval,
     calculations: &[Calculation],
     formula: i32,
     range_index: i32,
@@ -683,15 +685,18 @@ mod tests {
                 ValueSec::Trait(crate::borg_types::TraitIdx(index))
             })
         }
+        fn formula_error(&mut self, _s: &[u8], _f: &[u8], label: &str, error: &str) {
+            self.errors.push(format!("{label}: {error}"));
+        }
+    }
+
+    impl CalcEval for Env {
         fn calculate_from_value(&mut self, v: &ValueSec, range_index: i32) -> i32 {
             match *v {
                 ValueSec::RangeIndex => range_index,
                 ValueSec::Trait(t) => self.vals[t.ix()],
                 _ => unreachable!(),
             }
-        }
-        fn formula_error(&mut self, _s: &[u8], _f: &[u8], label: &str, error: &str) {
-            self.errors.push(format!("{label}: {error}"));
         }
         fn note(&mut self, what: &str) {
             self.notes.push(what.to_string());

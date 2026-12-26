@@ -3,6 +3,7 @@
 //! Moved from `borg_think_dungeon.rs` (Track O2, O14), no body changed.
 
 use super::*;
+use crate::borg_execute::{borg_record, Record};
 
 /// Perform an action in the dungeon under boosted bravery
 ///
@@ -66,26 +67,18 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
     /* Flee the level */
     if st.borg.goal.fleeing || st.borg.goal.leaving || st.borg.mon.scary {
         /* Take the next stairs */
-        st.borg.stair_less = st.borg.goal.fleeing;
+        let stair_less = (st.borg.goal.fleeing || st.borg.ready_morgoth == 0) && !force_descend(&st.game);
+        borg_record(&st.cmds, Record::StairLess(stair_less));
 
-        if st.borg.ready_morgoth == 0 {
-            st.borg.stair_less = true;
-        }
-
-        if force_descend(&st.game) {
-            st.borg.stair_less = false;
-        }
-
-        if st.borg.stair_less {
+        if stair_less {
             borg_note(&st.log, "# Fleeing and leaving the level. Brave Thinking.");
         }
 
         /* Go down if fleeing or prepared. */
-        st.borg.stair_more = st.borg.goal.fleeing;
+        let fleeing = st.borg.goal.fleeing;
         let d = st.borg.tr(BI_CDEPTH) + 1;
-        if prepared_null(st, d) {
-            st.borg.stair_more = true;
-        }
+        let stair_more = prepared_null(st, d) || fleeing;
+        borg_record(&st.cmds, Record::StairMore(stair_more));
 
         /* Continue fleeing the level */
         if borg_flow_old(st, GOAL_FLEE, rng) {
@@ -93,13 +86,13 @@ pub(super) fn borg_think_dungeon_brave(st: &mut BorgState, rng: &mut dyn crate::
         }
 
         /* Try to find some stairs up */
-        if st.borg.stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
+        if stair_less && borg_flow_stair_less(st, GOAL_FLEE, false, StairFlowCommit::Immediate, rng) {
             borg_note(&st.log, "# Looking for stairs. Flee, brave.");
             return true;
         }
 
         /* Try to find some stairs down */
-        if st.borg.stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, true, StairFlowCommit::Immediate, rng) {
+        if stair_more && borg_flow_stair_more(st, GOAL_FLEE, false, true, StairFlowCommit::Immediate, rng) {
             return true;
         }
     }
