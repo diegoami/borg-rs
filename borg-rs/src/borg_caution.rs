@@ -16,6 +16,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg::BorgTime;
+use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{borg_cave_floor_bold, borg_cave_floor_grid};
 use crate::borg_danger::borg_danger;
 use crate::borg_fight_defend::borg_defend;
@@ -1141,8 +1142,47 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 /// Back away from danger to an adjacent grid (the "Back away" block of
 /// `borg_caution`).
 fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
-    let mut b_i = -1;
-    let mut g_k = 0;
+    let origin = st.borg.c;
+    let neighbors = (0..8).map(|i| loc {
+        x: origin.x + i32::from(engine::ddx_ddd(i)),
+        y: origin.y + i32::from(engine::ddy_ddd(i)),
+    });
+    let Some((direction, grid, danger)) = back_away_step(
+        st,
+        pos_danger,
+        borg_surround,
+        neighbors,
+        |st, pos| {
+            let grid = *st.cave.grid(pos.x, pos.y);
+            (borg_cave_floor_grid(&grid)
+                && grid.kill == 0
+                && !engine::feat_is_shop(i32::from(grid.feat)))
+            .then_some(grid)
+        },
+        |st, pos| borg_danger(st, pos.y, pos.x, 1, true, false),
+    ) else {
+        return false;
+    };
+
+    st.borg.goal.g = grid;
+    borg_note(
+        st,
+        &format!("# Backing up to {},{} ({} > {})", grid.x, grid.y, pos_danger, danger),
+    );
+    borg_keypress(st, i2d(i32::from(engine::ddd(direction))));
+    st.borg.goal.type_0 = 0;
+    true
+}
+
+fn back_away_step(
+    st: &mut BorgState,
+    pos_danger: i32,
+    borg_surround: bool,
+    neighbors: impl Iterator<Item = loc>,
+    vacant_floor: impl Fn(&BorgState, loc) -> Option<BorgGrid>,
+    danger_at: impl Fn(&mut BorgState, loc) -> i32,
+) -> Option<(usize, loc, i32)> {
+    let mut best = None;
     // The pristine scan keeps this flag set across grids. Carry 0056
     // resets it for each candidate and skips trapped grids.
     let mut adjacent_monster = false;
@@ -1159,32 +1199,16 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_f = borg_freedom(st, st.borg.c.y, st.borg.c.x);
 
     // Attempt to find a better grid
-    for i in 0..8 {
-        let x = st.borg.c.x + i32::from(engine::ddx_ddd(i));
-        let y = st.borg.c.y + i32::from(engine::ddy_ddd(i));
-
+    for (direction, pos) in neighbors.enumerate() {
+        let loc { x, y } = pos;
         // Cant if confused: no way to predict motion
         if st.borg.tr(BI_ISCONFUSED) != 0 {
             continue;
         }
 
-        // Access the grid
-        let ag = *st.cave.grid(x, y);
-
-        // Skip walls/doors
-        if !borg_cave_floor_grid(&ag) {
+        let Some(ag) = vacant_floor(st, pos) else {
             continue;
-        }
-
-        // Skip monster grids
-        if ag.kill != 0 {
-            continue;
-        }
-
-        // Mega-Hack -- skip stores XXX XXX XXX
-        if engine::feat_is_shop(i32::from(ag.feat)) {
-            continue;
-        }
+        };
 
         // Mega-Hack -- skip traps XXX XXX XXX
         if ag.trap && !ag.glyph {
@@ -1237,7 +1261,7 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // Extract the danger there
-        let k = borg_danger(st, y, x, 1, true, false);
+        let k = danger_at(st, pos);
 
         // Skip this grid if danger is higher than my HP.
         // Take my chances with fighting.
@@ -1269,9 +1293,6 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
             continue;
         }
 
-        // Record the danger of this preferred grid
-        g_k = k;
-
         // Check the freedom there
         let f = borg_freedom(st, y, x);
 
@@ -1294,36 +1315,12 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
         }
 
         // Save the info
-        b_i = i as i32;
+        best = Some((direction, pos));
         b_k = k;
         b_f = f;
     }
 
-    // Back away
-    if b_i >= 0 {
-        let bi = b_i as usize;
-
-        // Set goal
-        st.borg.goal.g.x = st.borg.c.x + i32::from(engine::ddx_ddd(bi));
-        st.borg.goal.g.y = st.borg.c.y + i32::from(engine::ddy_ddd(bi));
-
-        // Note
-        let note = format!(
-            "# Backing up to {},{} ({} > {})",
-            st.borg.goal.g.x, st.borg.goal.g.y, pos_danger, g_k
-        );
-        borg_note(st, &note);
-
-        // Back away from danger
-        borg_keypress(st, i2d(i32::from(engine::ddd(bi))));
-
-        // Reset my Movement and Flow Goals
-        st.borg.goal.type_0 = 0;
-
-        // Success
-        return true;
-    }
-    false
+    best.map(|(direction, grid)| (direction, grid, b_k))
 }
 
 /// The common start of the retreat and back-away tests: some danger and
@@ -2101,19 +2098,23 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
     }
 }
 
-/// Buy time while waiting for recall in danger: mana, phase door, cure
-/// potions (the last block but one of `borg_caution`).
-fn buy_time_for_recall(st: &mut BorgState) -> bool {
+fn recall_needs_mana(st: &BorgState) -> bool {
     // Pristine C compares current mana with itself. Carry 0054 uses max mana.
     let mana_limit = if cfg!(feature = "vanilla-angband") {
         st.borg.tr(BI_CURSP)
     } else {
         st.borg.tr(BI_MAXSP)
     } / 4;
-    if st.borg.tr(BI_ISCONFUSED) == 0
+    st.borg.tr(BI_ISCONFUSED) == 0
         && st.borg.tr(BI_ISBLIND) == 0
         && st.borg.tr(BI_MAXSP) > 60
         && st.borg.tr(BI_CURSP) < mana_limit
+}
+
+/// Buy time while waiting for recall in danger: mana, phase door, cure
+/// potions (the last block but one of `borg_caution`).
+fn buy_time_for_recall(st: &mut BorgState) -> bool {
+    if recall_needs_mana(st)
         && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana))
     {
@@ -2153,4 +2154,63 @@ fn buy_time_for_recall(st: &mut BorgState) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::borg_headers::borg_trait_h::BI_MAX;
+    use crate::headers::list_terrain_h::FEAT_FLOOR;
+
+    fn test_borg() -> BorgState {
+        let mut st = BorgState::default();
+        st.borg.trait_.resize(BI_MAX as usize, 0);
+        st
+    }
+
+    #[test]
+    fn recall_mana_uses_the_profile_threshold() {
+        let mut st = test_borg();
+        st.borg.trait_[BI_MAXSP as usize] = 80;
+        set_cursp(&mut st, 19);
+        assert_eq!(recall_needs_mana(&st), !cfg!(feature = "vanilla-angband"));
+
+        set_cursp(&mut st, 20);
+        assert!(!recall_needs_mana(&st));
+
+        set_cursp(&mut st, -1);
+        assert!(recall_needs_mana(&st));
+    }
+
+    #[test]
+    fn back_away_stops_at_traps_only_in_vanilla() {
+        let mut st = test_borg();
+        st.borg.c = loc { x: 10, y: 10 };
+        st.borg.avoidance = 20;
+        let first = loc { x: 10, y: 11 };
+        let second = loc { x: 10, y: 9 };
+        let scan = |st: &mut BorgState, trap| {
+            back_away_step(
+                st,
+                20,
+                false,
+                [first, second].into_iter(),
+                |_, pos| Some(BorgGrid {
+                    feat: FEAT_FLOOR as u8,
+                    trap: trap && pos.y == first.y,
+                    ..BorgGrid::default()
+                }),
+                |_, pos| if pos.y == first.y { 0 } else { 5 },
+            )
+            .map(|(direction, _, _)| direction)
+        };
+
+        let expected = if cfg!(feature = "vanilla-angband") {
+            None
+        } else {
+            Some(1)
+        };
+        assert_eq!(scan(&mut st, true), expected);
+        assert_eq!(scan(&mut st, false), Some(0));
+    }
 }

@@ -49,9 +49,12 @@ run, its manifests, the first differences on failure, and the link audit.
 
 The gate also plays the seed-42 Human Warrior and seed-12345 Half-Elf Mage
 for 20,000 game turns with formulas off and on. Each of the four cases
-compares keys, messages and game state between C and Rust. The warrior
-exercises the stock stair and retreat behavior missing from the old Track P
-build. [Track P caution regression](https://github.com/diegoami/borg-rs/issues/506)
+compares keys, messages and game state between C and Rust. The two warrior
+replays detect changes in stair distance (0055), retreat's first step (0138),
+and the back-away adjacency flag (0056). The two mage replays are controls.
+Unit tests in both build profiles cover the other restored stock behaviors:
+the recall mana threshold (0054) and stopping the back-away scan at a trap
+(0056). [Track P caution regression](https://github.com/diegoami/borg-rs/issues/506)
 
 The first validated corpus records 3/3 C/C and 3/3 C/Rust matches. These
 opening runs reached at most dungeon depth 2 and character level 3.
