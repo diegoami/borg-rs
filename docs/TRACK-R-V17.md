@@ -123,7 +123,7 @@ the [full R10.1 diff](https://github.com/diegoami/borg-rs/compare/e0f489608813f3
 
 | Entry point | Policy covered by the extraction | Adapter responsibilities |
 | --- | --- | --- |
-| `borg_notice_equipment` | Racial and timed traits, activations, item contributions, modifiers, curses, defences, armour, post-scan attributes, bow and weapon calculations, and equipment closeout | Read engine and item data, preserve slot order, and apply trait writes |
+| `borg_notice_equipment` | Racial and timed traits, activations, item contributions, modifiers, curses, defences, armour, post-scan attributes, bow calculations, main-weapon trait writes, and equipment closeout | Read engine and item data, preserve slot order, apply trait writes, and compute weapon blows in `borg_calc_blows` |
 | `borg_notice_ammo` | Ammunition counting, eligibility, branding, and enchantment demand | Read the pack or quiver item and apply the ordered writes |
 | `borg_notice_inventory` and `notice_pack_item` | Item supply counts, spell and activation capabilities, oil ammunition, and supply closeout | Walk inventory slots, maintain item and identification counts, dispatch item types, and perform live queries |
 | `borg_notice` | Swap resistances, encumbrance, pace, and final-fight supply needs | Order the player, equipment, inventory, and swap refreshes and refresh the home when requested |
@@ -133,10 +133,12 @@ the [full R10.1 diff](https://github.com/diegoami/borg-rs/compare/e0f489608813f3
 The 40 new rule entries use matching names in the Rust `Entry` registry, the
 checker registry, and `POST_REFERENCE_ENTRIES`. The checker uses the
 post-reference set to require those entries in full-route receipts while
-accepting receipts from the older frozen shadow. Full-route checks enforce
-coverage at the fixture or suite level, including suite-wide checks for rules
-that depend on carried items or a casting stat. The warrior smoke case requires zero calls
-to the spell-adjustment rule.
+accepting receipts from the older frozen shadow. The
+[Track R workflow](../.github/workflows/track-r.yml) enforces coverage at the
+fixture or suite level for rules such as ammunition enchantment, inventory
+supplies and spell adjustments, which the checker exempts from its general
+coverage requirement. The warrior smoke case requires zero calls to the
+spell-adjustment rule.
 
 The checkpoint passed all 16 checks on `1c445a3617e77371b00e94da1f6cdbd337e92bf6`.
 The merge commit has the same source tree as that head.
@@ -157,6 +159,14 @@ effective configuration, and outcomes. Replay receipts report rule calls.
 The replay artifacts expire after 90 days.
 Conditional paths such as depth-99 home refresh and late casting-stat checks
 also have targeted unit tests.
+
+The [independent review](https://github.com/diegoami/borg-rs/pull/618#pullrequestreview-6513885104)
+passed the milestone and confirmed that the weapon blows formula matches the C
+oracle. Other adapter decisions include the impact flag write, class-skill
+scaling, the recall-depth constant, and casting-stat indexing. The review
+also identified gaps in direct unit coverage for casting-stat index zero,
+curse writes before stat projection, and the final equipment slot. Hosted
+replay checks cover curse/stat ordering and the scan window.
 
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
