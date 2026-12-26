@@ -1,0 +1,128 @@
+Track P patched smoke
+A: /workspace/scratch/v19-complete-c-smoke: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=53594b1dad807e3f
+A:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d27832ff58d120be; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+B: /workspace/scratch/v19-complete-rust-smoke: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=e4805921c56dff21
+B:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d6e35ebc8c5ef2fc; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Track P patched full
+A: /workspace/scratch/v19-complete-c-full: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=53594b1dad807e3f
+A:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d27832ff58d120be; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+B: /workspace/scratch/v19-complete-rust-full: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=e4805921c56dff21
+B:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d6e35ebc8c5ef2fc; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+45/45 runs identical (expected 45)
+messages.log compared in 45 run(s)
+state.log compared in 45 run(s)
+
+Track P patched options
+A: /workspace/scratch/v19-complete-c-options: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=53594b1dad807e3f
+A:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d27832ff58d120be; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+B: /workspace/scratch/v19-complete-rust-options: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=e4805921c56dff21
+B:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d6e35ebc8c5ef2fc; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+24/24 runs identical (expected 24)
+messages.log compared in 24 run(s)
+state.log compared in 24 run(s)
+
+Track P patched link audit
+1. rust build: src/borg/*.c entries in compile_commands.json: 0
+   rust build: src/borg object files: 0
+2. staticlib members: 355; rustc objects: 324 (borg_rs crate: 17); compiler-builtins C objects: 31
+3. C Borg symbols: 1174; rust binary symbols: 10015; borg_rs exports: 1991; C Borg names in the rust binary: 2, of those exported by borg_rs: 1
+4. engine objects: 154 in build/c, byte-identical in build/rust: 154 (buildid.c.o may differ)
+5. link inputs (ld --trace of a relink identical to the binary): engine objects: 154; staticlib members pulled in: 31; system files and members: 26
+OK: no C Borg code in /workspace/borg-rs/build/rust/game/angband
+
+Pristine C repeat
+A: /workspace/scratch/v19-complete-vanilla/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=cc28ebbbf3755d22
+A:   built from e8c5dd6529f9 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at e8c5dd6529f9 (dirty=no) overrides=none
+B: /workspace/scratch/v19-complete-vanilla/c-repeat: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=cc28ebbbf3755d22
+B:   built from e8c5dd6529f9 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at e8c5dd6529f9 (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Pristine C frozen reference
+A: /workspace/scratch/v19-complete-vanilla/reference/harness/reference/angband/c14fa18b0c94c29904ce834f243a5d2af1152935/smoke: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=b7d00b7d271c8fdd
+A:   built from 45d8a95d998c (dirty=no, inputs dirty=no) source_sha256=8d29163aa4009ced; run at 45d8a95d998c (dirty=no) overrides=none
+B: /workspace/scratch/v19-complete-vanilla/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=cc28ebbbf3755d22
+B:   built from e8c5dd6529f9 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at e8c5dd6529f9 (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Pristine Rust comparison
+A: /workspace/scratch/v19-complete-vanilla/c-first: impl=c (BORG_IMPL=c; executable c, CMakeCache c, BUILD_ID c) binary_sha256=cc28ebbbf3755d22
+A:   built from e8c5dd6529f9 (dirty=no, inputs dirty=no) source_sha256=12660d7dbd9bd3c1; run at e8c5dd6529f9 (dirty=no) overrides=none
+B: /workspace/scratch/v19-complete-vanilla/rust: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=46a8397806249999
+B:   built from e8c5dd6529f9 (dirty=no, inputs dirty=no) source_sha256=c5f5462d4cb7eeba; run at e8c5dd6529f9 (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Pristine Rust link audit
+1. rust build: src/borg/*.c entries in compile_commands.json: 0
+   rust build: src/borg object files: 0
+2. staticlib members: 355; rustc objects: 324 (borg_rs crate: 17); compiler-builtins C objects: 31
+3. C Borg symbols: 1154; rust binary symbols: 9993; borg_rs exports: 1982; C Borg names in the rust binary: 2, of those exported by borg_rs: 1
+4. engine objects: 154 in build/c, byte-identical in build/rust: 154 (buildid.c.o may differ)
+5. link inputs (ld --trace of a relink identical to the binary): engine objects: 154; staticlib members pulled in: 31; system files and members: 26
+OK: no C Borg code in /workspace/scratch/v19-complete-vanilla/source/build/rust/game/angband
+
+Track O patched smoke against Track P
+A: /workspace/scratch/v19-complete-rust-smoke: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=e4805921c56dff21
+A:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d6e35ebc8c5ef2fc; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+B: /workspace/scratch/v19-main-smoke-final: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=3c66c9c69a29a540
+B:   built from 3b8ee96430bf (dirty=no, inputs dirty=no) source_sha256=6a5caefd192191c0; run at 3b8ee96430bf (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Track R patched smoke against Track P
+A: /workspace/scratch/v19-complete-rust-smoke: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=e4805921c56dff21
+A:   built from 1dc27d0dbe46 (dirty=yes, inputs dirty=no) source_sha256=d6e35ebc8c5ef2fc; run at 1dc27d0dbe46 (dirty=yes) overrides=none
+B: /workspace/scratch/v19-track-r-smoke: impl=rust (BORG_IMPL=rust; executable rust, CMakeCache rust, BUILD_ID rust) binary_sha256=51282b80348cb733
+B:   built from 264eb88eb2a8 (dirty=no, inputs dirty=no) source_sha256=544149e4cdfe27ce; run at 264eb88eb2a8 (dirty=no) overrides=none
+3/3 runs identical (expected 3)
+messages.log compared in 3 run(s)
+state.log compared in 3 run(s)
+
+Track R link audit
+1. rust build: src/borg/*.c entries in compile_commands.json: 0
+   rust build: src/borg object files: 0
+2. staticlib members: 355; rustc objects: 324 (borg_rs crate: 17); compiler-builtins C objects: 31
+3. C Borg symbols: 1158; rust binary symbols: 11509; borg_rs exports: 3331; C Borg names in the rust binary: 2, of those exported by borg_rs: 1
+4. engine objects: 154 in build/c, byte-identical in build/rust: 153 (buildid.c.o may differ)
+5. link inputs (ld --trace of a relink identical to the binary): engine objects: 154; staticlib members pulled in: 31; system files and members: 26
+OK: no C Borg code in /workspace/borg-rs-v19-track-r/build/rust/game/angband
+
+Track R saved replays
+Recall fixture healthy matched the donor, save sha256 8327154492657843f321e25fe6184d00729424b198a4fb2ba87684d010ff4b58
+Recall fixture poisoned matched the donor, save sha256 a44d0eff586475385cd4736fff6a9c0571eb510ec1f30afa9afb9e09cbe26a39
+Recall fixture cut matched the donor, save sha256 21de342fdec699c44450d909a9b77569dca21af4f060d1eb04bf5fdd34ffa433
+Sprint fixture matched the donor, save sha256 3a9ff4e58bc1cf92fea5384a6c11b1fc1b9d8027f7cc5713dee0adfc7cb57924
+
+Track P patched Rust unit suite
+test result: ok. 298 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+Track P pristine Rust unit suite
+test result: ok. 298 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+Track R Rust unit suite
+test result: ok. 567 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 2.01s
+
+Track O ratchet
+keypress             0 in   0 files  (baseline 0, excepted 1)
+simulating           0 in   0 files  (baseline 0, excepted 0)
+notice               0 in   0 files  (baseline 0, excepted 8)
+goal_writes          0 in   0 files  (baseline 0, excepted 0)
+note_with_state      0 in   0 files  (baseline 0, excepted 0)
+fn_mut_state       340 in  77 files  (baseline 340, excepted 101)
+engine_in_borg       0 in   0 files  (baseline 0, excepted 343)
+engine_rng           0 in   0 files  (baseline 0, excepted 8)
+fn_ref_state       339 in  71 files  (baseline 339, excepted 65)
+raw_ints             0 in   0 files  (baseline 0, excepted 22)
+action_records       0 in   0 files  (baseline 0, excepted 31)
+long_modules         0 in   0 files  (baseline 0, excepted 1)
+grid_pairs           0 in   0 files  (baseline 0, excepted 0)

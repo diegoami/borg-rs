@@ -46,13 +46,15 @@ The scenarios use the native engine, the production Rust Borg entry for the rele
 
 The patched C and Rust build paths have separate identities. Both builds used committed source inputs at `1dc27d0dbe46`, with source hashes beginning `d27832ff58d120be` (C) and `d6e35ebc8c5ef2fc` (Rust). The pristine vanilla comparison uses `c14fa18b0c94c29904ce834f243a5d2af1152935`. The pre-existing Track P seed-42 gap is tracked separately. [Seed-42 issue](https://github.com/diegoami/borg-rs/issues/506)
 
-- Patched smoke matched in all 3 runs for keys, messages and state. The link audit found zero C Borg compilation units or objects in the Rust binary, and all 154 engine objects were byte-identical across implementations.
+- All 72 patched C/Rust runs matched for keys, messages and state. The smoke suite matched 3 of 3, the full suite matched 45 of 45, and the options suite matched 24 of 24. The link audit found zero C Borg compilation units or objects in the Rust binary, and all 154 engine objects were byte-identical across implementations. [Comparison and link receipts](parity-receipts.log)
 - The pristine C repeat, pristine C against the frozen reference, and pristine Rust against pristine C each matched in all 3 smoke runs. The pristine Rust binary also passed the link audit.
 - The patched and `vanilla-angband` release-mode Rust unit suites each passed 298 tests with 4 ignored.
 
 The owner approved upgrading both patched donor pins. The local Track O candidate, `carry/patched-borg-c-v19-main`, starts at `ea0c069c5e3e1f045872edd1a34b2b219cded60c`. Its patched comparison points to `1dc27d0dbe46` and its vanilla comparison retains the Rust checkpoint `efb6a2d0c8d7839aada9dac740f1ae3fb820bae5`. The local Track R candidate, `carry/patched-borg-c-v19-track-r`, starts at `597eec58c996093e0b2a3aed00557927df599813`. Its default v19 profile also points to `1dc27d0dbe46`. Both historical Track R engine profiles restored byte for byte. [Track O3](https://github.com/diegoami/borg-rs/blob/ea0c069c5e3e1f045872edd1a34b2b219cded60c/docs/TRACK-O3.md) · [Track R v17 pin](https://github.com/diegoami/borg-rs/blob/597eec58c996093e0b2a3aed00557927df599813/docs/TRACK-R-V17.md)
 
-The three candidates are local. Independent review, promotion, and release tagging are pending. Track R promotion includes saved-replay and Zoo evidence. The 95-HP Crush trade and the short desperation timer follow the donor’s behavior.
+Track O passed its state-access ratchet at the existing baseline and matched the patched donor in all 3 smoke runs at `3b8ee96430bf`. Track R matched the patched donor in all 3 smoke runs and the healthy, poisoned, bleeding and sprint saved replays at runtime commit `264eb88eb2a8`. Its link audit passed, and the test commit `570beba` passed 567 Rust unit tests with 4 ignored.
+
+The three candidates are local. Independent review, downstream full-gate and Zoo receipts, promotion, and release tagging are pending. The 95-HP Crush trade and the short desperation timer follow the donor’s behavior.
 
 ## Reproduction
 
