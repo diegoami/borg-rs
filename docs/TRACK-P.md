@@ -38,7 +38,25 @@ Parametrized-Borg is 20 Rust files with 65 `vanilla-angband` sites (off by
 default; `borg-core/Cargo.toml` must declare the feature) over the bare v16
 tag. The base is not a tag; the line has no tag yet (tags are the owner's).
 
-## What is on the line
+## Current checkpoint
+
+The line carries patched-borg-c v18 and v19, including fixes 0155–0175
+and the official Angband import at `df767401d`. The accepted runtime
+at `2505941e18a5` is the patched donor used by Track O and Track R.
+All 110 focused Rust scenarios passed and all 72 patched C/Rust parity
+runs matched. [Carry report](adoption/c-v19r/README.md) ·
+[Track O carry](https://github.com/diegoami/borg-rs/pull/624) ·
+[Track R carry](https://github.com/diegoami/borg-rs/pull/625)
+
+The pristine gate stays pinned to Angband `c14fa18b0`. The Track P
+caution follow-up restores the stock rules for recall mana, stair distance,
+retreat, and backing away. At `6e84271`, pristine smoke and all four
+20,000-turn replays match the pinned C Borg on keys, messages, and game
+state. The patched and pristine Rust suites each passed 303 tests, with
+4 ignored. [Caution follow-up](https://github.com/diegoami/borg-rs/pull/626) ·
+[Post-merge CI](https://github.com/diegoami/borg-rs/actions/runs/52003412598)
+
+## Earlier v16 and v17 carries
 
 - **C side:** `angband/` and `harness/borg.txt` are the `4.2.6-impact-v17`
   tree: official Angband `57ec343de`, the donor's patches 0151 to 0154, the
@@ -85,10 +103,8 @@ multiplier, not the trait derivation from the item or the power and swap
 valuations; for those the acceptance checks are main's decision-level scenarios
 (`docs/adoption/c-v17r` on `main`), to be run before a consumer refresh.
 
-## Evidence and limits
+## v17 evidence and limits
 
-See the [receipt](validation/2026-12-06-track-p-v17/README.md). Decision-level
-scenarios of the main-line carry (engine-free, with stock values as "before")
-depend on Track O's fixtures and are not on this line; here the evidence is
-C/Rust parity and the unit tests (298, both builds), and the main-line
-scenarios remain the acceptance checks for the behaviour.
+The v17 evidence for Track P covers C/Rust parity and 298 unit tests in
+each build profile. The v17 decision-level scenarios used Track O's
+fixtures. [Track P v17 receipt](validation/2026-12-06-track-p-v17/README.md)
