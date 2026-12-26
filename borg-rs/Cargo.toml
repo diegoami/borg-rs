@@ -28,6 +28,9 @@ test-town-review = []
 test-recall-stairs = []
 # Test-only FFI for the native Track R monster follow regression.
 test-monster-follow = []
+# Compile the pre-fix caution rules for the frozen Rust-to-Rust parity gate.
+# The ordinary pristine build uses the stock C rules.
+test-frozen-vanilla-caution = ["vanilla-angband"]
 
 [dependencies]
 libc = "0.2"

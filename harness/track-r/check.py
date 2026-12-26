@@ -313,13 +313,15 @@ class Build:
     build_id: dict
 
     @classmethod
-    def load(cls, gate, commit):
+    def load(cls, gate, commit, *, vanilla_caution=None):
         identity = read_id(gate / "identity")
         if identity.get("port_commit") != commit or identity.get("parity_target") != "vanilla":
             raise ValueError(f"{gate}: expected vanilla build at {commit}")
         source = gate / "source"
         binary = source / "build/rust/game/angband"
         build_id = read_id(source / "build/rust/BUILD_ID")
+        if vanilla_caution is not None and build_id.get("vanilla_caution") != vanilla_caution:
+            raise ValueError(f"{gate}: expected the {vanilla_caution} caution build")
         config = source / "harness/borg.txt"
         if (build_id.get("impl") != "rust"
                 or any(build_id.get(key) != value for key, value in identity.items())
@@ -1643,7 +1645,10 @@ def main():
         parser.error("--zoo-suite requires --zoo-checkout")
     try:
         native = Build.load(args.donor.resolve(), DONOR)
-        candidate = Build.load(args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"))
+        candidate = Build.load(
+            args.candidate.resolve(), args.candidate_commit or git(ROOT, "rev-parse", "HEAD"),
+            vanilla_caution="frozen",
+        )
         shadow = Build.load(args.shadow_reference.resolve(), SHADOW_REFERENCE)
         ensure_comparable(native, candidate)
         ensure_comparable(native, shadow)

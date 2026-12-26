@@ -547,10 +547,13 @@ def instrument(build, output, *, native_fallback=False):
     (output / "fixture.patch").write_text(patch + "\n")
     (output / "baseline.json").write_text(json.dumps(build.build_id, indent=2) + "\n")
     env = {**os.environ, "BORG_IMPL": "rust", "BORG_RECORDING": "0"}
+    if "vanilla_caution" in build.build_id:
+        env["BORG_TRACK_R_CAUTION"] = build.build_id["vanilla_caution"]
     subprocess.run([build.source / "harness/build.sh"], env=env, check=True)
     identity = read_id(build.source / "build/rust/BUILD_ID")
     if (identity["impl"] != "rust"
             or identity["git_rev"] != build.build_id["git_rev"]
+            or identity.get("vanilla_caution") != build.build_id.get("vanilla_caution")
             or identity["binary_sha256"] != sha(build.binary)):
         raise ValueError(f"{build.source}: rebuilt fixture identity is wrong")
     identity.update(build.identity, fixture_sha256=sha(output / "fixture.patch"))

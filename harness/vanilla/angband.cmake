@@ -16,6 +16,16 @@ if(BORG_IMPL STREQUAL "c")
         COMPILE_OPTIONS "-include;${PORT_ROOT}/harness/measurement/c-adapter.h")
 elseif(BORG_IMPL STREQUAL "rust")
     set(BORG_RS_PROFILE "vanilla-angband" CACHE INTERNAL "Pinned official Rust Borg profile")
+    set(vanilla_features "vanilla-angband")
+    if("$ENV{BORG_TRACK_R_CAUTION}" STREQUAL "frozen")
+        list(APPEND vanilla_features "test-frozen-vanilla-caution")
+        set(BORG_RS_CAUTION "frozen" CACHE INTERNAL "Official Rust Borg caution rules")
+    elseif("$ENV{BORG_TRACK_R_CAUTION}" MATCHES "^(|stock)$")
+        set(BORG_RS_CAUTION "stock" CACHE INTERNAL "Official Rust Borg caution rules")
+    else()
+        message(FATAL_ERROR "BORG_TRACK_R_CAUTION must be stock or frozen")
+    endif()
+    list(JOIN vanilla_features "," vanilla_features)
     get_target_property(core_sources OurCoreLib SOURCES)
     list(FILTER core_sources EXCLUDE REGEX "^src/borg/")
     set_property(TARGET OurCoreLib PROPERTY SOURCES "${core_sources}")
@@ -27,7 +37,7 @@ elseif(BORG_IMPL STREQUAL "rust")
     add_custom_target(BorgRs ALL
         COMMAND "${Python3_EXECUTABLE}" "${PORT_ROOT}/harness/measurement/rust-overlay.py"
             "${PORT_ROOT}" "${rust_source}"
-        COMMAND cargo build --locked --release -p borg-rs --no-default-features --features vanilla-angband
+        COMMAND cargo build --locked --release -p borg-rs --no-default-features --features "${vanilla_features}"
             --manifest-path "${rust_source}/Cargo.toml" --target-dir "${rust_target}"
         BYPRODUCTS "${rust_library}"
         USES_TERMINAL

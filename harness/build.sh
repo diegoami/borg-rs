@@ -179,6 +179,7 @@ if [ "$IMPL" = rust ]; then
     OFFICIAL_PROFILE=$(sed -n 's/^BORG_RS_PROFILE:INTERNAL=//p' "$BUILD/CMakeCache.txt")
     if [ "$OFFICIAL_PROFILE" = vanilla-angband ]; then
         ACTUAL_PROFILE="$OFFICIAL_PROFILE"
+        VANILLA_CAUTION=$(sed -n 's/^BORG_RS_CAUTION:INTERNAL=//p' "$BUILD/CMakeCache.txt")
         # Fixture rebuilds use this same official CMake adapter.
         if [ -z "${BORG_RUST_PROFILE:-}" ] && [ "${BORG_PATCHED_V17:-0}" != 1 ]; then
             RUST_PROFILE="$OFFICIAL_PROFILE"
@@ -203,7 +204,12 @@ if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then DIRTY=yes; el
     echo "source_sha256=$SRC_AFTER"
     echo "binary=$BIN"
     echo "binary_sha256=$(sha256sum < "$BIN" | cut -d' ' -f1)"
-    if [ "$IMPL" = rust ]; then echo "rust_profile=$ACTUAL_PROFILE"; fi
+    if [ "$IMPL" = rust ]; then
+        echo "rust_profile=$ACTUAL_PROFILE"
+        if [ "$ACTUAL_PROFILE" = vanilla-angband ]; then
+            echo "vanilla_caution=$VANILLA_CAUTION"
+        fi
+    fi
     echo "cc=$(cc --version 2>/dev/null | head -1)"
     if [ "$IMPL" = rust ]; then echo "rustc=$(rustc --version 2>/dev/null || echo unknown)"; fi
     echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
