@@ -1,19 +1,36 @@
-# Track O4 proposal — narrow the remaining decision writes
+# Track O4 — narrow the remaining decision writes
 
-**Status:** Approved continuation of [Track O3](TRACK-O3.md), tracked in
-[milestone 20](https://github.com/diegoami/borg-rs/milestone/20). The name
-refers to the milestone. Its proposed steps are O22–O24, following O21
-and distinct from step O4 in [the original Track O plan](TRACK-O.md#steps).
+**Status:** O22–O24 merged into `main` in
+[#617](https://github.com/diegoami/borg-rs/pull/617).
+[Milestone 20](https://github.com/diegoami/borg-rs/milestone/20) is closed.
+These steps follow O21 in [Track O3](TRACK-O3.md). Step O4 in
+[the original Track O plan](TRACK-O.md#steps) covers loadout views.
 
-Start from `main` at `f62c149689ad93b575c00ab2ac4642910d6a359e`
+The proposal started from `main` at `f62c149689ad93b575c00ab2ac4642910d6a359e`
 ([#603](https://github.com/diegoami/borg-rs/pull/603)). The starting
-ratchet counts are 340 `fn_mut_state` and 339 `fn_ref_state` after named
-exceptions. The [generated inventory](track-o/mut-functions.md) counts 441
-functions taking `&mut BorgState`, of which 247 are decisions and their
-callees. Use the inventory to identify shared blockers. Measure the actual
-reductions per batch after the changes land.
+ratchet counts were 340 `fn_mut_state` and 339 `fn_ref_state` after named
+exceptions. At promotion they were 332 and 346. The
+[generated inventory](track-o/mut-functions.md) went from 441 to 433
+functions taking `&mut BorgState`. Decisions and their callees accounted
+for 247 of the starting functions and 239 at promotion.
 
-## Three review batches
+## Closeout
+
+| Batch | Merged review | Result |
+| --- | --- | --- |
+| O22 | [#607](https://github.com/diegoami/borg-rs/pull/607) | Restock and preparedness evaluate borrowed inputs and publish readiness and reasons at the existing call boundaries. |
+| O23 | [#611](https://github.com/diegoami/borg-rs/pull/611) | Selected checks record stair requests. The check runner applies the records before the next check, and callers keep immediate flow commits when a fallback reads their results. |
+| O24 | [#614](https://github.com/diegoami/borg-rs/pull/614) | Trial power scans the trial loadout, then publishes readiness and formatted reasons. Tests pin the inclusive depth limit and exact score bonus. |
+
+The promotion follow-up tests pin restock refusal ahead of a matching
+depth refusal and the power-dive guard's use of the leave-level check's
+up-stair request. All 16 jobs in the
+[integration gate](https://github.com/diegoami/borg-rs/actions/runs/51870067735)
+passed at `f8a78ad00117fee5be15420e943a8ee6c0dc6e8e`, including the vanilla
+and patched negative controls. The merge commit
+`7cc70526f7b5f26bfa38820e71097d0cbf91d9d4` has the same tree as that candidate.
+
+## Original review plan
 
 | Batch | Scope | What the review should establish |
 | --- | --- | --- |
@@ -75,3 +92,21 @@ in the same check. Keep those calls and their write-back in place.
   promotion PR with the receipts, parity reach, ratchet deltas, and remaining
   mutable boundaries. The owner chooses the reviewer and approves the merge
   into `main`.
+
+## Proposed follow-up
+
+Start with the sale hold shared by the leave-level, power-dive, and down-stair
+checks. [`legacy_sale_hold`](../borg-rs/src/borg_trip.rs) checks the depth,
+character level, and gold before calling
+[`borg_count_sell`](../borg-rs/src/borg_store_sell.rs). The count removes
+items in trials, recomputes notice and power, and restores live records.
+For example, the down-stair path reads light after the sale hold returns.
+The inventory loop also has a vanilla early return for a valuable unidentified
+item without another copy.
+
+First characterize the sell count and live records after a skipped gate,
+a completed count, and the vanilla early return. Include a down-stair
+fixture where the refreshed traits affect the next guard. With those
+fixtures in place, audit which inputs are read-only and which writes must
+remain visible at the call boundary. Use the frozen donor and the same
+parity gate for any resulting change.
