@@ -105,6 +105,7 @@ ENTRIES = (
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    "follow_kill_destination", "follow_kill_relocation",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -128,6 +129,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    "follow_kill_destination", "follow_kill_relocation",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -171,6 +173,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     # Short runs can finish without following a missing tracked monster.
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    "follow_kill_destination", "follow_kill_relocation",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
