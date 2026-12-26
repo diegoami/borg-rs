@@ -54,10 +54,15 @@ reaching home withdrawal and swap decisions.
 
 `monster_pursuit::follow` owns visibility and the first decisions for a
 missing tracked monster. The adapter supplies the old grid, senses and
-race flags. The typed rules keep the visibility short circuits, the
-patched-v19 underfoot exit, and the donor's single 100-way draw after the
-floor check and before checking whether the race can move.
-The historical full suite requires the visibility, decision and draw
-receipts in aggregate. The Rust tests compare visibility query order
-with the pinned C transcription and verify the floor, draw and race
-checks in sequence.
+race flags. Patched-v19 deletes the tracked monster underfoot before
+checking its visibility. The follow loop snapshots the kill record at
+entry, so its original position is also the position used by the
+stationary-monster check. C's `randint1(100)` becomes
+`randint0(100) + 1`, preserving the draw between the floor and race checks.
+
+The historical full suite requires all four follow receipts in aggregate.
+Visibility is counted for the original grid and each candidate grid
+checked during the neighbor scan. The other receipts count gates reached
+once per follow. The Rust tests compare decisions and query order with
+the pinned C transcriptions. The native fixture checks engine reads,
+coordinate order, tracked state and RNG consumption.

@@ -26,6 +26,8 @@ test-force-nested = []
 test-town-review = []
 # Test-only FFI for the native Track R recall and stair regression.
 test-recall-stairs = []
+# Test-only FFI for the native Track R monster follow regression.
+test-monster-follow = []
 
 [dependencies]
 libc = "0.2"

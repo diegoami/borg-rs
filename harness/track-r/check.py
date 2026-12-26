@@ -169,6 +169,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
+    # Short runs can finish without following a missing tracked monster.
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
     "equipment_spell_adjustments",
 })

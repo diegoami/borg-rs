@@ -2952,6 +2952,86 @@ pub fn borg_free_flow_kill(st: &mut BorgState) {
     st.kills.kills = Vec::new();
 }
 
+/// Exercise the follow adapter against the initialized native engine and cave.
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_monster_follow(st: &mut BorgState) {
+    const SLOT: usize = 1;
+    let race = (1..engine::r_max() - 1)
+        .map(|r| r as u16)
+        .find(|&r| {
+            !engine::race(r as usize).name.is_null()
+                && ![RF_INVISIBLE, RF_COLD_BLOOD, RF_EMPTY_MIND, RF_WEIRD_MIND, RF_NEVER_MOVE]
+                    .into_iter()
+                    .any(|flag| rf_has(r, flag))
+        })
+        .expect("fixture requires a visible, warm, mobile race with a mind");
+    st.kills.kills[SLOT].r_idx = race;
+    st.borg.trait_[BI_ESP as usize] = 0;
+    st.borg.trait_[BI_INFRA as usize] = 0;
+    let here = st.borg.c;
+    let sight = i32::from(engine::z_info().max_sight);
+    for (d, expected) in [(sight, true), (sight + 1, false)] {
+        let x = here.x + d;
+        st.cave.grid_mut(x, here.y).info = BORG_OKAY | BORG_VIEW | BORG_GLOW;
+        assert_eq!(borg_follow_kill_aux(st, SLOT, here.y, x), expected, "sight distance {d}");
+    }
+
+    let x = here.x + 4;
+    st.cave.grid_mut(x, here.y).info = BORG_OKAY | BORG_GLOW;
+    assert!(!borg_follow_kill_aux(st, SLOT, here.y, x), "glowing grid outside view");
+    st.cave.grid_mut(x, here.y).info = BORG_OKAY | BORG_VIEW;
+    for (range, expected) in [(3, false), (4, true)] {
+        st.borg.trait_[BI_INFRA as usize] = range;
+        assert_eq!(borg_follow_kill_aux(st, SLOT, here.y, x), expected, "infra range {range}");
+    }
+    st.cave.grid_mut(x, here.y).info = BORG_OKAY;
+    st.borg.trait_[BI_ESP as usize] = 1;
+    assert!(borg_follow_kill_aux(st, SLOT, here.y, x), "ESP without line of sight");
+    st.borg.trait_[BI_ESP as usize] = 0;
+    assert!(!borg_follow_kill_aux(st, SLOT, here.y, x), "ESP disabled");
+    st.borg.trait_[BI_INFRA as usize] = 0;
+
+    let saved_rng = engine::rand_state();
+    let seed = 655;
+    engine::set_rand_state(true, seed);
+    engine::randint0(100);
+    let after_one_draw = engine::rand_state();
+    let mut follow = |label, pos: loc, tracked, awake, draws, remains| {
+        // The transposed cell is out of view and not walkable.
+        let other = st.cave.grid_mut(pos.y, pos.x);
+        other.info = BORG_OKAY;
+        other.feat = FEAT_GRANITE as u8;
+        let old = st.cave.grid_mut(pos.x, pos.y);
+        old.info = BORG_OKAY | BORG_VIEW | BORG_GLOW;
+        old.feat = FEAT_FLOOR as u8;
+        old.kill = SLOT as u8;
+        st.kills.kills[SLOT] = BorgKill {
+            r_idx: if tracked { race } else { 0 },
+            pos,
+            awake,
+            ..BorgKill::BLANK
+        };
+        st.kills.cnt = 1;
+        engine::set_rand_state(true, seed);
+        borg_follow_kill(st, SLOT as i32);
+        let expected_rng = if draws { after_one_draw } else { (true, seed) };
+        assert_eq!(engine::rand_state(), expected_rng, "{label}: native RNG state");
+        assert_eq!(st.kills.kills[SLOT].r_idx != 0, remains, "{label}: tracked race");
+        st.cave.grid_mut(pos.x, pos.y).kill = 0;
+    };
+
+    let old = loc { x: here.x + 1, y: here.y };
+    follow("untracked slot", old, false, false, false, false);
+    follow("awake on visible floor", old, true, true, true, false);
+    follow("asleep on visible floor", old, true, false, true, true);
+    follow("asleep at transposed player grid", loc { x: here.y, y: here.x },
+           true, false, true, true);
+    follow("asleep in the player's column", loc { x: here.x, y: here.y + 1 },
+           true, false, true, true);
+    follow("patched-v19 underfoot", here, true, true, false, false);
+    engine::set_rand_state(saved_rng.0, saved_rng.1);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

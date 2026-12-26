@@ -3401,6 +3401,12 @@ pub extern "C" fn borg_rs_test_recall_caution() {
     enter(crate::borg_flow_stairs::test_recall_caution);
 }
 
+#[cfg(feature = "test-monster-follow")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_monster_follow() {
+    enter(crate::borg_flow_kill::test_monster_follow);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
