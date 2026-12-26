@@ -1430,7 +1430,8 @@ mod engine_free_tests {
     //! Selling on the test state (Track O2, O15): which item the Borg
     //! chooses to sell and to which shop, from a pack the tests fill, the
     //! trials leaving the Borg's records as they found them.
-    use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE};
+    use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+    use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE, BI_GOLD};
     use crate::state::BorgState;
     use crate::test_state::{carry, snapshot, think_before_dungeon, warrior_in_a_room};
     use crate::test_tables::{KIND_CLW, KIND_CSW, KIND_PHASE, SV_POTION_CLW, SV_SCROLL_PHASE, STORE_INVEN_MAX};
@@ -1514,5 +1515,52 @@ mod engine_free_tests {
         st.store.shops[ALCHEMIST as usize].ware[last].iqty = 1;
         snapshot(&mut st);
         assert!(!sell_useless(&mut st));
+    }
+
+    #[test]
+    fn sale_hold_refreshes_the_restored_pack_only_when_the_gold_gate_allows_it() {
+        for (stacks, gold, held) in [(12, 24_999, false), (13, 24_999, true), (13, 25_000, false)] {
+            let mut st = warrior(false);
+            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+            for slot in 0..stacks {
+                carry(&mut st, slot, KIND_CLW, 10, "Cure Light Wounds");
+                st.items.items[slot].value = 1000;
+            }
+            snapshot(&mut st);
+            think_before_dungeon(&mut st);
+            let expected_clw = st.borg.tr(BI_ACLW);
+            assert_eq!(expected_clw, stacks as i32 * 10);
+            st.borg.trait_[BI_ACLW as usize] = 1;
+            st.borg.trait_[BI_GOLD as usize] = gold;
+            let power = st.borg.power;
+
+            assert_eq!(crate::borg_trip::legacy_sale_hold(&mut st), held, "stacks={stacks}, gold={gold}");
+            assert_eq!(st.borg.tr(BI_ACLW), if gold == 25_000 { 1 } else { expected_clw });
+            assert!(st.items.items[..stacks].iter().all(|item| item.iqty == 10));
+            assert_eq!(st.borg.power, power);
+        }
+    }
+
+    #[test]
+    fn sell_count_preserves_the_vanilla_return_with_the_last_trials_traits() {
+        let mut st = warrior(false);
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        // The known stack runs a trial first. Stock Angband then returns
+        // zero at the unidentified singleton without a restoring notice.
+        carry(&mut st, 0, KIND_CLW, 3, "Cure Light Wounds");
+        st.items.items[0].value = 1000;
+        carry(&mut st, 1, KIND_PHASE, 1, "an unidentified scroll");
+        st.items.items[1].value = 1000;
+        st.items.items[1].ident = false;
+        st.items.items[1].needs_ident = true;
+        snapshot(&mut st);
+        think_before_dungeon(&mut st);
+        assert_eq!(st.borg.tr(BI_ACLW), 3);
+
+        let vanilla = cfg!(feature = "vanilla-angband");
+        assert_eq!(super::borg_count_sell(&mut st), if vanilla { 0 } else { 1 });
+        assert_eq!(st.items.items[0].iqty, 3);
+        assert_eq!(st.items.items[1].iqty, 1);
+        assert_eq!(st.borg.tr(BI_ACLW), if vanilla { 0 } else { 3 });
     }
 }

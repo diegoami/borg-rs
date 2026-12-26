@@ -452,7 +452,10 @@ mod tests {
 
         let flow_goal = |st: &BorgState| (st.borg.goal.type_0, st.borg.goal.g, st.borg.goal.rising);
         let down_stair = loc { x: 51, y: 30 };
-        for case in ["eligible", "unprepared", "weak", "hungry", "low food", "sale hold", "dark", "recalling"] {
+        for case in [
+            "eligible", "unprepared", "weak", "hungry", "low food", "sale hold",
+            "sale refresh restores light", "sale refresh clears light", "dark", "recalling",
+        ] {
             let mut immediate = None;
             for mode in [StairFlowCommit::Immediate, StairFlowCommit::AtCheckEnd] {
                 let mut st = crate::test_state::warrior_in_a_room();
@@ -471,7 +474,7 @@ mod tests {
                 st.borg.trait_[BI_FOOD as usize] = 3;
                 // Keep inventory trials from recomputing the fixture's traits
                 // unless this case is testing the sale hold itself.
-                if case != "sale hold" {
+                if !case.starts_with("sale ") {
                     st.borg.trait_[BI_GOLD as usize] = 25_000;
                 }
                 match case {
@@ -489,13 +492,32 @@ mod tests {
                         // The sale trial recomputes food from the pack.
                         st.borg.trait_[BI_FOOD as usize] = 3;
                     }
+                    "sale refresh restores light" | "sale refresh clears light" => {
+                        use crate::test_tables::{KIND_CLW, SV_POTION_CLW};
+
+                        st.item_val.sv_potion_cure_light = i32::from(SV_POTION_CLW);
+                        crate::test_state::carry(&mut st, 0, KIND_CLW, 3, "Cure Light Wounds");
+                        st.items.items[0].value = 1000;
+                        if case == "sale refresh clears light" {
+                            let light = crate::borg_item::inven_wield() as usize + 5;
+                            st.items.items[light] = crate::borg_item::blank_item();
+                        }
+                        crate::test_state::snapshot(&mut st);
+                        crate::test_state::think_before_dungeon(&mut st);
+                        let lit = case == "sale refresh restores light";
+                        assert_eq!(st.borg.tr(BI_LIGHT) > 0, lit, "{case}");
+                        // The sale count returns below the hold threshold. Its
+                        // restoring notice still changes the following light guard.
+                        st.borg.trait_[BI_LIGHT as usize] = if lit { 0 } else { 2 };
+                        st.borg.trait_[BI_FOOD as usize] = 3;
+                    }
                     "dark" => st.borg.trait_[BI_LIGHT as usize] = 0,
                     "recalling" => st.borg.goal.recalling = 1,
                     _ => {}
                 }
 
                 let mut rng = QuickRng { value: 0 };
-                let expected = case == "eligible";
+                let expected = matches!(case, "eligible" | "sale refresh restores light");
                 let notes = st.log.pending().len();
                 let costs_before = st.flow.data_flow.clone();
                 let goal_before = flow_goal(&st);
@@ -505,6 +527,10 @@ mod tests {
                     borg_flow_stair_more(&mut st, GOAL_FLEE, false, false, mode, &mut rng),
                     expected, "{case}",
                 );
+                if case.starts_with("sale refresh") {
+                    assert_eq!(st.borg.tr(BI_LIGHT) > 0, expected, "{case}");
+                    assert_eq!(st.items.items[0].iqty, 3, "{case}");
+                }
                 if !expected {
                     assert!(st.cmds.records().is_empty(), "{case}");
                     assert!(st.cmds.recorded().is_empty(), "{case}");
