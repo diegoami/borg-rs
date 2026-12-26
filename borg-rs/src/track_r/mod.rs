@@ -150,6 +150,7 @@ pub(crate) mod swap_item_flags;
 pub(crate) mod store_buy_eligibility;
 pub(crate) mod store_sell_eligibility;
 pub(crate) mod store_stacking;
+pub(crate) mod home_trade;
 #[cfg(test)]
 mod store_eligibility_donor;
 
@@ -542,6 +543,9 @@ enum Entry {
     StoreSellEligibility,
     StoreStackCompatible,
     StoreDuplicateHolding,
+    HomeGrabRoom,
+    HomeExistingSwapSlot,
+    HomeDepositCandidate,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -932,6 +936,9 @@ const ENTRIES: &[Entry] = &[
     Entry::StoreSellEligibility,
     Entry::StoreStackCompatible,
     Entry::StoreDuplicateHolding,
+    Entry::HomeGrabRoom,
+    Entry::HomeExistingSwapSlot,
+    Entry::HomeDepositCandidate,
 ];
 
 impl Entry {
@@ -1324,6 +1331,9 @@ impl Entry {
             Self::StoreSellEligibility => "store_sell_eligibility",
             Self::StoreStackCompatible => "store_stack_compatible",
             Self::StoreDuplicateHolding => "store_duplicate_holding",
+            Self::HomeGrabRoom => "home_grab_room",
+            Self::HomeExistingSwapSlot => "home_existing_swap_slot",
+            Self::HomeDepositCandidate => "home_deposit_candidate",
         }
     }
 }
@@ -3275,6 +3285,25 @@ pub(crate) fn equipment_spell_adjustments(
 ) -> equipment_attributes::SpellAdjustments {
     decide(Entry::EquipmentSpellAdjustments, || {
         equipment_attributes::spell_adjustments(index, level, spell_first)
+    })
+}
+
+pub(crate) fn home_grab_room(hole: i32, pack_slots: impl FnOnce() -> i32) -> bool {
+    decide(Entry::HomeGrabRoom, || home_trade::grab_has_room(hole, pack_slots))
+}
+
+pub(crate) fn home_existing_swap_slot(slot: i32, power: i32) -> Option<i32> {
+    decide(Entry::HomeExistingSwapSlot, || home_trade::existing_swap_slot(slot, power))
+}
+
+pub(crate) fn home_deposit_candidate(
+    item: &crate::borg_headers::borg_item_h::borg_item,
+    is_swap: impl FnOnce() -> bool,
+    randarts: impl FnOnce() -> bool,
+    purchases: impl Iterator<Item = crate::borg_store_buy::BoughtItem>,
+) -> bool {
+    decide(Entry::HomeDepositCandidate, || {
+        home_trade::deposit_candidate(item, is_swap, randarts, purchases)
     })
 }
 

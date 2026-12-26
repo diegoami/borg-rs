@@ -1052,17 +1052,15 @@ pub fn borg_think_shop_grab_interesting(st: &mut BorgState) -> bool {
 /// Step 6 -- take "useless" things from the home (to be sold)
 /// (`borg_think_home_grab_useless`).
 pub fn borg_think_home_grab_useless(st: &mut BorgState) -> bool {
+    use crate::track_r::home_trade::{grab_candidate, BestWare};
+
     let home = BORG_HOME as i32;
-    let mut b_n: i32 = -1;
     // this keeps its value from one ware to the next, as in C
     let mut charge_each: i32 = 0;
     let hole = borg_first_empty_inventory_slot(st);
 
     /* Require two empty slots */
-    if hole == -1 {
-        return false;
-    }
-    if hole + 1 >= pack_slots(st) {
+    if !track_r::home_grab_room(hole, || pack_slots(st)) {
         return false;
     }
 
@@ -1070,27 +1068,13 @@ pub fn borg_think_home_grab_useless(st: &mut BorgState) -> bool {
     borg_notice_home(st, None, false);
 
     /* Evaluate the home */
-    let mut b_s: i32 = borg_power_home(st);
+    let mut best = BestWare::new(borg_power_home(st));
 
     /* Scan the home */
     for n in 0..store_inven_max() {
-        /* Skip empty items */
-        if ware(st, home, n).iqty == 0 {
-            continue;
-        }
-
-        /* skip stuff if we sold bought it */
-        let mut skip_it = false;
-        let mut p = 0;
-        while p < st.store_sell.sold_item_num {
-            let (s_tval, s_sval, s_store) = crate::borg_store_sell::sold_item(st, p as usize);
-            let w = ware(st, home, n);
-            if s_tval == i32::from(w.tval) && s_sval == i32::from(w.sval) && s_store == home {
-                skip_it = true;
-            }
-            p += 1;
-        }
-        if skip_it {
+        let sales = (0..st.store_sell.sold_item_num)
+            .map(|p| crate::borg_store_sell::sold_item(st, p as usize));
+        if !grab_candidate(ware(st, home, n), sales) {
             continue;
         }
 
@@ -1121,14 +1105,7 @@ pub fn borg_think_home_grab_useless(st: &mut BorgState) -> bool {
         /* Restore shop item */
         restore_ware(st, home, n);
 
-        /* Ignore "bad" sales */
-        if s < b_s {
-            continue;
-        }
-
-        /* Maintain the "best" */
-        b_n = n;
-        b_s = s;
+        best.consider_grab(n, s);
     }
 
     /* Examine the home */
@@ -1138,12 +1115,12 @@ pub fn borg_think_home_grab_useless(st: &mut BorgState) -> bool {
     borg_power_home(st);
 
     /* Stockpile */
-    if b_n >= 0 {
+    if let Some(ware) = best.grab_ware() {
         /* Visit the home */
         st.borg.goal.shop = BORG_HOME as i16;
 
         /* Grab that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.ware = ware as i16;
 
         /* Success */
         return true;
@@ -1191,11 +1168,9 @@ fn swap_value(st: &mut BorgState, which: Swap) -> i32 {
 /// `borg_think_home_buy_swap_armour`, two C copies that differ only in
 /// the swap they read and in the weapon test (same order of steps).
 fn home_buy_swap(st: &mut BorgState, which: Swap) -> bool {
-    let home = BORG_HOME as i32;
-    let mut b_n: i32 = -1;
-    // keeps its value from one ware to the next, as in C
-    let mut p: i32 = 0;
+    use crate::track_r::home_trade::{swap_candidate, BestWare};
 
+    let home = BORG_HOME as i32;
     let mut fix = false;
 
     /* save the current values */
@@ -1205,15 +1180,15 @@ fn home_buy_swap(st: &mut BorgState, which: Swap) -> bool {
         Swap::Armour => (old.2, old.3),
     };
 
-    let hole = if swap <= 0 || value <= 0 {
+    let hole = if let Some(slot) = track_r::home_existing_swap_slot(swap, value) {
+        slot
+    } else {
         let h = borg_first_empty_inventory_slot(st);
         match which {
             Swap::Weapon => st.trait_swap.weapon_swap_value = -1,
             Swap::Armour => st.trait_swap.armour_swap_value = -1,
         }
         h
-    } else {
-        swap - 1
     };
     if hole == -1 {
         // C returns without restoring the value (docs/c-bugs.md)
@@ -1221,59 +1196,23 @@ fn home_buy_swap(st: &mut BorgState, which: Swap) -> bool {
     }
 
     /* Extract the "power" */
-    let mut b_p: i32 = swap_value(st, which);
+    let mut best = BestWare::new(swap_value(st, which));
 
     /* Scan the home */
     for n in 0..store_inven_max() {
-        /* Skip empty items */
-        if ware(st, home, n).iqty == 0 {
+        let item = ware(st, home, n);
+        if !swap_candidate(item.iqty, || {
+            which != Swap::Weapon || borg_wield_slot(item) == inven_wield()
+        }) {
             continue;
         }
 
-        if which == Swap::Weapon {
-            /* Obtain "slot" make sure its a weapon */
-            let slot = borg_wield_slot(ware(st, home, n));
-            if slot != inven_wield() {
-                continue;
-            }
-        }
-
-        /* Remove one item from shop */
-        let w = ware_mut(st, home, n);
-        w.iqty = w.iqty.wrapping_sub(1);
-
-        /* Consider new equipment (the weapon copy tests
-         * `slot == INVEN_WIELD` again: always true here) */
-
-        /* Move new item into inventory */
-        item_from_safe_ware(st, hole, home, n);
-
-        /* Only a single item */
-        item_mut(st, hole).iqty = 1;
-
-        /* Fix later */
+        let power = measure_home_swap_trial(st, hole, n, |st| {
+            crate::borg_trait::borg_notice(st, true);
+            swap_value(st, which)
+        });
         fix = true;
-
-        /* Examine the inventory and swap value*/
-        crate::borg_trait::borg_notice(st, true);
-
-        /* Evaluate the new equipment */
-        p = swap_value(st, which);
-
-        /* Restore hole (the current swap, if the trial used its slot) */
-        item_from_safe(st, hole, hole);
-
-        /* Restore shop item */
-        restore_ware(st, home, n);
-
-        /* Ignore "silly" purchases */
-        if p <= b_p {
-            continue;
-        }
-
-        /* Save the item and value */
-        b_n = n;
-        b_p = p;
+        best.consider_swap(n, power);
     }
 
     /* Examine the inventory */
@@ -1282,12 +1221,12 @@ fn home_buy_swap(st: &mut BorgState, which: Swap) -> bool {
     }
 
     /* Buy something */
-    if (b_n >= 0) && (b_p > swap_value(st, which)) {
+    if let Some(ware) = best.swap_ware(|| swap_value(st, which)) {
         /* Go to the home */
         st.borg.goal.shop = BORG_HOME as i16;
 
         /* Buy that item */
-        st.borg.goal.ware = b_n as i16;
+        st.borg.goal.ware = ware as i16;
 
         /* Restore the values */
         set_swaps(st, old);
@@ -1301,6 +1240,26 @@ fn home_buy_swap(st: &mut BorgState, which: Swap) -> bool {
 
     /* Nope */
     false
+}
+
+/// Temporarily put one home ware in the pack and restore both slots in donor order.
+fn measure_home_swap_trial(
+    st: &mut BorgState,
+    hole: i32,
+    ware_index: i32,
+    measure: impl FnOnce(&mut BorgState) -> i32,
+) -> i32 {
+    let home = BORG_HOME as i32;
+    let ware = ware_mut(st, home, ware_index);
+    ware.iqty = ware.iqty.wrapping_sub(1);
+    item_from_safe_ware(st, hole, home, ware_index);
+    item_mut(st, hole).iqty = 1;
+
+    let power = measure(st);
+
+    item_from_safe(st, hole, hole);
+    restore_ware(st, home, ware_index);
+    power
 }
 
 /// Step 7A -- buy "useful" weapons from the home (to be used as a swap)
@@ -1543,6 +1502,34 @@ mod tests {
         st.borg.goal.ware = 0;
         assert!(!good_buy_with(&mut st, 0, 3, &queries));
         assert_eq!(st.borg.goal.ware, 1);
+    }
+
+    #[test]
+    fn home_swap_trial_restores_pack_and_ware_after_notice() {
+        use crate::borg_item::blank_item;
+        use crate::borg_store::BorgShop;
+
+        let mut st = BorgState::default();
+        let home = BORG_HOME as i32;
+        let old = borg_item { kind: 7, iqty: 1, ..blank_item() };
+        let weapon = borg_item { kind: 8, iqty: 3, ..blank_item() };
+        st.items.items = vec![old; 4];
+        st.items.safe_items = st.items.items.clone();
+        st.store.shops.resize_with(BORG_HOME + 1, BorgShop::default);
+        st.store.safe_shops.resize_with(BORG_HOME + 1, BorgShop::default);
+        st.store.shops[BORG_HOME].ware = vec![old, weapon];
+        st.store.safe_shops[BORG_HOME].ware = vec![old, weapon];
+
+        let power = measure_home_swap_trial(&mut st, 2, 1, |trial| {
+            assert_eq!(trial.items.items[2].kind, 8);
+            assert_eq!(trial.items.items[2].iqty, 1);
+            assert_eq!(trial.items.items[1].kind, 7);
+            assert_eq!(ware(trial, home, 1).iqty, 2);
+            42
+        });
+        assert_eq!(power, 42);
+        assert!(st.items.items[2] == old);
+        assert!(*ware(&st, home, 1) == weapon);
     }
 
     #[test]
