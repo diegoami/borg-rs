@@ -57,12 +57,9 @@ fn rest(st: &mut BorgState, c: u8) {
 
 /// `borg_items[borg_slot(TV_ROD, sval)].pval == 0`: the rod is charging.
 ///
-/// Like C, this assumes the slot exists (the caller has checked
-/// `borg.has[kind]`); a missing rod would index `borg_items[-1]` in C and
-/// panics here.
-fn rod_charging(st: &mut BorgState, sval: i32) -> bool {
+pub(crate) fn rod_charging(st: &mut BorgState, sval: i32) -> bool {
     let slot = borg_slot(st, TV_ROD as i32, sval);
-    st.items.items[slot as usize].pval == 0
+    slot >= 0 && st.items.items[slot as usize].pval == 0
 }
 
 /// Attempt to recover from damage and such after a battle.

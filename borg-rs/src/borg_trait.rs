@@ -717,6 +717,19 @@ fn cursed_nonartifact(item: &borg_item) -> bool {
     item.cursed
 }
 
+fn notice_stat_curses(t: &mut Traits<'_>, item: &borg_item) {
+    for (curse, trait_id) in [
+        (BORG_CURSE_DULLNESS, BI_CRSDULL),
+        (BORG_CURSE_SICKLINESS, BI_CRSSICK),
+        (BORG_CURSE_WEAKNESS, BI_CRSWEAK),
+        (BORG_CURSE_CLUMSINESS, BI_CRSCLUM),
+    ] {
+        if item.curses[curse as usize] {
+            t[trait_id] = 1;
+        }
+    }
+}
+
 /// The skill of the race plus the class (`rb_ptr->r_skills[s] +
 /// cb_ptr->c_skills[s]`).
 fn base_skill(s: u32) -> i32 {
@@ -938,6 +951,10 @@ fn borg_notice_equipment(st: &mut BorgState) {
             }
         }
 
+        if !cfg!(feature = "vanilla-angband") {
+            notice_stat_curses(&mut t, item);
+        }
+
         /* skip cursed non-artifacts */
         if cursed_nonartifact(item) {
             continue;
@@ -1085,11 +1102,8 @@ fn borg_notice_equipment(st: &mut BorgState) {
         if c(BORG_CURSE_TELEPORTATION) {
             t[BI_CRSTELE] = 1;
         }
-        if c(BORG_CURSE_DULLNESS) {
-            t[BI_CRSDULL] = 1;
-        }
-        if c(BORG_CURSE_SICKLINESS) {
-            t[BI_CRSSICK] = 1;
+        if cfg!(feature = "vanilla-angband") {
+            notice_stat_curses(&mut t, item);
         }
         if c(BORG_CURSE_ENVELOPING) {
             t[BI_CRSENVELOPING] = 1;
@@ -1097,12 +1111,6 @@ fn borg_notice_equipment(st: &mut BorgState) {
         if c(BORG_CURSE_IRRITATION) {
             t[BI_CRSAGRV] = 1;
             t[BI_CRSIRRITATION] = 1;
-        }
-        if c(BORG_CURSE_WEAKNESS) {
-            t[BI_CRSWEAK] = 1;
-        }
-        if c(BORG_CURSE_CLUMSINESS) {
-            t[BI_CRSCLUM] = 1;
         }
         if c(BORG_CURSE_SLOWNESS) {
             t[BI_CRSSLOW] = 1;
@@ -1305,6 +1313,7 @@ fn borg_notice_equipment(st: &mut BorgState) {
         t[BI_TODAM] += i32::from(item.to_d);
     }
 
+    st.light.equipment_strength = st.borg.tr(BI_LIGHT);
     {
         let mut t = tr(st);
 
@@ -1317,20 +1326,19 @@ fn borg_notice_equipment(st: &mut BorgState) {
             t[BI_CRSAGRV] = 1;
             t[BI_ARMOR] -= 50;
         }
-        if t[BI_CRSDULL] != 0 {
-            t[BI_CINT] -= 5;
-            t[BI_CWIS] -= 5;
-        }
-        if t[BI_CRSSICK] != 0 {
-            t[BI_CSTR] -= 5;
-            t[BI_CDEX] -= 5;
-            t[BI_CCON] -= 5;
-        }
-        if t[BI_CRSWEAK] != 0 {
-            t[BI_CSTR] -= 10;
-        }
-        if t[BI_CRSCLUM] != 0 {
-            t[BI_CDEX] -= 10;
+        // The equipment adjustments feed the effective-stat calculation.
+        let base = if cfg!(feature = "vanilla-angband") { BI_CSTR } else { BI_ASTR };
+        for (curse, penalty, stats) in [
+            (BI_CRSDULL, 5, &[STAT_INT, STAT_WIS][..]),
+            (BI_CRSSICK, 5, &[STAT_STR, STAT_DEX, STAT_CON][..]),
+            (BI_CRSWEAK, 10, &[STAT_STR][..]),
+            (BI_CRSCLUM, 10, &[STAT_DEX][..]),
+        ] {
+            if t[curse] != 0 {
+                for &stat in stats {
+                    t[base + stat] -= penalty;
+                }
+            }
         }
         if t[BI_CRSSLOW] != 0 {
             t[BI_SPEED] -= 5;
@@ -2763,22 +2771,12 @@ pub fn borg_notice_player(st: &mut BorgState) {
             b.temp.fast = fast();
         }
     } else {
-        /* each speed effect has its own flag (patched-borg-c 0154) */
-        if !b.temp.fast && timed(TMD_FAST) != 0 {
-            b.temp.fast = true;
-        }
-        if !b.temp.sprint && timed(TMD_SPRINT) != 0 {
-            b.temp.sprint = true;
-        }
-        if !b.temp.terror && timed(TMD_TERROR) != 0 {
-            b.temp.terror = true;
-        }
-        if !b.temp.stone_skin && timed(TMD_STONESKIN) != 0 {
-            b.temp.stone_skin = true;
-        }
-        if !b.temp.slow && timed(TMD_SLOW) != 0 {
-            b.temp.slow = true;
-        }
+        // Keep the five flags in sync even if an expiration message was missed.
+        b.temp.fast = timed(TMD_FAST) != 0;
+        b.temp.sprint = timed(TMD_SPRINT) != 0;
+        b.temp.terror = timed(TMD_TERROR) != 0;
+        b.temp.stone_skin = timed(TMD_STONESKIN) != 0;
+        b.temp.slow = timed(TMD_SLOW) != 0;
     }
     b.temp.res_acid = timed(TMD_OPP_ACID) != 0;
     b.temp.res_elec = timed(TMD_OPP_ELEC) != 0;

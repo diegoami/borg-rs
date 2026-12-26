@@ -1,0 +1,111 @@
+suite	case	before	after	before observation	after observation
+messages-speed	spider	FAIL	PASS	game said "The cave spider is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave spider bites you.", Borg queued "QUAKE:Somebody" | game said "The cave spider dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave spider is no longer stunned.", Borg queued "PAIN:The cave spider" | game said "The cave spider bites you.", Borg queued "HIT_BY:The cave spider" | game said "The cave spider dies.", Borg queued "DIED:The cave spider"
+messages-speed	lizard	FAIL	PASS	game said "The cave lizard is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave lizard bites you.", Borg queued "QUAKE:Somebody" | game said "The cave lizard dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave lizard is no longer stunned.", Borg queued "PAIN:The cave lizard" | game said "The cave lizard bites you.", Borg queued "HIT_BY:The cave lizard" | game said "The cave lizard dies.", Borg queued "DIED:The cave lizard"
+messages-speed	orc	FAIL	PASS	game said "The cave orc is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave orc hits you.", Borg queued "QUAKE:Somebody" | game said "The cave orc dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave orc is no longer stunned.", Borg queued "PAIN:The cave orc" | game said "The cave orc hits you.", Borg queued "HIT_BY:The cave orc" | game said "The cave orc dies.", Borg queued "DIED:The cave orc"
+messages-speed	bear	FAIL	PASS	game said "The cave bear is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave bear bites you.", Borg queued "QUAKE:Somebody" | game said "The cave bear dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave bear is no longer stunned.", Borg queued "PAIN:The cave bear" | game said "The cave bear bites you.", Borg queued "HIT_BY:The cave bear" | game said "The cave bear dies.", Borg queued "DIED:The cave bear"
+messages-speed	ogre	FAIL	PASS	game said "The cave ogre is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave ogre hits you.", Borg queued "QUAKE:Somebody" | game said "The cave ogre dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave ogre is no longer stunned.", Borg queued "PAIN:The cave ogre" | game said "The cave ogre hits you.", Borg queued "HIT_BY:The cave ogre" | game said "The cave ogre dies.", Borg queued "DIED:The cave ogre"
+messages-speed	troll	FAIL	PASS	game said "The cave troll is no longer stunned.", Borg queued "QUAKE:Somebody" | game said "The cave troll bites you.", Borg queued "QUAKE:Somebody" | game said "The cave troll dies.", Borg queued "QUAKE:Somebody" | rust-carry-v19:1137: requirement 'cave_messages()' failed	game said "The cave troll is no longer stunned.", Borg queued "PAIN:The cave troll" | game said "The cave troll bites you.", Borg queued "HIT_BY:The cave troll" | game said "The cave troll dies.", Borg queued "DIED:The cave troll"
+messages-speed	wolf	PASS	PASS	game said "The wolf is no longer stunned.", Borg queued "PAIN:The wolf" | game said "The wolf bites you.", Borg queued "HIT_BY:The wolf" | game said "The wolf dies.", Borg queued "DIED:The wolf"	same
+messages-speed	quake	PASS	PASS	game said "The cave ceiling collapses on you!", Borg queued "QUAKE:Somebody" | game said "The cave floor twists in an unnatural way!", Borg queued "QUAKE:Somebody" | game said "The cave quakes!", Borg queued "QUAKE:Somebody"	same
+messages-speed	speed-fast	FAIL	PASS	while active game=120 borg=120; later game=110 borg=120 | rust-carry-v19:1135: requirement 'speed_flags()' failed	while active game=120 borg=120; later game=110 borg=110
+messages-speed	speed-sprint	FAIL	PASS	while active game=120 borg=120; later game=110 borg=120 | rust-carry-v19:1135: requirement 'speed_flags()' failed	while active game=120 borg=120; later game=110 borg=110
+messages-speed	speed-terror	FAIL	PASS	while active game=120 borg=120; later game=110 borg=120 | rust-carry-v19:1135: requirement 'speed_flags()' failed	while active game=120 borg=120; later game=110 borg=110
+messages-speed	speed-stone	FAIL	PASS	while active game=105 borg=105; later game=110 borg=105 | rust-carry-v19:1135: requirement 'speed_flags()' failed	while active game=105 borg=105; later game=110 borg=110
+messages-speed	speed-slow	FAIL	PASS	while active game=100 borg=100; later game=110 borg=100 | rust-carry-v19:1135: requirement 'speed_flags()' failed	while active game=100 borg=100; later game=110 borg=110
+messages-speed	speed-lasting	PASS	PASS	while active game=120 borg=120; later game=120 borg=120	same
+messages-speed	speed-message	PASS	PASS	game said "You feel yourself slow down.", Borg queued "" | while active game=120 borg=120; later game=110 borg=110	same
+phase-door	phase-poor	FAIL	PASS	first routine=1; Phase Door attempts=23; leaving=0 | rust-carry-v19:1119: requirement 'phase_twitch()' failed	first routine=0; Phase Door attempts=23; leaving=0
+phase-door	phase-rich	PASS	PASS	first routine=1; Phase Door attempts=23; leaving=0	same
+phase-door	phase-low	FAIL	PASS	first routine=0; Phase Door attempts=23; leaving=0 | rust-carry-v19:1119: requirement 'phase_twitch()' failed	first routine=0; Phase Door attempts=23; leaving=1
+phase-door	phase-grown	PASS	PASS	first routine=0; Phase Door attempts=23; leaving=0	same
+crush-own-grid	crush-ranged-band	FAIL	PASS	tracked HP=111, injury=30 | choice=109 cast Crush=1 monster alive=1 | rust-carry-v19:1131: requirement 'crush_choice()' failed	tracked HP=111, injury=30 | choice=0 cast Crush=0 monster alive=1
+crush-own-grid	crush-melee-band	FAIL	PASS	tracked HP=132, injury=50 | choice=109 cast Crush=1 monster alive=1 | rust-carry-v19:1131: requirement 'crush_choice()' failed	tracked HP=132, injury=50 | choice=43 cast Crush=0 monster alive=1
+crush-own-grid	crush-melee-late	FAIL	PASS	tracked HP=106, injury=60 | choice=109 cast Crush=1 monster alive=0 | rust-carry-v19:1131: requirement 'crush_choice()' failed	tracked HP=106, injury=60 | choice=43 cast Crush=0 monster alive=1
+crush-own-grid	crush-melee-below	PASS	PASS	tracked HP=79, injury=70 | choice=109 cast Crush=1 monster alive=0	same
+crush-own-grid	crush-ranged-below	PASS	PASS	tracked HP=79, injury=50 | choice=109 cast Crush=1 monster alive=0	same
+crush-own-grid	crush-ranged-full	PASS	PASS	tracked HP=159, injury=0 | choice=0 cast Crush=0 monster alive=1	same
+crush-own-grid	crush-melee-full	PASS	PASS	tracked HP=265, injury=0 | choice=43 cast Crush=0 monster alive=1	same
+crush-own-grid	own-under	FAIL	PASS	still remembered=1 | rust-carry-v19:1127: requirement 'own_grid()' failed	still remembered=0
+crush-own-grid	own-elsewhere	PASS	PASS	still remembered=1	same
+crush-own-grid	own-visible	PASS	PASS	still remembered=0	same
+monster-speed	monster-hasted-new	FAIL	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=120 tracked=110 | rust-carry-v19:1123: requirement 'monster_speed_check()' failed	tracked speed=120, danger at monster=400 | base=110 engine net=120 tracked=120
+monster-speed	monster-hasted-refresh	FAIL	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=120 tracked=110 | rust-carry-v19:1123: requirement 'monster_speed_check()' failed	tracked speed=120, danger at monster=400 | base=110 engine net=120 tracked=120
+monster-speed	monster-slowed	FAIL	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=106 tracked=110 | rust-carry-v19:1123: requirement 'monster_speed_check()' failed	tracked speed=106, danger at monster=200 | base=110 engine net=106 tracked=106
+monster-speed	monster-offscreen	FAIL	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=120 tracked=110 | rust-carry-v19:1123: requirement 'monster_speed_check()' failed	tracked speed=120, danger at monster=400 | base=110 engine net=120 tracked=120
+monster-speed	monster-plain	PASS	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=110 tracked=110	same
+monster-speed	monster-expired	PASS	PASS	tracked speed=110, danger at monster=200 | base=110 engine net=110 tracked=110	same
+light	beam-rubble	FAIL	PASS	used=10 expected=0 | rust-carry-v19:1111: requirement 'lighting()' failed	used=0 expected=0
+light	beam-open	PASS	PASS	used=1 expected=1	same
+light	beam-wall	PASS	PASS	used=1 expected=1	same
+light	room-lit	FAIL	PASS	used=10 expected=0 | rust-carry-v19:1111: requirement 'lighting()' failed	used=0 expected=0
+light	room-dark	FAIL	PASS	used=10 expected=1 | rust-carry-v19:1111: requirement 'lighting()' failed	used=1 expected=1
+light	room-corridor	PASS	PASS	used=0 expected=0	same
+light	lantern-torchpref	FAIL	PASS	need=1 action=119 item=102 | wielding & Lantern~, fuel 0 | rust-carry-v19:1115: requirement 'lantern_choice()' failed	need=1 action=119 item=101 | wielding & Wooden Torch~, fuel 4000
+light	lantern-no-oil	FAIL	PASS	need=1 action=119 item=101 | rust-carry-v19:1115: requirement 'lantern_choice()' failed	need=2 action=0 item=0
+light	lantern-fueled	PASS	PASS	need=1 action=119 item=102 | wielding & Lantern~, fuel 3000	same
+light	lantern-oil	PASS	PASS	need=1 action=119 item=102 | wielding & Lantern~, fuel 0 | refuel key=70	same
+light	lantern-torchonly	PASS	PASS	need=1 action=119 item=101 | wielding & Wooden Torch~, fuel 4000	same
+rubble	rubble-view	FAIL	PASS	grids=12000 Borg-only=2928 engine-only=0 | rust-carry-v19:1107: requirement 'prefix(mode, "rubble-danger") ? rubble_danger() : rubble_fields()' failed	grids=12000 Borg-only=638 engine-only=25
+rubble	rubble-project	FAIL	PASS	grids=12000 Borg-only=2389 engine-only=0 | rust-carry-v19:1107: requirement 'prefix(mode, "rubble-danger") ? rubble_danger() : rubble_fields()' failed	grids=12000 Borg-only=0 engine-only=0
+rubble	rubble-view-floor	PASS	PASS	grids=12000 Borg-only=0 engine-only=0	same
+rubble	rubble-view-wall	PASS	PASS	grids=12000 Borg-only=638 engine-only=25	same
+rubble	rubble-project-floor	PASS	PASS	grids=12000 Borg-only=0 engine-only=0	same
+rubble	rubble-project-wall	PASS	PASS	grids=11348 Borg-only=0 engine-only=0	same
+rubble	rubble-danger	FAIL	PASS	rubble=6 granite=0 floor=6 engine can shoot=0 | rust-carry-v19:1107: requirement 'prefix(mode, "rubble-danger") ? rubble_danger() : rubble_fields()' failed	rubble=0 granite=0 floor=6 engine can shoot=0
+rubble	rubble-dangerat	PASS	PASS	rubble=6 granite=-1 floor=6 engine can shoot=1	same
+reactions	rest-adjacent	FAIL	PASS	danger=49 | first key=44 rested=1 | rust-carry-v19:1095: requirement 'corridor_rest()' failed	danger=49 | first key=0 rested=0
+reactions	rest-distant	PASS	PASS	danger=0 | first key=44 rested=1	same
+reactions	rest-asleep	PASS	PASS	danger=37 | first key=44 rested=1	same
+reactions	group-die	FAIL	PASS	game said "3 wolves die.", deaths=0, ghost=3, remaining=0 | rust-carry-v19:1099: requirement 'group_messages()' failed	game said "3 wolves die.", deaths=3, ghost=0, remaining=0
+reactions	group-dark	FAIL	PASS	game said "3 wolves die.", deaths=0, ghost=3, remaining=3 | rust-carry-v19:1099: requirement 'group_messages()' failed	game said "3 wolves die.", deaths=3, ghost=0, remaining=0
+reactions	group-derived	FAIL	PASS	game said "3 brown molds die.", deaths=0, ghost=3, remaining=3 | rust-carry-v19:1099: requirement 'group_messages()' failed	game said "3 brown molds die.", deaths=3, ghost=0, remaining=0
+reactions	group-stun	FAIL	PASS	game said "3 wolves are no longer stunned.", deaths=0, ghost=3, remaining=3 | rust-carry-v19:1099: requirement 'group_messages()' failed	game said "3 wolves are no longer stunned.", deaths=0, ghost=0, remaining=3
+reactions	group-unseen	FAIL	PASS	game said "3 monsters die.", deaths=0, ghost=3, remaining=0 | rust-carry-v19:1099: requirement 'group_messages()' failed	game said "3 monsters die.", deaths=0, ghost=0, remaining=0
+reactions	group-one	PASS	PASS	game said "The wolf dies.", deaths=1, ghost=0, remaining=2	same
+veins	vein-mixed	FAIL	PASS	flowed=1 first key=56 | rust-carry-v19:1103: requirement 'vein_choice()' failed	flowed=1 first key=54
+veins	vein-magma	PASS	PASS	flowed=1 first key=54	same
+veins	vein-capable	PASS	PASS	flowed=1 first key=56	same
+sight	sight-sweep	FAIL	PASS	level=1 engine sight mask=1 Borg sight mask=0 | level=5 engine sight mask=1 Borg sight mask=0 | level=6 engine sight mask=3 Borg sight mask=0 | level=12 engine sight mask=7 Borg sight mask=0 | level=20 engine sight mask=15 Borg sight mask=0 | level=30 engine sight mask=63 Borg sight mask=0 | level=50 engine sight mask=511 Borg sight mask=0 | rust-carry-v19:1091: requirement 'sight_line()' failed	level=1 engine sight mask=1 Borg sight mask=1 | level=5 engine sight mask=1 Borg sight mask=1 | level=6 engine sight mask=3 Borg sight mask=3 | level=12 engine sight mask=7 Borg sight mask=7 | level=20 engine sight mask=15 Borg sight mask=15 | level=30 engine sight mask=63 Borg sight mask=63 | level=50 engine sight mask=511 Borg sight mask=511
+sight	sight-gone	FAIL	PASS	game sees grid=1 Borg remembered monster=1 | rust-carry-v19:1091: requirement 'sight_line()' failed	game sees grid=1 Borg remembered monster=0
+sight	sight-gone-torch	PASS	PASS	game sees grid=1 Borg remembered monster=0	same
+sight	sight-fail-dark	PASS	PASS	engine fail=16 Borg fail=16	same
+sight	sight-fail-lit	PASS	PASS	engine fail=41 Borg fail=41	same
+sight	sight-fail-off	PASS	PASS	engine fail=16 Borg fail=16	same
+sight	sight-torch	PASS	PASS	level=20 engine sight mask=1 Borg sight mask=1	same
+sight	sight-frontier	FAIL	PASS	explored=0 unknown=1 | rust-carry-v19:1091: requirement 'sight_line()' failed	explored=1 unknown=1
+sight	sight-known	PASS	PASS	explored=0 unknown=0	same
+curses	curse-weak	FAIL	PASS	game stats=[10, 8, 8, 18, 18]; Borg stats=[38, 8, 8, 18, 18] | rust-carry-v19:1087: requirement 'borg_rs_carry_stats(&player->state.stat_use)' failed	game stats=[10, 8, 8, 18, 18]; Borg stats=[10, 8, 8, 18, 18]
+curses	curse-weak-clumsy	FAIL	PASS	game stats=[10, 8, 8, 8, 18]; Borg stats=[38, 8, 8, 18, 18] | rust-carry-v19:1087: requirement 'borg_rs_carry_stats(&player->state.stat_use)' failed	game stats=[10, 8, 8, 8, 18]; Borg stats=[10, 8, 8, 8, 18]
+curses	curse-sickly	FAIL	PASS	game stats=[15, 8, 8, 13, 13]; Borg stats=[38, 8, 8, 18, 18] | rust-carry-v19:1087: requirement 'borg_rs_carry_stats(&player->state.stat_use)' failed	game stats=[15, 8, 8, 13, 13]; Borg stats=[15, 8, 8, 13, 13]
+curses	curse-dull	FAIL	PASS	game stats=[38, 3, 3, 18, 18]; Borg stats=[38, 8, 8, 18, 18] | rust-carry-v19:1087: requirement 'borg_rs_carry_stats(&player->state.stat_use)' failed	game stats=[38, 3, 3, 18, 18]; Borg stats=[38, 3, 3, 18, 18]
+curses	curse-plain	PASS	PASS	game stats=[38, 8, 8, 18, 18]; Borg stats=[38, 8, 8, 18, 18]	same
+rest-walk	walk-uneasy	FAIL	PASS	moves=60 rested=0 final x=28 | rust-carry-v19:1083: requirement 'rest_walk()' failed	moves=0 rested=0 final x=18
+rest-walk	walk-refuge	PASS	PASS	moves=14 rested=1 final x=32	moves=13 rested=1 final x=31
+rest-walk	walk-safe	PASS	PASS	moves=0 rested=1 final x=18	same
+rest-walk	walk-rod	PASS	PASS	moves=13 rested=1 final x=31	same
+rest-walk	walk-hurt	FAIL	PASS	moves=57 rested=0 final x=31 | rust-carry-v19:1083: requirement 'rest_walk()' failed	moves=0 rested=0 final x=18
+stale-dive	dive-low-food	FAIL	PASS	descended=1 | rust-carry-v19:1075: requirement 'stale_dive()' failed	descended=0
+stale-dive	dive-hungry	FAIL	PASS	descended=1 | rust-carry-v19:1075: requirement 'stale_dive()' failed	descended=0
+stale-dive	dive-unprepared	FAIL	PASS	descended=1 | rust-carry-v19:1075: requirement 'stale_dive()' failed	descended=0
+stale-dive	dive-fit	PASS	PASS	descended=1	same
+stale-dive	dive-no-up	PASS	PASS	descended=1	same
+stale-dive	dive-flee	PASS	PASS	descended=1	same
+stale-dive	dive-scary	PASS	PASS	descended=1	same
+stale-dive	dive-danger	PASS	PASS	descended=1	same
+desperate-stairs	desperate-up	FAIL	PASS	used stairs=0 | rust-carry-v19:1079: requirement 'desperate_stairs()' failed	used stairs=1
+desperate-stairs	desperate-down	FAIL	PASS	used stairs=0 | rust-carry-v19:1079: requirement 'desperate_stairs()' failed	used stairs=1
+desperate-stairs	desperate-later	PASS	PASS	used stairs=0	same
+desperate-stairs	desperate-calm	PASS	PASS	used stairs=0	same
+dark-vein	dark-vein	FAIL	PASS	moves=2 dug=0 final x=18 | rust-carry-v19:1071: requirement 'dark_vein()' failed	moves=12 dug=0 final x=4
+dark-vein	dark-clean	PASS	PASS	moves=12 dug=0 final x=4	same
+dark-vein	dark-rubble	PASS	PASS	moves=2 dug=1 final x=18	same
+dark-vein	dark-mine	PASS	PASS	moves=2 dug=1 final x=18	same
+dark-vein	dark-vault	PASS	PASS	moves=81 dug=1 final x=97	same
+dark-vein	dark-vault-magma	FAIL	PASS	moves=2 dug=0 final x=18 | rust-carry-v19:1071: requirement 'dark_vein()' failed	moves=12 dug=0 final x=4
+sales	sale-sweep	FAIL	PASS	planned sale for & Lantern~ | planned sale for & Lantern~ | planned sale for & Lantern~ | worthless=573 planned=3 | rust-carry-v19:1063: requirement 'shop_sale()' failed	worthless=573 planned=0
+sales	sale-inertia	PASS	PASS	price=0 planned=0	same
+sales	sale-dagger	PASS	PASS	price=150 planned=1	same
+sales	sale-spear	PASS	PASS	price=204 planned=1	same
+swaps	swap-loaded	FAIL	PASS	predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | swaps=10 mismatches=10 | rust-carry-v19:1067: requirement 'swap_weight()' failed	swaps=0 mismatches=0
+swaps	swap-stack	FAIL	PASS	predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | predicted=0 actual=216 | swaps=10 mismatches=10 | rust-carry-v19:1067: requirement 'swap_weight()' failed	swaps=0 mismatches=0
+swaps	swap-light	PASS	PASS	swaps=0 mismatches=0	same

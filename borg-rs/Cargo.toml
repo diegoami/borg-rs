@@ -20,6 +20,8 @@ vanilla-angband = []
 test-force-nested = []
 # Test-only FFI for the native PR83 regression fixture; absent in normal builds.
 test-town-review = []
+# Bridges for engine-linked carry scenarios, omitted from normal builds.
+test-carry-scenarios = []
 
 [dependencies]
 libc = "0.2"

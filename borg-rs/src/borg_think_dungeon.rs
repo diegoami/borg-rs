@@ -233,6 +233,16 @@ fn borg_think_dungeon_brave(st: &mut BorgState) -> bool {
 
     /*** Flee (or leave) the level ***/
 
+    // Official Angband 6f414b6: leave early when repeatedly stuck.
+    if !cfg!(feature = "vanilla-angband") && st.borg.tr(BI_CLEVEL) < 5 && st.borg.times_twitch > 3 {
+        st.borg.stair_more = true;
+        st.borg.stair_less = true;
+        if !st.borg.goal.leaving && !st.borg.goal.fleeing {
+            st.borg.goal.leaving = true;
+            borg_note(st, "# Leaving (twitchy and low level)");
+        }
+    }
+
     /* Take stairs down */
     /* Usable stairs */
     if feat_at(st, st.borg.c.x, st.borg.c.y) == FEAT_MORE {
@@ -1448,16 +1458,22 @@ pub fn borg_think_dungeon(st: &mut BorgState) -> bool {
                     let act = st.act.tele_phase;
                     borg_activate_item(st, act)
                 }
-                || {
-                    let sv = st.item_val.sv_scroll_phase_door;
-                    borg_read_scroll(st, sv)
-                }
+                || (cfg!(feature = "vanilla-angband")
+                    && borg_read_scroll(st, st.item_val.sv_scroll_phase_door))
                 || borg_dimension_door(st, 90)
                 || borg_spell(st, TELEPORT_SELF)
                 || borg_spell(st, PORTAL)
                 || borg_shadow_shift(st, 90))
         {
             /* Success */
+            return true;
+        }
+
+        if !cfg!(feature = "vanilla-angband")
+            && borg_allow_teleport(st)
+            && st.borg.tr(BI_GOLD) > 10000
+            && borg_read_scroll(st, st.item_val.sv_scroll_phase_door)
+        {
             return true;
         }
     }
