@@ -149,7 +149,7 @@ fn home_ware(st: &mut BorgState, n: i32) -> &mut borg_item {
 
 /// `weapon_swap && i == weapon_swap - 1` or the same for `armour_swap`:
 /// slot `i` holds a swap item.
-fn is_swap(st: &mut BorgState, i: i32) -> bool {
+fn is_swap(st: &BorgState, i: i32) -> bool {
     let weapon_swap = st.trait_swap.weapon_swap;
     if weapon_swap != 0 && i == weapon_swap - 1 {
         return true;
@@ -187,96 +187,74 @@ pub fn borg_min_item_quantity(st: &mut BorgState, item: &borg_item) -> i32 {
 }
 
 fn borg_think_home_sell_bad(st: &mut BorgState, i: i32, borg_empty_home_power: i32) -> bool {
-    let mut charge_each: i32 = 0;
+    home_sell_bad_with(st, i, borg_empty_home_power, &HomeDepositQueries {
+        randarts,
+        notice_home: borg_notice_home,
+        home_power: borg_power_home,
+        measure_player: |st| {
+            crate::borg_trait::borg_notice(st, true);
+            borg_power(st)
+        },
+    })
+}
 
-    // Skip empty or unknown items
-    {
-        let item = pack_item(st, i);
-        if item.iqty == 0 || !item.aware {
-            return true;
-        }
-    }
+struct HomeDepositQueries {
+    randarts: fn() -> bool,
+    notice_home: fn(&mut BorgState, Option<&borg_item>, bool),
+    home_power: fn(&BorgState) -> i32,
+    measure_player: fn(&mut BorgState) -> i32,
+}
 
-    // Skip swap items
-    if is_swap(st, i) {
+fn home_sell_bad_with(
+    st: &mut BorgState,
+    i: i32,
+    empty_power: i32,
+    queries: &HomeDepositQueries,
+) -> bool {
+    use crate::track_r::home_trade::increases_home_power;
+
+    let item = st.items.items[i as usize];
+    let purchases = (0..st.buy.bought_item_num)
+        .map(|p| crate::borg_store_buy::bought_item(st, p as usize));
+    if !track_r::home_deposit_candidate(&item, || is_swap(st, i), queries.randarts, purchases) {
         return true;
     }
 
-    // Do not dump stuff at home that is not fully id'd and should be
-    // this is good with random artifacts.
-    {
-        let item = pack_item(st, i);
-        if randarts() && item.art_idx != 0 && !item.ident {
-            return true;
-        }
-
-        // Ignore "worthless" items
-        if item.value == 0 {
-            return true;
-        }
-    }
-
-    // If this item was just bought a the house, don't tell it back to
-    // the house
-    let bought_num = st.buy.bought_item_num;
-    for p in 0..bought_num {
-        let b = crate::borg_store_buy::bought_item(st, p as usize);
-        let item = pack_item(st, i);
-        if b.tval == i32::from(item.tval)
-            && b.sval == i32::from(item.sval)
-            && b.pval == i32::from(item.pval)
-            && b.store == BORG_HOME as i32
-        {
-            return true;
-        }
-    }
-
-    let copy = *pack_item(st, i);
-    borg_notice_home(st, Some(&copy), false);
-    if borg_power_home(st) <= borg_empty_home_power {
+    (queries.notice_home)(st, Some(&item), false);
+    if !increases_home_power((queries.home_power)(st), empty_power) {
         return true;
     }
 
-    // for wands and staffs adjust charges
-    {
-        let item = pack_item(st, i);
-        if is_charged(item) {
-            charge_each = i32::from(item.pval) / i32::from(item.iqty);
-        }
+    !measure_home_deposit_trial(st, i, queries.measure_player)
+}
 
-        // assume one item sold.
-        item.iqty = item.iqty.wrapping_sub(1);
+/// Simulate depositing one item, check player power, then restore quantity and charges.
+fn measure_home_deposit_trial(
+    st: &mut BorgState,
+    slot: i32,
+    measure: impl FnOnce(&mut BorgState) -> i32,
+) -> bool {
+    use crate::track_r::home_trade::preserves_player_power;
 
-        // for wands and staffs adjust charges
-        if is_charged(item) {
-            item.pval = (i32::from(item.pval) - charge_each) as i16;
-        }
+    let item = pack_item(st, slot);
+    let charge_each = if is_charged(item) {
+        i32::from(item.pval) / i32::from(item.iqty)
+    } else {
+        0
+    };
+    item.iqty = item.iqty.wrapping_sub(1);
+    if is_charged(item) {
+        item.pval = (i32::from(item.pval) - charge_each) as i16;
     }
 
-    // Examine borg
-    crate::borg_trait::borg_notice(st, true);
+    let keep = preserves_player_power(measure(st), st.borg.power);
 
-    // if this reduces the borgs power, it is a bad transaction
-    if borg_power(st) < st.borg.power {
-        let item = pack_item(st, i);
-        item.iqty = item.iqty.wrapping_add(1);
-
-        // for wands and staffs adjust charges
-        if is_charged(item) {
-            item.pval = (i32::from(item.pval) + charge_each) as i16;
-        }
-
-        return true;
-    }
-    let item = pack_item(st, i);
+    let item = pack_item(st, slot);
     item.iqty = item.iqty.wrapping_add(1);
-
-    // for wands and staffs adjust charges
     if is_charged(item) {
         item.pval = (i32::from(item.pval) + charge_each) as i16;
     }
-
-    false
+    keep
 }
 
 /// this will see what single addition/substitution is best for the home.
@@ -1140,6 +1118,61 @@ mod tests {
         st.items.items[13].iqty = 0;
         st.items.items[0] = item;
         assert!(has_multiple_with(&st, 1, || 2));
+    }
+
+    #[test]
+    fn home_deposit_adapter_checks_swap_artifact_and_live_candidate_power() {
+        let mut st = BorgState::default();
+        let ordinary = borg_item {
+            tval: TV_WAND as u8, iqty: 3, pval: 8, aware: true, value: 100, ..blank()
+        };
+        st.items.items = vec![blank(), ordinary];
+        let queries = HomeDepositQueries {
+            randarts: || true,
+            notice_home: |st, item, no_items| {
+                assert!(!no_items);
+                let item = item.expect("the home trial needs the candidate");
+                assert_eq!(item.tval, TV_WAND as u8);
+                assert_eq!(item.iqty, 3);
+                st.home.num_mana = 101;
+            },
+            home_power: |st| i32::from(st.home.num_mana),
+            measure_player: |st| {
+                assert_eq!((st.items.items[1].iqty, st.items.items[1].pval), (2, 6));
+                st.borg.power = 54;
+                54
+            },
+        };
+        st.trait_swap.weapon_swap = 2;
+        assert!(home_sell_bad_with(&mut st, 1, 100, &queries));
+        assert_eq!(st.home.num_mana, 0);
+        st.trait_swap.weapon_swap = 0;
+        st.items.items[1].art_idx = 5;
+        assert!(home_sell_bad_with(&mut st, 1, 100, &queries));
+        assert_eq!(st.home.num_mana, 0);
+        st.items.items[1] = ordinary;
+        assert!(home_sell_bad_with(&mut st, 1, 101, &queries));
+        assert_eq!(st.borg.power, 0);
+        assert!(!home_sell_bad_with(&mut st, 1, 100, &queries));
+        assert_eq!(st.borg.power, 54);
+        assert!(st.items.items[1] == ordinary);
+    }
+
+    #[test]
+    fn home_deposit_trial_restores_wand_charges_on_both_power_results() {
+        let mut st = BorgState::default();
+        let wand = borg_item { tval: TV_WAND as u8, iqty: 3, pval: 8, ..blank() };
+        st.items.items = vec![blank(), wand];
+        st.borg.power = 100;
+        for (power, good) in [(99, false), (100, true)] {
+            let result = measure_home_deposit_trial(&mut st, 1, |trial| {
+                assert_eq!(trial.items.items[1].iqty, 2);
+                assert_eq!(trial.items.items[1].pval, 6);
+                power
+            });
+            assert_eq!(result, good);
+            assert!(st.items.items[1] == wand);
+        }
     }
 
     #[test]

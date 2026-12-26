@@ -35,3 +35,17 @@ stack and the rules for counting duplicate holdings. The adapter resolves
 live inscriptions, reads the destination kind's stack limit and supplies
 pack and equipment slots in order. The historical patched full suite
 requires both rule entries.
+
+`home_trade.rs` owns the room, swap-slot, eligibility and power decisions
+for clearing unwanted home stock, withdrawing swaps and considering
+deposits. Taking unwanted stock permits a tie and chooses the last ware at
+that power. Swaps require strict improvement, including after the pack is
+restored and reevaluated. A deposit requires higher home power and at
+least the original player power. The adapters keep the original mutations,
+observations and restoration order, including device charge adjustments.
+
+The checker pins the C functions and the independent Rust transcriptions
+for the home rules. The historical patched full suite requires all nine
+home decision receipts in aggregate. The checker exempts them from the
+general coverage requirement because short runs can finish without
+reaching home withdrawal and swap decisions.

@@ -101,6 +101,9 @@ ENTRIES = (
     "equipment_spell_adjustments",
     "store_buy_eligibility", "store_sell_eligibility",
     "store_stack_compatible", "store_duplicate_holding",
+    "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
+    "home_swap_candidate", "home_consider_grab", "home_consider_swap",
+    "home_swap_ware", "home_increases_power", "home_preserves_power",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -120,6 +123,9 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_spell_adjustments",
     "store_buy_eligibility", "store_sell_eligibility",
     "store_stack_compatible", "store_duplicate_holding",
+    "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
+    "home_swap_candidate", "home_consider_grab", "home_consider_swap",
+    "home_swap_ware", "home_increases_power", "home_preserves_power",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -158,6 +164,9 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     # Home pairing and unknown item duplication depend on the inventory.
     # Patched full gameplay receipts require both across the suite.
     "store_stack_compatible", "store_duplicate_holding",
+    "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
+    "home_swap_candidate", "home_consider_grab", "home_consider_swap",
+    "home_swap_ware", "home_increases_power", "home_preserves_power",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
