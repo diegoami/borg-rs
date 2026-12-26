@@ -1287,6 +1287,28 @@ fn borg_guess_race_name(st: &mut BorgState, who: &[u8]) -> u32 {
     let ghost = u32::from(engine::z_info().r_max) - 1;
     let cdepth = st.borg.tr(BI_CDEPTH);
     let score = |i: u32| 1000 - (engine::race(i as usize).level - cdepth).abs();
+    if !cfg!(feature = "vanilla-angband") {
+        let subject = who.strip_suffix(b" (offscreen)").unwrap_or(who);
+        if let Some((_, name)) = crate::borg_messages_react::monster_group(subject) {
+            let mut best = None;
+            for idx in 1..ghost {
+                let race = engine::race(idx as usize);
+                if race.name.is_null() || rf_has(idx, RF_UNIQUE) {
+                    continue;
+                }
+                let matches = match engine::race_plural(idx as usize) {
+                    Some(plural) => plural == name,
+                    None => engine::plural_monster_name(engine::race_name(idx as usize)) == name,
+                };
+                if matches && best.is_none_or(|prior| score(idx) > score(prior)) {
+                    best = Some(idx);
+                }
+            }
+            if let Some(idx) = best {
+                return idx;
+            }
+        }
+    }
     let (r_idx, notes) = guess_race_name(&st.kills, who, ghost, &score);
     for n in notes {
         borg_note_bytes(st, &n);
@@ -1392,7 +1414,11 @@ pub fn guess_race_name(
 /// give up.
 pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i32 {
     // Handle invisible monsters
-    if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3) {
+    if strnieq(who, b"Something", 9) || strnieq(who, b"It", 3)
+        || (!cfg!(feature = "vanilla-angband")
+            && crate::borg_messages_react::monster_group(who)
+                .is_some_and(|(_, name)| prefix(name, b"monsters")))
+    {
         // Note
         note(st, &[b"# Invisible monster nearby."]);
         // if I can, cast detect inviso--time stamp it

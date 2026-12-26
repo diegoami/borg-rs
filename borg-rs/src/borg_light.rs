@@ -39,7 +39,7 @@ use crate::borg_headers::borg_trait_h::{
     BI_ISWEAK, BI_LIGHT, BI_MAXCLEVEL,
 };
 use crate::headers::list_object_flags_h::OF_NO_FUEL;
-use crate::headers::list_terrain_h::FEAT_NONE;
+use crate::headers::list_terrain_h::{FEAT_NONE, FEAT_PASS_RUBBLE};
 use crate::headers::list_tvals_h::{TV_FLASK, TV_LIGHT, TV_WAND};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
@@ -231,6 +231,18 @@ pub fn borg_check_light_only(st: &mut BorgState) -> bool {
         /* This is quite an arbitrary cutoff */
         if corners > 2 {
             return false;
+        }
+        if !cfg!(feature = "vanilla-angband") && engine::square_isglow(cx, cy) {
+            let dark_neighbor = (0..8).any(|i| {
+                let x = cx + i32::from(engine::ddx_ddd(i));
+                let y = cy + i32::from(engine::ddy_ddd(i));
+                engine::square_in_bounds_fully(x, y)
+                    && borg_cave_floor_grid(st.cave.grid(x, y))
+                    && !engine::square_isglow(x, y)
+            });
+            if !dark_neighbor {
+                return false;
+            }
         }
     } else if light > small_radius {
         let mut floors = 0;
@@ -546,6 +558,33 @@ fn borg_refuel_lantern(st: &mut BorgState) -> bool {
     true
 }
 
+/// Choose a pack light when the player has an empty light slot.
+fn pack_light(st: &mut BorgState) -> i32 {
+    let lantern = st.item_val.sv_light_lantern;
+    let torch = st.item_val.sv_light_torch;
+    if cfg!(feature = "vanilla-angband") {
+        let slot = borg_slot(st, TV_LIGHT as i32, lantern);
+        return if slot >= 0 { slot } else { borg_slot(st, TV_LIGHT as i32, torch) };
+    }
+
+    let pack = &st.items.items[..usize::from(engine::z_info().pack_size)];
+    if let Some(slot) = pack.iter().position(|item| {
+        item.iqty != 0 && item.aware && u32::from(item.tval) == TV_LIGHT
+            && i32::from(item.sval) == lantern
+            && (item.timeout > 0 || engine::flag_has(&item.flags, OF_NO_FUEL as i32))
+    }) {
+        return slot as i32;
+    }
+    let slot = borg_slot(st, TV_LIGHT as i32, torch);
+    if slot >= 0 {
+        return slot;
+    }
+    if borg_slot(st, TV_FLASK as i32, st.item_val.sv_flask_oil) >= 0 {
+        return borg_slot(st, TV_LIGHT as i32, lantern);
+    }
+    -1
+}
+
 /// Refuel the light if it is needed (`borg_maintain_light`).
 pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
     let light = &st.items.items[inven_light() as usize];
@@ -585,10 +624,7 @@ pub fn borg_maintain_light(st: &mut BorgState) -> BorgNeed {
         }
         BorgNeed::NoNeed
     } else {
-        let mut i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_lantern);
-        if i < 0 {
-            i = borg_slot(st, TV_LIGHT as i32, st.item_val.sv_light_torch);
-        }
+        let i = pack_light(st);
 
         if i < 0 {
             BorgNeed::UnmetNeed
@@ -620,9 +656,13 @@ fn beam_blocked(st: &BorgState, dx: i32, dy: i32, first: i32, light: i32) -> Opt
     /* Check each grid in our light radius along the course */
     for i in first..=light {
         let (x, y) = (cx + dx * i, cy + dy * i);
-        if !((borg_cave_floor_bold(st, y, x) || u32::from(st.cave.grid(x, y).feat) == FEAT_NONE)
-            && beyond_unknown)
-        {
+        let feat = u32::from(st.cave.grid(x, y).feat);
+        let passes = if !cfg!(feature = "vanilla-angband") && feat == FEAT_PASS_RUBBLE {
+            x == cx && y == cy
+        } else {
+            borg_cave_floor_bold(st, y, x) || feat == FEAT_NONE
+        };
+        if !passes || !beyond_unknown {
             return Some(true);
         }
     }

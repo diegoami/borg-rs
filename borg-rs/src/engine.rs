@@ -734,6 +734,19 @@ pub fn race_plural(r_idx: usize) -> Option<&'static [u8]> {
     (!p.is_null()).then(|| unsafe { CStr::from_ptr(p).to_bytes() })
 }
 
+/// The generated plural used by the engine's monster-message formatter.
+pub fn plural_monster_name(name: &[u8]) -> Vec<u8> {
+    extern "C" {
+        fn plural_aux(name: *mut c_char, max: usize);
+    }
+    let mut buffer = [0u8; 80];
+    let len = name.len().min(buffer.len() - 1);
+    buffer[..len].copy_from_slice(&name[..len]);
+    // SAFETY: the buffer is mutable, NUL-terminated, and sized as declared.
+    unsafe { plural_aux(buffer.as_mut_ptr().cast(), buffer.len()) };
+    CStr::from_bytes_until_nul(&buffer).expect("engine plural is terminated").to_bytes().to_vec()
+}
+
 /// `r_info[r_idx].base->name` (bytes up to the NUL).
 pub fn race_base_name(r_idx: usize) -> &'static [u8] {
     let base = race(r_idx).base;
@@ -1763,6 +1776,23 @@ pub fn prt(s: &[u8], row: i32, col: i32) {
 pub struct CarriedObject<'a>(*const crate::headers::object_h::object, PhantomData<&'a Access>);
 
 impl CarriedObject<'_> {
+    /// The game's worthless-item check, including the no-selling rune exception.
+    pub fn shops_refuse_as_worthless(self) -> bool {
+        extern "C" {
+            fn tval_has_variable_power(obj: *const object) -> bool;
+        }
+        // SAFETY: the carried handle supplies a live, nonempty pack object.
+        let value = unsafe { crate::headers::obj_power_h::object_value(self.0, 1) };
+        if value > 0 {
+            return false;
+        }
+        let no_selling = player_opt(crate::headers::list_options_h::OPT_birth_no_selling);
+        // SAFETY: the engine function only reads the carried object.
+        let unknown_variable_power = no_selling && unsafe { tval_has_variable_power(self.0) }
+            && !GameObject::from(self).runes_known();
+        !unknown_variable_power
+    }
+
     pub fn sale_quote(self, shop: usize, quantity: i32) -> i32 {
         // SAFETY: handle is a live carried object; reading number cannot re-enter.
         assert!(quantity > 0 && quantity <= unsafe { i32::from((*self.0).number) });

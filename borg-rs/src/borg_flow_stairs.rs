@@ -220,13 +220,8 @@ pub fn borg_flow_stair_less(st: &mut BorgState, why: i32, sneak: bool) -> bool {
     commit_and_step(st, c"up-stairs", why)
 }
 
-/// Prepare to flow towards "down" stairs.
-pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool) -> bool {
-    /* None to flow to */
-    if st.stairs.more.num == 0 {
-        return false;
-    }
-
+/// Check whether the player is prepared to descend.
+pub fn borg_may_dive(st: &mut BorgState, brave: bool) -> bool {
     /* if there are no down stairs, don't filter use of up stairs */
     if st.stairs.less.num != 0 {
         /* not unless safe or brave */
@@ -257,6 +252,15 @@ pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bo
         if st.borg.tr(BI_LIGHT) == 0 {
             return false;
         }
+    }
+
+    true
+}
+
+/// Prepare to flow towards "down" stairs.
+pub fn borg_flow_stair_more(st: &mut BorgState, why: i32, sneak: bool, brave: bool) -> bool {
+    if st.stairs.more.num == 0 || !borg_may_dive(st, brave) {
+        return false;
     }
 
     /* don't head for the stairs if you are recalling,  */

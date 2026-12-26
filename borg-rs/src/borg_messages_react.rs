@@ -89,10 +89,36 @@ pub fn borg_react(st: &mut BorgState, msg: &[u8], buf: &[u8]) -> bool {
     // some uniques messages
     let (text, cut) = cut_comma(buf);
 
-    if let Err(note) = st.msgs.push(text) {
-        borg_note(st, note);
+    let mut copies = 1;
+    if !cfg!(feature = "vanilla-angband") {
+        if let Some((count, _)) = text.strip_prefix(b"DIED:").or_else(|| text.strip_prefix(b"BLINK:"))
+            .and_then(monster_group)
+        {
+            copies = count.min(usize::try_from(st.kills.cnt).unwrap_or_default()).max(1);
+        }
+    }
+
+    for i in 0..copies {
+        if let Err(note) = st.msgs.push(text) {
+            if i == 0 {
+                borg_note(st, note);
+            }
+            break;
+        }
     }
     cut
+}
+
+/// The count and subject in an engine message such as `3 wolves`.
+pub(crate) fn monster_group(text: &[u8]) -> Option<(usize, &[u8])> {
+    let digits = text.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    if digits == 0 || text.get(digits) != Some(&b' ') {
+        return None;
+    }
+    let count = text[..digits].iter().fold(0usize, |n, &digit| {
+        n.saturating_mul(10).saturating_add(usize::from(digit - b'0'))
+    });
+    Some((count, &text[digits + 1..]))
 }
 
 /// `buf` without a trailing ',', and whether there was one.
