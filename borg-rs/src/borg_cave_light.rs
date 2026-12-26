@@ -355,24 +355,27 @@ mod engine_free_tests {
         assert!(lit(&st, 50, 32));
     }
 
-    /// The Necromancer's unlight: strength 1 lights its own ring, a light
-    /// of 1 for any other class only the grid it stands on; strength 0 lights
-    /// nothing beyond its own grid. (The stock Borg does the same: carry
-    /// 0150 keeps this convention.)
+    /// The patched Necromancer's unlight grows with level and dims with
+    /// equipped light. Stock still maps the radius from BI_LIGHT.
     #[test]
     fn a_necromancers_unlight_keeps_its_radius() {
-        let ring = |class: i32, light: i32| {
+        let ring = |class, level, trait_light, equipment_light| {
             let mut st = warrior_in_a_room();
             st.borg.trait_[BI_CLASS as usize] = class;
-            st.borg.trait_[BI_LIGHT as usize] = light;
+            st.borg.trait_[BI_CLEVEL as usize] = level;
+            st.borg.trait_[BI_LIGHT as usize] = trait_light;
+            st.traits.equipment_light = equipment_light;
             borg_update_light(&mut st);
             st.light.light_n
         };
-        assert_eq!(ring(4, 1), 9);
-        assert_eq!(ring(4, 0), 1);
-        // Control, unchanged: a Warrior's light of 1 is the one grid
-        if !cfg!(feature = "vanilla-angband") {
-            assert_eq!(ring(0, 1), 1);
+        assert_eq!(ring(4, 1, 1, 0), 9);
+        if cfg!(feature = "vanilla-angband") {
+            assert_eq!(ring(4, 1, 0, 0), 1);
+            assert_eq!(ring(4, 12, 1, 1), 9);
+        } else {
+            assert_eq!(ring(4, 1, 1, 1), 1);
+            assert_eq!(ring(4, 12, 1, 1), 21);
+            assert_eq!(ring(0, 12, 1, 1), 1);
         }
     }
 }

@@ -801,10 +801,15 @@ mod tests {
             hear(&mut st, msg);
             assert_eq!(st.msgs.num != 0, cfg!(feature = "vanilla-angband"), "{}", String::from_utf8_lossy(msg));
         }
-        // Control, unchanged: a monster's pain still is one
         standard_pain(&mut st);
-        hear(&mut st, b"The cave bear grunts in pain.");
+        hear(&mut st, b"The cave bear wails out in pain!");
         assert_eq!(st.msgs.num, 1);
+        let reaction = if cfg!(feature = "vanilla-angband") {
+            &b"QUAKE:Somebody\0"[..]
+        } else {
+            &b"PAIN:The cave bear\0"[..]
+        };
+        assert!(st.msgs.buf.starts_with(reaction));
     }
 
     #[test]
