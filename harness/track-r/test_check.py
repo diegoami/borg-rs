@@ -19,6 +19,40 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class EquipmentAttributeDonorTests(unittest.TestCase):
+    def test_equipment_attribute_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        start = c.index("/* if the player has unlight")
+        end = c.index("/* Bloating slows the player", start)
+        rust = (root / "borg-rs/src/track_r/equipment_attributes.rs").read_text()
+        donor = rust.split("    fn donor_curses(", 1)[1].split("    #[test]", 1)[0]
+        for label, source, expected in (
+            ("C attribute block", c[start:end], "b82f2c08dd7ffa67360887dec2e1f764a9724fb11f604df8d11ece7f4fb74e5a"),
+            ("Rust donor", donor, "c23bd3ecf37297e62c5ab9602f67b72fe3410a6e0240505fab8245bc90a9baa5"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+    def test_equipment_attribute_tables_match_c(self):
+        import re
+
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-trait.c").read_text()
+        rust = (root / "borg-rs/src/track_r/equipment_attributes.rs").read_text()
+
+        def table_values(source):
+            return re.findall(r"-?\d+", re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S))
+
+        for name in ("mag_mana", "con_mhp", "mag_fail", "mag_stat"):
+            with self.subTest(table=name):
+                c_table = re.search(rf"borg_adj_{name}\[STAT_RANGE\]\s*=\s*{{([^}}]+)}}", c)[1]
+                rust_table = re.search(rf"BORG_ADJ_{name.upper()}:\s*\[i32; 38\]\s*=\s*\[([^]]+)\]", rust)[1]
+                expected = table_values(c_table)
+                self.assertEqual(len(expected), 38)
+                self.assertEqual(table_values(rust_table), expected)
+
+
 class MinimumRouteDonorTests(unittest.TestCase):
     def test_minimum_route_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

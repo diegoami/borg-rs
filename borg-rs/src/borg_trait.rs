@@ -69,7 +69,6 @@ use crate::headers::player_h::{
 };
 use crate::engine;
 use crate::track_r::equipment_traits::{cursed_nonartifact, Write};
-use crate::track_r::minimum::CLASS_NECROMANCER;
 use crate::state::BorgState;
 
 /// The globals of borg-trait.c (`st.traits`).
@@ -98,13 +97,6 @@ pub struct TraitState {
     /// `borg_game_ratio`: the ratio of Borg time to game time
     pub game_ratio: i16,
 }
-
-/// MAJOR HACK copied in because it is static in the main code
-/// (`borg_adj_mag_mana`).
-const BORG_ADJ_MAG_MANA: [i32; 38] = [
-    0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200,
-    225, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 800, 800, 800, 800,
-];
 
 /// `borg_adj_dex_blow`
 const BORG_ADJ_DEX_BLOW: [i32; 38] = [
@@ -150,25 +142,6 @@ const BORG_ADJ_INT_DEV: [i32; 38] = [
 const BORG_ADJ_WIS_SAV: [i32; 38] = [
     0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12,
     13, 14, 15, 16, 17, 18, 19,
-];
-
-/// `borg_adj_con_mhp`
-const BORG_ADJ_CON_MHP: [i32; 38] = [
-    -250, -150, -100, -75, -50, -25, -10, -5, 0, 5, 10, 25, 50, 75, 100, 150, 175, 200, 225, 250,
-    275, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 900, 1000, 1100, 1250, 1250, 1250,
-];
-
-/// Stat Table (INT/WIS) -- Minimum failure rate (percentage)
-/// (`borg_adj_mag_fail`)
-const BORG_ADJ_MAG_FAIL: [i32; 38] = [
-    99, 99, 99, 99, 99, 50, 30, 20, 15, 12, 11, 10, 9, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4, 4, 3, 3, 2, 2,
-    2, 2, 1, 1, 1, 1, 1, 0, 0, 0,
-];
-
-/// Stat Table (INT/WIS) -- failure rate adjustment (`borg_adj_mag_stat`)
-const BORG_ADJ_MAG_STAT: [i32; 38] = [
-    -5, -4, -3, -3, -2, -1, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24,
-    27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57,
 ];
 
 /// The names of the `BI_*` traits (`prefix_pref`, without C's NULL end
@@ -697,6 +670,50 @@ fn notice_equipment_defences(
     );
 }
 
+fn apply_equipment_curse_penalties(st: &mut BorgState) {
+    crate::track_r::equipment_curse_penalties(st, t, |st, write| {
+        tr(st).apply_write(write);
+    });
+}
+
+fn project_equipment_stats(
+    st: &mut BorgState,
+    stat_cur: [i16; STAT_MAX as usize],
+    race: [i32; STAT_MAX as usize],
+    class: [i32; STAT_MAX as usize],
+    base_hp: impl FnOnce() -> i32,
+    mut modify: impl FnMut(i32, i32) -> i32,
+) {
+    let mut traits = tr(st);
+    for i in 0..STAT_MAX {
+        let index = i as usize;
+        let current = i32::from(stat_cur[index]);
+        let stat = crate::track_r::equipment_stat_projection(
+            current, traits[BI_ASTR + i], race[index], class[index],
+            &mut modify,
+        );
+        traits[BI_STR_INDEX + i] = stat.index;
+        traits[BI_STR + i] = stat.effective;
+        traits[BI_CSTR + i] = current;
+    }
+    traits[BI_HP_ADJ] = crate::track_r::equipment_hp_adjustment(
+        base_hp(),
+        traits[BI_CON_INDEX], traits[BI_CLEVEL],
+    );
+}
+
+fn apply_equipment_spells(st: &mut BorgState, spell_stat: i32, spell_first: i32) {
+    if spell_stat >= 0 {
+        let mut traits = tr(st);
+        let spell = crate::track_r::equipment_spell_adjustments(
+            traits[BI_STR_INDEX + spell_stat as u32], traits[BI_CLEVEL], spell_first,
+        );
+        traits[BI_SP_ADJ] = spell.mana;
+        traits[BI_FAIL1] = spell.failure_adjustment;
+        traits[BI_FAIL2] = spell.minimum_failure;
+    }
+}
+
 /// Helper function -- notice the player equipment (`borg_notice_equipment`).
 fn borg_notice_equipment(st: &mut BorgState) {
     let rb = engine::player_race_info();
@@ -815,89 +832,14 @@ fn borg_notice_equipment(st: &mut BorgState) {
         bonuses.apply(item, |write| t.apply_write(write));
     }
 
-    {
-        let mut t = tr(st);
+    apply_equipment_curse_penalties(st);
 
-        /* if the player has unlight count them as having light if they have none */
-        if t[BI_CLASS] == CLASS_NECROMANCER && t[BI_LIGHT] <= 0 {
-            t[BI_LIGHT] = 1;
-        }
-
-        if t[BI_CRSVULN] != 0 {
-            t[BI_CRSAGRV] = 1;
-            t[BI_ARMOR] -= 50;
-        }
-        if t[BI_CRSDULL] != 0 {
-            t[BI_CINT] -= 5;
-            t[BI_CWIS] -= 5;
-        }
-        if t[BI_CRSSICK] != 0 {
-            t[BI_CSTR] -= 5;
-            t[BI_CDEX] -= 5;
-            t[BI_CCON] -= 5;
-        }
-        if t[BI_CRSWEAK] != 0 {
-            t[BI_CSTR] -= 10;
-        }
-        if t[BI_CRSCLUM] != 0 {
-            t[BI_CDEX] -= 10;
-        }
-        if t[BI_CRSSLOW] != 0 {
-            t[BI_SPEED] -= 5;
-        }
-        if t[BI_CRSANNOY] != 0 {
-            t[BI_SPEED] -= 10;
-            t[BI_STL] -= 10;
-            t[BI_CRSAGRV] = 1;
-        }
-
-        /* The borg needs to update his base stat points */
-        /* Cheat the exact number from the game.  This number is available to
-         * the player on the extra term window.
-         */
-        let stat_cur = p.stat_cur;
-
-        /* Update "stats" */
-        for i in 0..STAT_MAX {
-            let mut add = t[BI_ASTR + i];
-
-            /* Modify the stats for race/class */
-            add += rb.r_adj[i as usize] + cb.c_adj[i as usize];
-
-            /* Extract the new "use_stat" value for the stat */
-            let use_ = i32::from(engine::modify_stat_value(i32::from(stat_cur[i as usize]), add));
-
-            let ind = if use_ <= 18 {
-                /* Values: 3, ..., 17 */
-                use_ - 3
-            } else if use_ <= 18 + 219 {
-                /* Ranges: 18/00-18/09, ..., 18/210-18/219 */
-                15 + (use_ - 18) / 10
-            } else {
-                /* Range: 18/220+ */
-                37
-            };
-
-            /* Save the index */
-            t[BI_STR_INDEX + i] = if ind > 37 { 37 } else { ind };
-            t[BI_STR + i] = use_;
-            t[BI_CSTR + i] = i32::from(stat_cur[i as usize]);
-        }
-
-        t[BI_HP_ADJ] = i32::from(p.player_hp[(i32::from(p.lev) - 1) as usize])
-            + BORG_ADJ_CON_MHP[t[BI_CON_INDEX] as usize] * t[BI_CLEVEL] / 100;
-    }
-
-    /* 'Mana' is actually the 'mana adjustment' */
-    let spell_stat = borg_spell_stat();
-    if spell_stat >= 0 {
-        let mut t = tr(st);
-        let ind = t[BI_STR_INDEX + spell_stat as u32] as usize;
-        t[BI_SP_ADJ] =
-            (BORG_ADJ_MAG_MANA[ind] * (t[BI_CLEVEL] - cb.magic.spell_first + 1)) / 2;
-        t[BI_FAIL1] = BORG_ADJ_MAG_STAT[ind];
-        t[BI_FAIL2] = BORG_ADJ_MAG_FAIL[ind];
-    }
+    project_equipment_stats(
+        st, p.stat_cur, rb.r_adj, cb.c_adj,
+        || i32::from(p.player_hp[(i32::from(p.lev) - 1) as usize]),
+        |value, adjustment| i32::from(engine::modify_stat_value(value, adjustment)),
+    );
+    apply_equipment_spells(st, borg_spell_stat(), cb.magic.spell_first);
 
     let hold = {
         use crate::track_r::stat_modifiers::StatModifiers;
@@ -1768,6 +1710,78 @@ mod tests {
     use crate::track_r::stat_modifiers::StatModifiers;
 
     #[test]
+    fn equipment_attributes_project_live_stats_hp_and_spells() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        tr(&mut st)[BI_CLEVEL] = 7;
+
+        let current = [10, 11, 12, 13, 14];
+        let adjustment = [1, 3, 3, 2, 6];
+        let effective = [11, 14, 15, 15, 20];
+        let indices = [8, 11, 12, 12, 15];
+        for i in 0..STAT_MAX {
+            tr(&mut st)[BI_ASTR + i] = i as i32 + 1;
+            tr(&mut st)[BI_CSTR + i] = -1;
+        }
+        let calls = Cell::new(0);
+        project_equipment_stats(
+            &mut st,
+            current,
+            [0, 1, -1, 0, 1],
+            [0, 0, 1, -2, 0],
+            || {
+                assert_eq!(calls.get(), STAT_MAX as usize);
+                50
+            },
+            |value, added| {
+                let i = calls.get();
+                assert_eq!((value, added), (i32::from(current[i]), adjustment[i]));
+                calls.set(i + 1);
+                value + added
+            },
+        );
+        for i in 0..STAT_MAX {
+            assert_eq!(t(&st, BI_STR_INDEX + i), indices[i as usize]);
+            assert_eq!(t(&st, BI_STR + i), effective[i as usize]);
+            assert_eq!(t(&st, BI_CSTR + i), i32::from(current[i as usize]));
+        }
+        assert_eq!(t(&st, BI_HP_ADJ), 60);
+
+        let spell_traits = |st: &BorgState| (t(st, BI_SP_ADJ), t(st, BI_FAIL1), t(st, BI_FAIL2));
+        tr(&mut st)[BI_SP_ADJ] = 41;
+        tr(&mut st)[BI_FAIL1] = 42;
+        tr(&mut st)[BI_FAIL2] = 43;
+        apply_equipment_spells(&mut st, -1, 3);
+        assert_eq!(spell_traits(&st), (41, 42, 43));
+        apply_equipment_spells(&mut st, 1, 3);
+        assert_eq!(spell_traits(&st), (275, 1, 10));
+    }
+
+    #[test]
+    fn equipment_attributes_apply_curse_totals_to_live_traits() {
+        let mut st = BorgState::default();
+        st.borg.trait_ = vec![0; BI_MAX as usize];
+        let mut traits = tr(&mut st);
+        traits[BI_CLASS] = crate::track_r::minimum::CLASS_NECROMANCER;
+        traits[BI_CRSVULN] = 1;
+        traits[BI_CRSSICK] = 1;
+        traits[BI_CRSWEAK] = 1;
+        traits[BI_CRSSLOW] = 1;
+        traits[BI_CRSANNOY] = 1;
+        traits[BI_ARMOR] = 100;
+        traits[BI_CSTR] = 60;
+        traits[BI_SPEED] = 120;
+
+        apply_equipment_curse_penalties(&mut st);
+
+        assert_eq!(t(&st, BI_LIGHT), 1);
+        assert_eq!(t(&st, BI_ARMOR), 50);
+        assert_eq!(t(&st, BI_CSTR), 45);
+        assert_eq!(t(&st, BI_SPEED), 105);
+        assert_eq!(t(&st, BI_CRSAGRV), 1);
+    }
+
+    #[test]
     fn notice_closeout_resistance_adapter_overwrites_existing_traits() {
         let mut st = BorgState::default();
         st.borg.trait_ = vec![0; BI_MAX as usize];
@@ -2583,10 +2597,7 @@ mod tests {
     }
 
     #[test]
-    fn stat_tables_have_38_entries_ending_as_in_c() {
-        assert_eq!(BORG_ADJ_MAG_MANA[37], 800);
-        assert_eq!(BORG_ADJ_CON_MHP[0], -250);
-        assert_eq!(BORG_ADJ_MAG_STAT[37], 57);
+    fn blows_table_ends_as_in_c() {
         assert_eq!(BORG_BLOWS_TABLE[11][11], 15);
     }
 }

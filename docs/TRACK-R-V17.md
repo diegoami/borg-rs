@@ -53,6 +53,14 @@ retain fresh fixed-suite, saved-replay and Zoo evidence.
 | 0154 | The message and trait adapters collect haste, sprint, terror, slow and stone skin for the typed speed contribution. Player messages bypass the monster-pain suffix check. Threat assessment distinguishes a speed simulation from live haste. The manual step adapter refreshes items before notice. The monster-message block stays in its existing position, following the Rust carry's disposition of tracker #695. |
 
 
+### R10.1 post-scan equipment attributes
+
+`track_r/equipment_attributes.rs` applies unlight and curse penalties in order,
+projects the stat indices, and computes HP and spell adjustments. The adapter
+calls the engine for effective stat values and the casting stat. Patched
+parity checks spell adjustments across each suite because some classes lack
+a casting stat.
+
 ### R10.1 inventory ownership
 
 | Rule | Typed owner |
