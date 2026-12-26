@@ -7,14 +7,14 @@ evidence and acceptance. The upstream source is pinned in
 [the harness](../harness/vanilla/upstream-commit).
 [Upstream snapshot](https://github.com/angband/angband/releases/tag/4.2.6-297-gc14fa18b0)
 
-## Run the smoke check
+## Run the parity gate
 
 On Linux, install Git, Python 3, a C compiler, CMake, Make, binutils,
 `bc`, X11 development headers and a stable Rust toolchain. Run from the
 Borg-rs checkout.
 
 ```sh
-harness/vanilla/check.sh /tmp/borg-vanilla-smoke
+harness/vanilla/check.sh /tmp/borg-vanilla-parity
 ```
 
 Use a fresh output directory. An optional second argument names a local
@@ -46,6 +46,12 @@ and a link audit showing that both builds used identical engine objects
 and that Rust linked zero C Borg objects. The output directory keeps each
 run, its manifests, the first differences on failure, and the link audit.
 [Smoke recipes](../harness/suites/smoke)
+
+The gate also plays the seed-42 Human Warrior and seed-12345 Half-Elf Mage
+for 20,000 game turns with formulas off and on. Each of the four cases
+compares keys, messages and game state between C and Rust. The warrior
+exercises the stock stair and retreat behavior missing from the old Track P
+build. [Track P caution regression](https://github.com/diegoami/borg-rs/issues/506)
 
 The first validated corpus records 3/3 C/C and 3/3 C/Rust matches. These
 opening runs reached at most dungeon depth 2 and character level 3.
