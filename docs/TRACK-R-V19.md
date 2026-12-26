@@ -49,3 +49,15 @@ for the home rules. The historical patched full suite requires all nine
 home decision receipts in aggregate. The checker exempts them from the
 general coverage requirement because short runs can finish without
 reaching home withdrawal and swap decisions.
+
+## R10.3 tracking and pursuit
+
+`monster_pursuit::follow` owns visibility and the first decisions for a
+missing tracked monster. The adapter supplies the old grid, senses and
+race flags. The typed rules keep the visibility short circuits, the
+patched-v19 underfoot exit, and the donor's single 100-way draw after the
+floor check and before checking whether the race can move.
+The historical full suite requires the visibility, decision and draw
+receipts in aggregate. The Rust tests compare visibility query order
+with the pinned C transcription and verify the floor, draw and race
+checks in sequence.

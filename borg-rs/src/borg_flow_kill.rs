@@ -615,64 +615,48 @@ pub fn borg_sleep_kill(st: &mut BorgState, i: i32) {
 
 /// Determine if a monster should be "viewable" (`borg_follow_kill_aux`)
 fn borg_follow_kill_aux(st: &BorgState, i: usize, y: i32, x: i32) -> bool {
-    let r_idx = st.kills.kills[i].r_idx;
+    follow_visibility_with(
+        st, i, loc { x, y },
+        engine::distance,
+        || i32::from(engine::z_info().max_sight),
+        |pos| st.cave.grid(pos.x, pos.y).info,
+        |race, flag| rf_has(race, flag),
+    )
+}
 
-    // Distance to player
-    let d = engine::distance(st.borg.c, loc { x, y });
+fn follow_visibility_with(
+    st: &BorgState,
+    i: usize,
+    target: loc,
+    distance: impl FnOnce(loc, loc) -> i32,
+    sight_limit: impl FnOnce() -> i32,
+    grid_info: impl FnOnce(loc) -> u16,
+    race_flag: impl FnMut(u16, u32) -> bool,
+) -> bool {
+    use crate::track_r::monster_pursuit::follow::{self, Grid, RaceFlag};
 
-    // Too far away
-    if d > i32::from(engine::z_info().max_sight) {
-        return false;
-    }
-
-    // Access the grid
-    let ag = st.cave.grid(x, y);
-
-    // Not on-screen
-    if ag.info & BORG_OKAY == 0 {
-        return false;
-    }
-
-    // Line of sight
-    if ag.info & BORG_VIEW != 0 {
-        // Use "illumination"
-        if ag.info & (BORG_LIGHT | BORG_GLOW) != 0 {
-            // We can see invisible
-            if st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0 {
-                return true;
+    let race = st.kills.kills[i].r_idx;
+    let mut race_flag = race_flag;
+    follow::visible(
+        distance(st.borg.c, target), sight_limit(),
+        || {
+            let info = grid_info(target);
+            Grid {
+                on_panel: info & BORG_OKAY != 0,
+                in_view: info & BORG_VIEW != 0,
+                lit: info & (BORG_LIGHT | BORG_GLOW) != 0,
             }
-
-            // Monster is not invisible
-            if !rf_has(r_idx, RF_INVISIBLE) {
-                return true;
-            }
-        }
-
-        // Use "infravision"
-        if d <= st.borg.tr(BI_INFRA) {
-            // Infravision works on "warm" creatures
-            if !rf_has(r_idx, RF_COLD_BLOOD) {
-                return true;
-            }
-        }
-    }
-
-    // Telepathy requires "telepathy"
-    if st.borg.tr(BI_ESP) != 0 {
-        // Telepathy fails on "strange" monsters
-        if rf_has(r_idx, RF_EMPTY_MIND) {
-            return false;
-        }
-        if rf_has(r_idx, RF_WEIRD_MIND) {
-            return false;
-        }
-
-        // Success
-        return true;
-    }
-
-    // Nope
-    false
+        },
+        || st.borg.tr(BI_SINV) != 0 || st.borg.see_inv != 0,
+        || st.borg.tr(BI_INFRA),
+        || st.borg.tr(BI_ESP) != 0,
+        |flag| race_flag(race, match flag {
+            RaceFlag::Invisible => RF_INVISIBLE,
+            RaceFlag::ColdBlooded => RF_COLD_BLOOD,
+            RaceFlag::EmptyMind => RF_EMPTY_MIND,
+            RaceFlag::WeirdMind => RF_WEIRD_MIND,
+        }),
+    )
 }
 
 /// Clear the goal after a tracked monster moved: kill goals aimed at its
@@ -700,27 +684,23 @@ fn clear_goal_after_move(st: &mut BorgState, pos: loc) {
 /// (the "did not really move" test compares the unchanged position), so
 /// the tail that moves it is dead code. Kept.
 pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
+    use crate::track_r::monster_pursuit::follow::{self, Decision};
+
     let iu = i as usize;
     let kill = st.kills.kills[iu];
-
-    // Paranoia
-    if kill.r_idx == 0 {
-        return;
-    }
-
-    // Old location
     let ox = kill.pos.x;
     let oy = kill.pos.y;
+    let underfoot = ox == st.borg.c.x && oy == st.borg.c.y;
 
-    // Standing on the square rules out a monster there even out of sight.
-    if crate::track_r::PATCHED_V19 && ox == st.borg.c.x && oy == st.borg.c.y {
-        borg_delete_kill(st, i);
-        return;
-    }
-
-    // Out of sight
-    if !borg_follow_kill_aux(st, iu, oy, ox) {
-        return;
+    match follow::before_note(kill.r_idx != 0, underfoot, crate::track_r::PATCHED_V19,
+        || borg_follow_kill_aux(st, iu, oy, ox))
+    {
+        Decision::Keep => return,
+        Decision::Delete => {
+            borg_delete_kill(st, i);
+            return;
+        }
+        Decision::Continue => {}
     }
 
     // Note
@@ -733,31 +713,19 @@ pub fn borg_follow_kill(st: &mut BorgState, i: i32) {
         ],
     );
 
-    // Prevent silliness
-    if !borg_cave_floor_bold(st, oy, ox) {
-        // Delete the monster
-        borg_delete_kill(st, i);
-        return;
-    }
-
-    // Prevent loops (never true, but it draws a random number)
-    if engine::randint0(100) + 1 < 1 {
-        // Just delete the monster
-        borg_delete_kill(st, i);
-        return;
-    }
-
-    // Some never move, no reason to follow them
-    if rf_has(kill.r_idx, RF_NEVER_MOVE)
-        // Some are sleeping and don't move, no reason to follow them
-        || !kill.awake
-    {
-        // delete them if they are under me
-        if kill.pos.y == st.borg.c.y && kill.pos.x == st.borg.c.x {
+    match follow::after_note(
+        || borg_cave_floor_bold(st, oy, ox),
+        engine::randint0,
+        || rf_has(kill.r_idx, RF_NEVER_MOVE),
+        kill.awake,
+        ox == st.borg.c.x && oy == st.borg.c.y,
+    ) {
+        Decision::Keep => return,
+        Decision::Delete => {
             borg_delete_kill(st, i);
+            return;
         }
-        // Don't 'forget' certain ones
-        return;
+        Decision::Continue => {}
     }
 
     let mut b_dx = 0;
@@ -2987,6 +2955,47 @@ pub fn borg_free_flow_kill(st: &mut BorgState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_visibility_using_live_race_grid_and_senses() {
+        use crate::borg_headers::borg_trait_h::BI_MAX;
+        use std::cell::RefCell;
+
+        let mut st = BorgState::default();
+        st.borg.trait_.resize(BI_MAX as usize, 0);
+        st.kills.kills = vec![BorgKill::default(); 2];
+        st.kills.kills[1].r_idx = 52;
+        st.borg.c = loc { x: 8, y: 9 };
+        st.borg.trait_[BI_INFRA as usize] = 4;
+        st.borg.trait_[BI_ESP as usize] = 1;
+        let target = loc { x: 10, y: 12 };
+        let observed = RefCell::new(Vec::new());
+        let check = |st: &BorgState, dist, info| {
+            follow_visibility_with(st, 1, target,
+                |from, to| {
+                    assert_eq!((from.x, from.y, to.x, to.y), (8, 9, 10, 12));
+                    dist
+                },
+                || 20,
+                |pos| { assert_eq!((pos.x, pos.y), (10, 12)); info },
+                |race, flag| {
+                    assert_eq!(race, 52);
+                    observed.borrow_mut().push(flag);
+                    flag == RF_INVISIBLE || flag == RF_COLD_BLOOD
+                },
+            )
+        };
+        assert!(!check(&st, 21, BORG_OKAY | BORG_VIEW | BORG_GLOW));
+        assert!(observed.borrow().is_empty());
+        assert!(!check(&st, 4, BORG_VIEW | BORG_GLOW));
+        assert!(observed.borrow().is_empty());
+        assert!(check(&st, 4, BORG_OKAY | BORG_VIEW | BORG_GLOW));
+        assert_eq!(*observed.borrow(), [RF_INVISIBLE, RF_COLD_BLOOD, RF_EMPTY_MIND, RF_WEIRD_MIND]);
+        observed.borrow_mut().clear();
+        st.borg.see_inv = 1;
+        assert!(check(&st, 4, BORG_OKAY | BORG_VIEW | BORG_LIGHT));
+        assert!(observed.borrow().is_empty());
+    }
 
     #[test]
     fn tracked_health_matches_reference() {

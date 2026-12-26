@@ -554,6 +554,10 @@ enum Entry {
     HomeSwapWare,
     HomeIncreasesPower,
     HomePreservesPower,
+    FollowKillVisibility,
+    FollowKillStart,
+    FollowKillAfterNote,
+    FollowKillDraw,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -953,6 +957,10 @@ const ENTRIES: &[Entry] = &[
     Entry::HomeSwapWare,
     Entry::HomeIncreasesPower,
     Entry::HomePreservesPower,
+    Entry::FollowKillVisibility,
+    Entry::FollowKillStart,
+    Entry::FollowKillAfterNote,
+    Entry::FollowKillDraw,
 ];
 
 impl Entry {
@@ -1354,6 +1362,10 @@ impl Entry {
             Self::HomeSwapWare => "home_swap_ware",
             Self::HomeIncreasesPower => "home_increases_power",
             Self::HomePreservesPower => "home_preserves_power",
+            Self::FollowKillVisibility => "follow_kill_visibility",
+            Self::FollowKillStart => "follow_kill_start",
+            Self::FollowKillAfterNote => "follow_kill_after_note",
+            Self::FollowKillDraw => "follow_kill_draw",
         }
     }
 }

@@ -19,6 +19,24 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class FollowKillDonorTests(unittest.TestCase):
+    def test_follow_kill_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-flow-kill.c").read_text()
+        r = (root / "borg-rs/src/track_r/monster_pursuit/follow.rs").read_text()
+        for label, source, start, end, digest in (
+            ("C visibility", c, 'static bool borg_follow_kill_aux(', '\n}',
+             "994201a993fe13862268a8f0f9bd51a0c0bea972f6a82e14a15f3ccd8f748850"),
+            ("C follow", c, 'void borg_follow_kill(', '\n}',
+             "b9fc0f940492f6c1af45977785d65dfee0f8cca87a2d4a7c0f41dab341e6cb45"),
+            ("Rust donor", r, '    fn donor_visibility(', '\n    }',
+             "3c48350e9b95706b99a25255390ddc1230067b46693949f7443341e21098e078"),
+        ):
+            with self.subTest(reference=label):
+                block = source.split(start, 1)[1].split(end, 1)[0]
+                self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), digest)
+
+
 class HomeTradeDonorTests(unittest.TestCase):
     def test_home_trade_c_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2] / "angband/src/borg"

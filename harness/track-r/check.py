@@ -104,6 +104,7 @@ ENTRIES = (
     "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
+    "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -126,6 +127,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
+    "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -167,6 +169,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
+    "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
