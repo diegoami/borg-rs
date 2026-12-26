@@ -15,9 +15,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_headers::borg_trait_h::BI_LIGHT;
-#[cfg(not(feature = "vanilla-angband"))]
-use crate::borg_headers::borg_trait_h::BI_CLASS;
+use crate::borg_headers::borg_trait_h::{BI_CLASS, BI_CLEVEL, BI_LIGHT};
 #[cfg(feature = "vanilla-angband")]
 use crate::borg_cave_util::borg_cave_floor_bold;
 #[cfg(feature = "vanilla-angband")]
@@ -31,7 +29,6 @@ use crate::state::BorgState;
 pub const AUTO_LIGHT_MAX: usize = 1536;
 
 /// Necromancer class index in the Borg's class table.
-#[cfg(not(feature = "vanilla-angband"))]
 const CLASS_NECROMANCER: i32 = 4;
 
 /// Grid info flag: the grid is lit by the player's light (`BORG_LIGHT`,
@@ -42,6 +39,7 @@ pub const BORG_LIGHT: u16 = 0x10;
 /// `borg_light_x`, `borg_light_y`). The player grid is always entry 0 of the light set
 /// after `borg_update_light()` when the player has a light.
 pub struct LightState {
+    pub mapped_unlight: Option<i32>,
     /// `borg_light_n`
     pub light_n: i16,
     /// `borg_light_x`
@@ -53,6 +51,7 @@ pub struct LightState {
 impl Default for LightState {
     fn default() -> Self {
         LightState {
+            mapped_unlight: None,
             light_n: 0,
             light_x: vec![0; AUTO_LIGHT_MAX],
             light_y: vec![0; AUTO_LIGHT_MAX],
@@ -75,6 +74,22 @@ fn borg_cave_light_hack(st: &mut BorgState, at: loc) {
 /// `INVEN_LIGHT` (`z_info->pack_size + 5`, the light slot of `borg_items`).
 fn inven_light() -> usize {
     usize::from(crate::knowledge::z_info().pack_size) + 5
+}
+
+pub fn uses_unlight(borg: &crate::borg::Borg, traits: &crate::borg_trait::TraitState) -> bool {
+    !cfg!(feature = "vanilla-angband")
+        && borg.tr(BI_CLASS) == CLASS_NECROMANCER
+        && traits.equipment_light <= 1
+}
+
+/// The radius of the actual light or the Necromancer's unlight.
+pub fn sight_radius(borg: &crate::borg::Borg, traits: &crate::borg_trait::TraitState) -> i32 {
+    if uses_unlight(borg, traits) {
+        (1 + borg.tr(BI_CLEVEL) / 6 - traits.equipment_light)
+            .min(i32::from(crate::knowledge::z_info().max_sight))
+    } else {
+        (borg.tr(BI_LIGHT) - 1).max(0)
+    }
 }
 
 /// Update the set of grids "illuminated" by the player's lite
@@ -100,7 +115,7 @@ pub fn borg_update_light(st: &mut BorgState) {
     st.light.light_n = 0;
 
     /* Player has no lite */
-    if st.items.items[inven_light()].iqty == 0 {
+    if st.items.items[inven_light()].iqty == 0 && !uses_unlight(&st.borg, &st.traits) {
         return;
     }
 
@@ -108,7 +123,7 @@ pub fn borg_update_light(st: &mut BorgState) {
 
     let cy = st.borg.c.y;
     let cx = st.borg.c.x;
-    let light = st.borg.tr(BI_LIGHT);
+    let light = if cfg!(feature = "vanilla-angband") { st.borg.tr(BI_LIGHT) } else { sight_radius(&st.borg, &st.traits) };
 
     /* Player grid */
     borg_cave_light_hack(st, loc { y: cy, x: cx });
@@ -117,15 +132,8 @@ pub fn borg_update_light(st: &mut BorgState) {
 }
 
 #[cfg(not(feature = "vanilla-angband"))]
-fn collect_light(st: &mut BorgState, c: loc, light: i32) {
+fn collect_light(st: &mut BorgState, c: loc, radius: i32) {
     let (cy, cx) = (c.y, c.x);
-    // The engine lights through line of sight out to strength minus one.
-    // Necromancers with little light can still see by unlight.
-    let radius = if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER && light <= 1 {
-        light
-    } else {
-        (light - 1).max(0)
-    };
     let radius = radius.min(i32::from(crate::knowledge::z_info().max_sight));
 
     for y in (cy - radius).max(0)..=(cy + radius).min(AUTO_MAX_Y - 1) {
@@ -347,24 +355,27 @@ mod engine_free_tests {
         assert!(lit(&st, 50, 32));
     }
 
-    /// The Necromancer's unlight: strength 1 lights its own ring, a light
-    /// of 1 for any other class only the grid it stands on; strength 0 lights
-    /// nothing beyond its own grid. (The stock Borg does the same: carry
-    /// 0150 keeps this convention.)
+    /// The patched Necromancer's unlight grows with level and dims with
+    /// equipped light. Stock still maps the radius from BI_LIGHT.
     #[test]
     fn a_necromancers_unlight_keeps_its_radius() {
-        let ring = |class: i32, light: i32| {
+        let ring = |class, level, trait_light, equipment_light| {
             let mut st = warrior_in_a_room();
             st.borg.trait_[BI_CLASS as usize] = class;
-            st.borg.trait_[BI_LIGHT as usize] = light;
+            st.borg.trait_[BI_CLEVEL as usize] = level;
+            st.borg.trait_[BI_LIGHT as usize] = trait_light;
+            st.traits.equipment_light = equipment_light;
             borg_update_light(&mut st);
             st.light.light_n
         };
-        assert_eq!(ring(4, 1), 9);
-        assert_eq!(ring(4, 0), 1);
-        // Control, unchanged: a Warrior's light of 1 is the one grid
-        if !cfg!(feature = "vanilla-angband") {
-            assert_eq!(ring(0, 1), 1);
+        assert_eq!(ring(4, 1, 1, 0), 9);
+        if cfg!(feature = "vanilla-angband") {
+            assert_eq!(ring(4, 1, 0, 0), 1);
+            assert_eq!(ring(4, 12, 1, 1), 9);
+        } else {
+            assert_eq!(ring(4, 1, 1, 1), 1);
+            assert_eq!(ring(4, 12, 1, 1), 21);
+            assert_eq!(ring(0, 12, 1, 1), 1);
         }
     }
 }

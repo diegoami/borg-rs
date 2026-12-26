@@ -102,6 +102,13 @@ pub(super) fn desperate_flow(st: &mut BorgState, up: bool, why: &str, rng: &mut 
         // Note
         borg_note(&st.log, why);
 
+        if !cfg!(feature = "vanilla-angband") {
+            if up {
+                st.borg.time.flee_less = st.borg.time.now;
+            } else {
+                st.borg.time.flee_more = st.borg.time.now;
+            }
+        }
         st.borg.status.desperate = false;
         return true;
     }

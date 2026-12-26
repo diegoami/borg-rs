@@ -12,7 +12,7 @@ including the Borg and game RNGs.
     patched.py DONOR_SRC CANDIDATE_SRC OUTPUT --suite smoke|full|options
     patched.py DONOR_SRC CANDIDATE_SRC OUTPUT --negative-control
 
-DONOR_SRC is a clean checkout of the frozen donor (check.DONOR), and
+DONOR_SRC is a clean checkout of the frozen patched donor (PATCHED_DONOR), and
 CANDIDATE_SRC a clean checkout of the candidate. The negative control changes
 one key the candidate hands the game (check.inject_key_change), rebuilds it,
 and passes only if the comparison on smoke fails with a run that differs.
@@ -27,8 +27,9 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check import DONOR, inject_key_change  # noqa: E402
+from check import inject_key_change  # noqa: E402
 
+PATCHED_DONOR = "2505941e18a5b1fe0079eb5567d1682ac78f8000"
 SUITES = ("smoke", "full", "options")
 IDENTICAL = re.compile(r"^(\d+)/(\d+) runs identical", re.M)
 
@@ -74,8 +75,8 @@ def compare(candidate, suite, donor_out, candidate_out, report):
 
 def arms(donor, candidate, output, suite):
     """Build both arms, run the suite in each, compare; the receipt."""
-    if git(donor, "rev-parse", "HEAD") != DONOR:
-        raise ValueError(f"{donor}: expected the frozen donor {DONOR}")
+    if git(donor, "rev-parse", "HEAD") != PATCHED_DONOR:
+        raise ValueError(f"{donor}: expected the frozen patched donor {PATCHED_DONOR}")
     builds = {}
     for name, src in (("donor", donor), ("candidate", candidate)):
         builds[name] = build(src, output / f"build-{name}.log")

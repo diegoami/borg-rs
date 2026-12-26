@@ -114,6 +114,9 @@ fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
 
     /* Explore "known treasure" */
     if feat == FEAT_MAGMA_K || feat == FEAT_QUARTZ_K {
+        if !cfg!(feature = "vanilla-angband") {
+            return false;
+        }
         /* Do not dig when confused */
         if st.borg.tr(BI_ISCONFUSED) != 0 {
             return false;
@@ -147,6 +150,10 @@ fn borg_flow_dark_interesting(st: &BorgState, at: loc) -> bool {
 
         /* hack and cheat.  No vaults  on this level */
         if !st.borg.status.vault {
+            return false;
+        }
+
+        if !cfg!(feature = "vanilla-angband") && !crate::borg_flow::borg_can_dig(&Means::of(st), false, FEAT_QUARTZ as u8) {
             return false;
         }
 
@@ -612,7 +619,11 @@ fn borg_flow_dark_2_map(st: &BorgState, w: &mut crate::borg_flow::FlowWork, b_st
     }
 
     /* Maximal radius */
-    let r = st.borg.tr(BI_LIGHT) + 1;
+    let r = if cfg!(feature = "vanilla-angband") {
+        st.borg.tr(BI_LIGHT) + 1
+    } else {
+        crate::borg_cave_light::sight_radius(&st.borg, &st.traits) + 1
+    };
 
     /* Reset */
     w.temp_n = 0;

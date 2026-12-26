@@ -60,10 +60,10 @@ signature does.
 
 | file | function | writes | lends | calls |
 |---|---|---|---|---|
-| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `borg_backup_swap`, `borg_defend`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_restock_c`, `choose_stairs`, `desperate_for_stairs` |
+| borg_caution.rs | `borg_caution` | `st.borg.escapes`, `st.borg.goal`, `st.borg.in_shop` |  | `borg_backup_swap`, `borg_defend`, `borg_escape`, `borg_flow_stair_less`, `borg_heal`, `borg_prepared_c`, `borg_restock_c`, `choose_stairs`, `desperate_for_stairs`, `legacy_sale_hold` |
 | borg_caution/borg_caution_heal.rs | `borg_heal` |  |  | `borg_lookup_kind`, `set_cursp` |
 | borg_caution.rs | `choose_stairs` |  |  | `borg_count_sell`, `borg_prepared_c` |
-| borg_caution/borg_caution_retreat.rs | `desperate_flow` | `st.borg.status` |  | `borg_flow_stair_less`, `borg_flow_stair_more` |
+| borg_caution/borg_caution_retreat.rs | `desperate_flow` | `st.borg.status`, `st.borg.time` |  | `borg_flow_stair_less`, `borg_flow_stair_more` |
 | borg_caution/borg_caution_retreat.rs | `desperate_for_stairs` |  |  | `desperate_flow` |
 | borg_caution.rs | `set_cursp` | `st.borg.trait_` |  |  |
 | borg_cave_light.rs | `borg_cave_light_hack` | `st.cave`, `st.light.light_n`, `st.light.light_x`, `st.light.light_y` |  |  |
@@ -212,7 +212,7 @@ signature does.
 | borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_check_bounciness` | `st.borg.goal`, `st.kills.cnt`, `st.kills.nxt`, `st.takes.cnt`, `st.takes.nxt` |  | `borg_delete_kill`, `borg_delete_take` |
 | borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_check_breeders` | `st.borg.goal`, `st.borg.near` |  |  |
 | borg_think_dungeon.rs | `borg_think_dungeon` |  |  | `(a check table)`, `Run::call` |
-| borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_think_dungeon_brave` |  |  | `borg_attack`, `borg_defend`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_old`, `borg_flow_spastic`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein`, `borg_leave_level`, `prepared_null` |
+| borg_think_dungeon/borg_think_dungeon_brave.rs | `borg_think_dungeon_brave` | `st.borg.goal` |  | `borg_attack`, `borg_defend`, `borg_flow_dark`, `borg_flow_kill`, `borg_flow_old`, `borg_flow_spastic`, `borg_flow_stair_both`, `borg_flow_stair_less`, `borg_flow_stair_more`, `borg_flow_take`, `borg_flow_vault`, `borg_flow_vein`, `borg_leave_level`, `prepared_null` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_attack` | `(in a check or command table: the table's signature)` |  | `borg_attack` |
 | borg_think_dungeon/borg_think_dungeon_checks_first.rs | `dungeon_bad_shape` | `(in a check or command table: the table's signature)`, `st.borg.goal` |  | `borg_choose_shop`, `borg_drop_hole`, `borg_recover`, `borg_wear_stuff`, `execute_outside` |
 | borg_think_dungeon/borg_think_dungeon_checks_then.rs | `dungeon_boost_bravery_1` | `(in a check or command table: the table's signature)` |  | `boost_bravery` |
@@ -454,7 +454,7 @@ signature does.
 | borg_update/borg_update_fear.rs | `borg_fear_spell` | `st.borg.goal` |  |  |
 | borg_update/borg_update_map.rs | `borg_forget_map` | `st.cave`, `st.flow`, `st.work` |  | `borg_forget_view` |
 | borg_update.rs | `borg_handle_self` | `st.cave`, `st.update` |  |  |
-| borg_update.rs | `borg_update` | `st.borg.escapes`, `st.borg.goal`, `st.borg.light_here`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.status`, `st.borg.times_twitch`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.fight_attack.successful_target`, `st.flow.track_step`, `st.msgs.len`, `st.msgs.num`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num` |  | `borg_alloc_detection`, `borg_follow_kill`, `borg_follow_take`, `borg_update_light`, `borg_update_map`, `borg_update_view`, `expire_kills`, `expire_takes`, `handle_late_messages`, `handle_messages`, `new_level`, `observe_kill_diff`, `observe_kill_move`, `observe_take_diff`, `observe_take_move`, `old_level`, `spread_monster_fear`, `track_wanks` |
+| borg_update.rs | `borg_update` | `st.borg.escapes`, `st.borg.goal`, `st.borg.light_here`, `st.borg.mon`, `st.borg.morgoth_position`, `st.borg.oldchp`, `st.borg.panels`, `st.borg.status`, `st.borg.times_twitch`, `st.cave`, `st.core.w_x`, `st.core.w_y`, `st.fight_attack.successful_target`, `st.flow.track_step`, `st.light.mapped_unlight`, `st.msgs.len`, `st.msgs.num`, `st.update.do_update_lite`, `st.update.do_update_view`, `st.update.failure`, `st.update.o_w_x`, `st.update.o_w_y`, `st.update.old_c`, `st.update.wank_num` |  | `borg_alloc_detection`, `borg_follow_kill`, `borg_follow_take`, `borg_update_light`, `borg_update_map`, `borg_update_view`, `expire_kills`, `expire_takes`, `handle_late_messages`, `handle_messages`, `new_level`, `observe_kill_diff`, `observe_kill_move`, `observe_take_diff`, `observe_take_move`, `old_level`, `spread_monster_fear`, `track_wanks` |
 | borg_update/borg_update_map.rs | `borg_update_map` |  |  | `update_map_grid` |
 | borg_update/borg_update_level.rs | `count_live_uniques` | `st.kills.race_death`, `st.prepared`, `st.prepared.depth_hunted_unique`, `st.prepared.first_living_unique`, `st.prepared.numb_live_unique` |  |  |
 | borg_update/borg_update_messages.rs | `created_traps_here` | `st.cave`, `st.update` |  |  |

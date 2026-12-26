@@ -888,6 +888,13 @@ fn borg_good_sell_as(st: &BorgState, me: &Me, i: i32, who: i32) -> bool {
         }
     }
 
+    if !cfg!(feature = "vanilla-angband") && item.value > 0
+        && st.game.objects.get(crate::game_view::ObjectAt::Pack(i as usize), crate::game_view::ObjectQuery::WorthlessSale)
+            .is_some_and(|answer| answer.number() != 0)
+    {
+        return false;
+    }
+
     // make sure we are in the shop that buys this
     if !borg_store_buys(&st.game, &item, who) {
         return false;
@@ -1432,6 +1439,7 @@ mod engine_free_tests {
     //! trials leaving the Borg's records as they found them.
     use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
     use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE, BI_GOLD};
+    use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery, Objects};
     use crate::state::BorgState;
     use crate::test_state::{carry, snapshot, think_before_dungeon, warrior_in_a_room};
     use crate::test_tables::{KIND_CLW, KIND_CSW, KIND_PHASE, SV_POTION_CLW, SV_SCROLL_PHASE, STORE_INVEN_MAX};
@@ -1462,6 +1470,10 @@ mod engine_free_tests {
     /// Run the sell check; return whether it chose a sale, and check the
     /// trials left the records as they were.
     fn sell_useless(st: &mut BorgState) -> bool {
+        let pack_size = usize::from(crate::knowledge::z_info().pack_size);
+        st.game.objects = Objects::known(st.items.items[..pack_size].iter().enumerate()
+            .filter(|(_, item)| item.iqty > 0 && item.value > 0)
+            .map(|(slot, _)| ((ObjectAt::Pack(slot), ObjectQuery::WorthlessSale), Some(ObjectAnswer::Number(0)))));
         let (items, power, clw) = (st.items.items.clone(), st.borg.power, st.borg.tr(BI_ACLW));
         let chose = super::borg_think_shop_sell_useless(st);
         assert!(st.items.items.iter().zip(items.iter()).all(|(a, b)| a.iqty == b.iqty && a.sval == b.sval));

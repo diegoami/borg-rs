@@ -281,7 +281,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow.rs | `with_work` | `st.work` | `f` |  |
 | borg_flow_dark.rs | `analyze_once` | `st.borg` | `borg_danger` |  |
 | borg_flow_dark.rs | `borg_flow_dark_1_map` | `st.borg`, `st.flow`, `st.light` | `borg_flow_dark_interesting`, `borg_flow_far_from_stairs`, `direct_temp` |  |
-| borg_flow_dark.rs | `borg_flow_dark_2_map` | `st.borg`, `st.cave`, `st.flow` | `borg_flow_far_from_stairs`, `direct_temp` |  |
+| borg_flow_dark.rs | `borg_flow_dark_2_map` | `st.borg`, `st.cave`, `st.flow`, `st.traits` | `borg_flow_far_from_stairs`, `direct_temp` |  |
 | borg_flow_dark.rs | `borg_flow_dark_3_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
 | borg_flow_dark.rs | `borg_flow_dark_4_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
 | borg_flow_dark.rs | `borg_flow_dark_5_map` | `st.borg`, `st.flow` | `borg_flow_spread`, `enqueue_temp`, `scan_region` |  |
@@ -309,7 +309,7 @@ borrow, a name defined in several places or called another way).
 | borg_flow_misc.rs | `enqueue_temp` |  | `borg_flow_enqueue_grid` | name shared with another function or method |
 | borg_flow_misc/borg_flow_misc_flows.rs | `flow_spastic_at_check_end` | `st.cmds` | `flow_start`, `spastic_plan` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `flow_vein_at_check_end` |  | `borg_flow_vein_map`, `flow_start`, `with_work` |  |
-| borg_flow_misc/borg_flow_misc_flows.rs | `recover_grid_ok` | `st.borg`, `st.cave`, `st.game` | `borg_check_rest`, `borg_happy_grid_bold` |  |
+| borg_flow_misc/borg_flow_misc_flows.rs | `recover_grid_ok` | `st.borg`, `st.cave`, `st.danger`, `st.game`, `st.item_val` | `(a view: Me::of, Means::of, Kit)`, `Means::of`, `borg_check_rest`, `borg_danger`, `borg_happy_grid_bold` |  |
 | borg_flow_misc/borg_flow_misc_flows.rs | `spastic_plan` | `st.borg`, `st.cave`, `st.flow`, `st.flow_misc`, `st.game`, `st.log`, `st.stairs`, `st.update` | `borg_danger`, `borg_flow_enqueue_grid`, `borg_flow_reverse`, `borg_flow_spread`, `with_work` |  |
 | borg_flow_stairs.rs | `borg_flow_cost_stair` | `st.flow`, `st.stairs` | `borg_flow_enqueue_grid`, `borg_flow_spread` |  |
 | borg_flow_stairs.rs | `borg_flow_stair_both_map` | `st.borg`, `st.flow`, `st.stairs` | `borg_flow_spread`, `enqueue_stairs` |  |

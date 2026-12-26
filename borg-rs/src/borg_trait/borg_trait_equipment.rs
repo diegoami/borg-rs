@@ -394,6 +394,19 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             }
         }
 
+        if !cfg!(feature = "vanilla-angband") {
+            for (curse, trait_id) in [
+                (BORG_CURSE_DULLNESS, BI_CRSDULL),
+                (BORG_CURSE_SICKLINESS, BI_CRSSICK),
+                (BORG_CURSE_WEAKNESS, BI_CRSWEAK),
+                (BORG_CURSE_CLUMSINESS, BI_CRSCLUM),
+            ] {
+                if item.curses[curse as usize] {
+                    t[trait_id] = 1;
+                }
+            }
+        }
+
         /* skip cursed non-artifacts */
         if cursed_nonartifact(item) {
             continue;
@@ -546,10 +559,10 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
         if c(BORG_CURSE_TELEPORTATION) {
             t[BI_CRSTELE] = 1;
         }
-        if c(BORG_CURSE_DULLNESS) {
+        if cfg!(feature = "vanilla-angband") && c(BORG_CURSE_DULLNESS) {
             t[BI_CRSDULL] = 1;
         }
-        if c(BORG_CURSE_SICKLINESS) {
+        if cfg!(feature = "vanilla-angband") && c(BORG_CURSE_SICKLINESS) {
             t[BI_CRSSICK] = 1;
         }
         if c(BORG_CURSE_ENVELOPING) {
@@ -559,10 +572,10 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             t[BI_CRSAGRV] = 1;
             t[BI_CRSIRRITATION] = 1;
         }
-        if c(BORG_CURSE_WEAKNESS) {
+        if cfg!(feature = "vanilla-angband") && c(BORG_CURSE_WEAKNESS) {
             t[BI_CRSWEAK] = 1;
         }
-        if c(BORG_CURSE_CLUMSINESS) {
+        if cfg!(feature = "vanilla-angband") && c(BORG_CURSE_CLUMSINESS) {
             t[BI_CRSCLUM] = 1;
         }
         if c(BORG_CURSE_SLOWNESS) {
@@ -773,6 +786,8 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
     {
         let mut t = Traits(&mut kit.borg.trait_);
 
+        kit.traits.equipment_light = t[BI_LIGHT];
+
         /* if the player has unlight count them as having light if they have none */
         if t[BI_CLASS] == CLASS_NECROMANCER && t[BI_LIGHT] <= 0 {
             t[BI_LIGHT] = 1;
@@ -782,20 +797,18 @@ pub(super) fn borg_notice_equipment(st: &BorgState, kit: &mut Kit) {
             t[BI_CRSAGRV] = 1;
             t[BI_ARMOR] -= 50;
         }
-        if t[BI_CRSDULL] != 0 {
-            t[BI_CINT] -= 5;
-            t[BI_CWIS] -= 5;
-        }
-        if t[BI_CRSSICK] != 0 {
-            t[BI_CSTR] -= 5;
-            t[BI_CDEX] -= 5;
-            t[BI_CCON] -= 5;
-        }
-        if t[BI_CRSWEAK] != 0 {
-            t[BI_CSTR] -= 10;
-        }
-        if t[BI_CRSCLUM] != 0 {
-            t[BI_CDEX] -= 10;
+        let stat_base = if cfg!(feature = "vanilla-angband") { BI_CSTR } else { BI_ASTR };
+        for (curse, penalty, stats) in [
+            (BI_CRSDULL, 5, &[STAT_INT, STAT_WIS][..]),
+            (BI_CRSSICK, 5, &[STAT_STR, STAT_DEX, STAT_CON][..]),
+            (BI_CRSWEAK, 10, &[STAT_STR][..]),
+            (BI_CRSCLUM, 10, &[STAT_DEX][..]),
+        ] {
+            if t[curse] != 0 {
+                for &stat in stats {
+                    t[stat_base + stat] -= penalty;
+                }
+            }
         }
         if t[BI_CRSSLOW] != 0 {
             t[BI_SPEED] -= 5;

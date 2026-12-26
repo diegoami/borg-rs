@@ -25,9 +25,18 @@ pub(super) fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, i32, Kit)> 
     /* Only a single item */
     kit.items[slot as usize].iqty = 1;
 
-    /* Reduce the inventory quantity by one */
-    let q = &mut kit.items[i as usize].iqty;
-    *q = q.wrapping_sub(1);
+    let replaced = st.items.safe_items[slot as usize];
+    let quantity = kit.items[i as usize].iqty;
+    if !cfg!(feature = "vanilla-angband") && quantity == 1 {
+        kit.items[i as usize] = replaced;
+    } else {
+        kit.items[i as usize].iqty = quantity.wrapping_sub(1);
+        if !cfg!(feature = "vanilla-angband") && replaced.iqty != 0 {
+            if let Some(empty) = crate::borg_inventory::borg_first_empty_inventory_slot_as(&kit.me()) {
+                kit.items[empty.ix()] = replaced;
+            }
+        }
+    }
 
     /* Examine the benefits of the swap item */
     kit.notice(st, false);

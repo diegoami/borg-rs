@@ -337,6 +337,7 @@ pub struct Race {
     pub name: Option<CString>,
     /// `plural` (`None` for NULL)
     pub plural: Option<Vec<u8>>,
+    pub generated_plural: Option<Vec<u8>>,
     /// `base->name` (`None` for a NULL base or name)
     pub base_name: Option<Vec<u8>>,
     pub ac: i32,

@@ -16,7 +16,7 @@
 
 use crate::headers::z_type_h::loc;
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_cave_util::borg_cave_floor_grid;
+use crate::borg_cave_util::borg_cave_sight_grid;
 use crate::borg_projection::borg_los;
 use crate::state::BorgState;
 
@@ -100,8 +100,8 @@ fn borg_update_view_aux(
     let g2_ag = *st.cave.grid(loc { x: x2, y: y2 });
 
     /* Check for walls */
-    let f1 = borg_cave_floor_grid(&g1_ag);
-    let f2 = borg_cave_floor_grid(&g2_ag);
+    let f1 = borg_cave_sight_grid(&g1_ag);
+    let f2 = borg_cave_sight_grid(&g2_ag);
 
     /* Totally blocked by physical walls */
     if !f1 && !f2 {
@@ -118,7 +118,7 @@ fn borg_update_view_aux(
     }
 
     /* Check for walls */
-    let wall = !borg_cave_floor_grid(st.cave.grid(loc { x: x, y: y }));
+    let wall = !borg_cave_sight_grid(st.cave.grid(loc { x: x, y: y }));
 
     /* Check the "ease" of visibility */
     let vis1 = v1 && (g1_ag.info & BORG_XTRA) != 0;
@@ -182,7 +182,7 @@ fn scan_ray(st: &mut BorgState, at: loc, dy: i32, dx: i32, limit: i32) -> i32 {
         if st.game.in_bounds_fully(loc { x: gx, y: gy }) {
             st.cave.grid_mut(loc { x: gx, y: gy }).info |= BORG_XTRA;
             borg_cave_view_hack(st, loc { y: gy, x: gx });
-            if !borg_cave_floor_grid(st.cave.grid(loc { x: gx, y: gy })) {
+            if !borg_cave_sight_grid(st.cave.grid(loc { x: gx, y: gy })) {
                 break;
             }
         }
