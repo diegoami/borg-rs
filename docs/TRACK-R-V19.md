@@ -60,7 +60,14 @@ entry, so its original position is also the position used by the
 stationary-monster check. C's `randint1(100)` becomes
 `randint0(100) + 1`, preserving the draw between the floor and race checks.
 
-The historical full suite requires all four follow receipts in aggregate.
+The neighbor scan reads the eight engine offsets in order, rejects
+out-of-bounds, blocked and occupied grids, then checks visibility before
+adding an eligible offset. The destination rule clamps each offset sum
+before the adapter reads the destination grid. The relocation check
+preserves the donor's unchanged-position guard, so the current adapter
+deletes the entry if it reaches that guard.
+
+The historical full suite requires all six follow receipts in aggregate.
 Visibility is counted for the original grid and each candidate grid
 checked during the neighbor scan. The other receipts count gates reached
 once per follow. The Rust tests compare decisions and query order with

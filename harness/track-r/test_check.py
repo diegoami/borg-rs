@@ -35,6 +35,10 @@ class FollowKillDonorTests(unittest.TestCase):
              "b913bbeccdd5be9953dd7c7194c3927f2c28c3820299eb249c5004b35acf1f68"),
             ("Rust donor_after_note", r, '    fn donor_after_note(', '\n    }',
              "e59c15c22b631447b1a8fd91c68e6acd5482eaa071a9f7419adb881cb1036333"),
+            ("Rust donor_destination", r, '    fn donor_destination(', '\n    }',
+             "06fd23388be38053c1185d22bd1e1235b3b7129086a0f9b709623c0c40d4c9c1"),
+            ("Rust donor_can_relocate", r, '    fn donor_can_relocate(', '\n    }',
+             "f2765c7015c159219c9bfb74af55e57ef42bdc46c7ab6631cafa22678ac3ec18"),
         ):
             with self.subTest(reference=label):
                 block = source.split(start, 1)[1].split(end, 1)[0]
@@ -44,6 +48,7 @@ class FollowKillDonorTests(unittest.TestCase):
         names = {
             "follow_kill_visibility", "follow_kill_start",
             "follow_kill_after_note", "follow_kill_draw",
+            "follow_kill_destination", "follow_kill_relocation",
         }
         self.assertTrue(names <= POST_REFERENCE_ENTRIES)
         self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
