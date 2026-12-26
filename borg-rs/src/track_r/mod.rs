@@ -147,6 +147,8 @@ pub(crate) mod equipment_attributes;
 pub(crate) mod swap_item_flags;
 pub(crate) mod store_buy_eligibility;
 pub(crate) mod store_sell_eligibility;
+#[cfg(test)]
+mod store_eligibility_donor;
 
 #[derive(Clone, Copy)]
 enum Entry {

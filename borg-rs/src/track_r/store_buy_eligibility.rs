@@ -1,4 +1,8 @@
 //! Purchase eligibility and black-market money-scumming policy.
+//
+// Enchanted ammunition is temporary power and can drain gold at lower levels.
+// The donor lifts that restriction at level 35. Book and black-market rules
+// reserve pack space and gold for supplies the character can use.
 
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_item_val::ItemValState;

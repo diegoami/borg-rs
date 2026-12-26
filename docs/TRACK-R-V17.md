@@ -168,6 +168,21 @@ also identified gaps in direct unit coverage for casting-stat index zero,
 curse writes before stat projection, and the final equipment slot. Hosted
 replay checks cover curse/stat ordering and the scan window.
 
+### R10.2 store eligibility
+
+`store_buy_eligibility.rs` owns the ammunition and book restrictions,
+black-market exceptions and gold tiers, scumming eligibility and purchase
+history guard. `store_sell_eligibility.rs` owns the sale checks for shop
+acceptance, identification, mana supply, artifacts and purchase history.
+The adapters supply live observations, emit the buy-back note and record
+the money-scum target.
+
+The Track R checker pins the two C functions and the independent test
+transcriptions. The Rust suite compares decisions and the order of engine
+queries and tests trait reads, history and target writes through the same
+adapter functions used in play. The full route must reach both rules in the
+checker. The historical patched full suite also requires both call counts.
+
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
