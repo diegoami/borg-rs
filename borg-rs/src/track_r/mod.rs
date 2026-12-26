@@ -149,6 +149,7 @@ pub(crate) mod equipment_attributes;
 pub(crate) mod swap_item_flags;
 pub(crate) mod store_buy_eligibility;
 pub(crate) mod store_sell_eligibility;
+pub(crate) mod store_stacking;
 #[cfg(test)]
 mod store_eligibility_donor;
 
@@ -539,6 +540,8 @@ enum Entry {
     EquipmentSpellAdjustments,
     StoreBuyEligibility,
     StoreSellEligibility,
+    StoreStackCompatible,
+    StoreDuplicateHolding,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -927,6 +930,8 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentSpellAdjustments,
     Entry::StoreBuyEligibility,
     Entry::StoreSellEligibility,
+    Entry::StoreStackCompatible,
+    Entry::StoreDuplicateHolding,
 ];
 
 impl Entry {
@@ -1317,6 +1322,8 @@ impl Entry {
             Self::EquipmentSpellAdjustments => "equipment_spell_adjustments",
             Self::StoreBuyEligibility => "store_buy_eligibility",
             Self::StoreSellEligibility => "store_sell_eligibility",
+            Self::StoreStackCompatible => "store_stack_compatible",
+            Self::StoreDuplicateHolding => "store_duplicate_holding",
         }
     }
 }
@@ -3269,6 +3276,25 @@ pub(crate) fn equipment_spell_adjustments(
     decide(Entry::EquipmentSpellAdjustments, || {
         equipment_attributes::spell_adjustments(index, level, spell_first)
     })
+}
+
+pub(crate) fn store_stack_compatible(
+    destination: &crate::borg_headers::borg_item_h::borg_item,
+    source: &crate::borg_headers::borg_item_h::borg_item,
+    note: impl FnMut(&crate::borg_headers::borg_item_h::borg_item) -> Vec<u8>,
+    max_stack: impl FnOnce(usize) -> i32,
+) -> bool {
+    decide(Entry::StoreStackCompatible, || store_stacking::similar(destination, source, note, max_stack))
+}
+
+pub(crate) fn store_duplicate_holding<'a, I>(
+    item: &crate::borg_headers::borg_item_h::borg_item,
+    candidates: impl FnOnce() -> I,
+) -> bool
+where
+    I: Iterator<Item = &'a crate::borg_headers::borg_item_h::borg_item>,
+{
+    decide(Entry::StoreDuplicateHolding, || store_stacking::has_duplicate(item, candidates))
 }
 
 pub(crate) fn store_buy_eligibility(

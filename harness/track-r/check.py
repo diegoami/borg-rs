@@ -100,6 +100,7 @@ ENTRIES = (
     "equipment_curse_penalties", "equipment_stat_projection", "equipment_hp_adjustment",
     "equipment_spell_adjustments",
     "store_buy_eligibility", "store_sell_eligibility",
+    "store_stack_compatible", "store_duplicate_holding",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -118,6 +119,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "equipment_curse_penalties", "equipment_stat_projection", "equipment_hp_adjustment",
     "equipment_spell_adjustments",
     "store_buy_eligibility", "store_sell_eligibility",
+    "store_stack_compatible", "store_duplicate_holding",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -153,6 +155,9 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "inventory_fuel",
     "inventory_diggers",
     # The spell adjustment only runs for classes with a casting stat.
+    # Home pairing and unknown item duplication depend on the inventory.
+    # Patched full gameplay receipts require both across the suite.
+    "store_stack_compatible", "store_duplicate_holding",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
