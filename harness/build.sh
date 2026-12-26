@@ -70,7 +70,7 @@ if ((${#HISTORICAL_PATCHES[@]})); then
     # Leftovers of a build that was killed. We hold the lock, so they are dead.
     rm -rf "$ENGINE_PARENT"/.stage.* "$ENGINE_PARENT"/.inventory.*
     STAGE_DIGEST="$ROOT/harness/stage-digest.py"
-    STAGE_MARKER=.borg-rs-historical-engine
+    STAGE_MARKER=".borg-rs-$RUST_PROFILE"
     # A digest, or a failure: an empty or failed result must never compare
     # equal to anything or be written to the marker.
     stage_digest() {
