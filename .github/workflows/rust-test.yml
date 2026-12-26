@@ -37,6 +37,7 @@ jobs:
             ${{ runner.temp }}/vanilla-parity/c-first
             ${{ runner.temp }}/vanilla-parity/c-repeat
             ${{ runner.temp }}/vanilla-parity/rust
+            ${{ runner.temp }}/vanilla-parity/regression-*/
             ${{ runner.temp }}/vanilla-parity/source/build/*.log
           retention-days: 14
 

@@ -811,8 +811,8 @@ fn note_standing(st: &mut BorgState) -> (bool, bool) {
     (on_upstair, on_dnstair)
 }
 
-/// The distance of the nearest stair of `track` without a monster on it,
-/// or -1.
+/// The distance to a free stair, or -1. The patched Borg picks the nearest
+/// (carry 0055). The pristine Borg's scan keeps the farthest.
 fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
     let track = if up { &st.stairs.less } else { &st.stairs.more };
     let mut best = -1;
@@ -828,8 +828,11 @@ fn nearest_free_stair(st: &BorgState, up: bool) -> i32 {
             continue;
         }
 
-        // skip the farther ones
-        if best <= j && best != -1 {
+        if cfg!(feature = "vanilla-angband") {
+            if best >= j {
+                continue;
+            }
+        } else if best <= j && best != -1 {
             continue;
         }
 
@@ -1062,8 +1065,10 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
                     }
                 }
 
-                // A faster monster adjacent to the first step can hit us there.
-                if !borg_surround
+                // Carry 0138 rejects the first step next to a faster monster.
+                // The pristine check only leaves the inner monster loop.
+                if !cfg!(feature = "vanilla-angband")
+                    && !borg_surround
                     && st.kills.kills[1..st.kills.nxt.max(1) as usize]
                         .iter()
                         .any(|kill| {
@@ -1138,8 +1143,9 @@ fn retreat(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
     let mut b_i = -1;
     let mut g_k = 0;
-    // Whether the grid being examined is next to a monster (reset per grid)
-    let mut adjacent_monster;
+    // The pristine scan keeps this flag set across grids. Carry 0056
+    // resets it for each candidate and skips trapped grids.
+    let mut adjacent_monster = false;
 
     // Current danger
     let mut b_k = pos_danger;
@@ -1182,6 +1188,9 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
         // Mega-Hack -- skip traps XXX XXX XXX
         if ag.trap && !ag.glyph {
+            if cfg!(feature = "vanilla-angband") {
+                break;
+            }
             continue;
         }
 
@@ -1192,7 +1201,9 @@ fn back_away(st: &mut BorgState, pos_danger: i32, borg_surround: bool) -> bool {
 
         // Skip this grid if it is adjacent to a monster.  He will just hit
         // me when I land on that grid.
-        adjacent_monster = false;
+        if !cfg!(feature = "vanilla-angband") {
+            adjacent_monster = false;
+        }
         for ii in 1..i32::from(st.kills.nxt).max(1) {
             let kill = &st.kills.kills[ii as usize];
 
@@ -2093,12 +2104,16 @@ fn choose_stairs(st: &mut BorgState, pos_danger: i32) {
 /// Buy time while waiting for recall in danger: mana, phase door, cure
 /// potions (the last block but one of `borg_caution`).
 fn buy_time_for_recall(st: &mut BorgState) -> bool {
-    // `CURSP < MAXSP / 4` (before milestone6 patch 0054 C compared the
-    // current mana with itself, true only for negative mana).
+    // Pristine C compares current mana with itself. Carry 0054 uses max mana.
+    let mana_limit = if cfg!(feature = "vanilla-angband") {
+        st.borg.tr(BI_CURSP)
+    } else {
+        st.borg.tr(BI_MAXSP)
+    } / 4;
     if st.borg.tr(BI_ISCONFUSED) == 0
         && st.borg.tr(BI_ISBLIND) == 0
         && st.borg.tr(BI_MAXSP) > 60
-        && st.borg.tr(BI_CURSP) < st.borg.tr(BI_MAXSP) / 4
+        && st.borg.tr(BI_CURSP) < mana_limit
         && (borg_quaff_potion(st, st.item_val.sv_potion_restore_mana)
             || borg_activate_item(st, st.act.restore_mana))
     {
