@@ -1131,6 +1131,24 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_preparedness_returns_restock_before_a_matching_depth_reason() {
+        let mut st = crate::test_state::warrior_in_a_room();
+        let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);
+        assert!(!formulas.load(
+            "Restock Requirement\n[\ndepth(3):condition(value(trait, str) < 10);\n]\n\
+             Depth Requirement\n[\ndepth(3):condition(1);\n]\n[END FORMULA SECTION]\n"
+        ));
+        st.formulas = formulas.st.formulas;
+        st.formulas_calc = formulas.st.formulas_calc;
+        st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+        st.borg.trait_[BI_STR as usize] = 5;
+
+        assert_eq!(borg_prepared(&mut st, 3), Some(Reason::Restock(0)));
+        st.borg.trait_[BI_STR as usize] = 10;
+        assert_eq!(borg_prepared(&mut st, 3), Some(Reason::Depth(0)));
+    }
+
+    #[test]
     fn dynamic_preparedness_preserves_the_depth_reason_index_and_bytes() {
         let mut st = crate::test_state::warrior_in_a_room();
         let mut formulas = crate::borg_formulas::tests::TestEnv::new(true);

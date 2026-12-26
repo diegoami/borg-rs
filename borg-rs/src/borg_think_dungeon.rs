@@ -798,6 +798,40 @@ mod engine_free_tests {
     }
 
     #[test]
+    fn power_dive_honors_the_up_stair_request_from_leave_level() {
+        use crate::borg_execute::Record;
+        use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
+        use crate::borg_headers::borg_trait_h::BI_GOLD;
+
+        let checks = super::DUNGEON_CHECKS.windows(2)
+            .find(|checks| checks[0].name == "leave_level_goal")
+            .unwrap();
+        assert_eq!(checks[1].name, "power_dive");
+        let super::Run::Draws(power_dive) = checks[1].run else {
+            panic!("power_dive must use the drawing runner");
+        };
+
+        for request_ascent in [false, true] {
+            let mut st = crate::test_state::warrior_in_a_room();
+            st.core.cfg[BORG_USES_DYNAMIC_CALCS as usize] = 1;
+            st.borg.trait_[BI_GOLD as usize] = 25_000;
+            st.borg.goal.set_leaving(true);
+            st.borg.ready_morgoth = i32::from(!request_ascent);
+            let mut rng = crate::rng::QuickRng { value: 7 };
+
+            assert!(!st.borg.stair_less);
+            assert!(!checks[0].run.call(&mut st, &mut rng, &mut Recorded::default()));
+            assert_eq!(st.borg.stair_less, request_ascent);
+            assert!(st.cmds.records().is_empty());
+
+            // Inspect the next check's own records before its runner applies them.
+            assert!(!power_dive(&mut st, &mut rng));
+            let descent = (!request_ascent).then_some(Record::StairMore(true));
+            assert_eq!(st.cmds.records(), descent.as_slice());
+        }
+    }
+
+    #[test]
     fn power_dive_clears_the_descent_request_when_the_sale_hold_applies() {
         use crate::borg_execute::Record;
         use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
