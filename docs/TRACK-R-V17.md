@@ -113,6 +113,51 @@ pass at depths above 20. These checks include fire resistance, two basic resists
 and strength. Smoke receipts count route calls. Unit tests cover the town and
 victory exits and the transition to the late checks.
 
+### R10.1 closeout evidence
+
+Issue [#544](https://github.com/diegoami/borg-rs/issues/544) covers the trait
+computation in the following entry points. The review range starts at
+`e0f489608813f32bd181455d31fdea59c291c2fa` and ends at `38ca820b9366587b8c45206e74a0874be571acb7`.
+The vendored Angband tree and donor pins are identical at both ends. See
+the [full R10.1 diff](https://github.com/diegoami/borg-rs/compare/e0f489608813f32bd181455d31fdea59c291c2fa...38ca820b9366587b8c45206e74a0874be571acb7).
+
+| Entry point | Policy covered by the extraction | Adapter responsibilities |
+| --- | --- | --- |
+| `borg_notice_equipment` | Racial and timed traits, activations, item contributions, modifiers, curses, defences, armour, post-scan attributes, bow and weapon calculations, and equipment closeout | Read engine and item data, preserve slot order, and apply trait writes |
+| `borg_notice_ammo` | Ammunition counting, eligibility, branding, and enchantment demand | Read the pack or quiver item and apply the ordered writes |
+| `borg_notice_inventory` and `notice_pack_item` | Item supply counts, spell and activation capabilities, oil ammunition, and supply closeout | Walk inventory slots, maintain item and identification counts, dispatch item types, and perform live queries |
+| `borg_notice` | Swap resistances, encumbrance, pace, and final-fight supply needs | Order the player, equipment, inventory, and swap refreshes and refresh the home when requested |
+| `SwapFlags::note` | Item flags and bonuses for candidate and selected swaps | Select items and restore trial state |
+| `borg_prepared_aux` | Static minimum route, readiness, and early and late requirements | Supply trait observations, write readiness, and query the casting stat on the late route |
+
+The 40 new rule entries use matching names in the Rust `Entry` registry, the
+checker registry, and `POST_REFERENCE_ENTRIES`. The checker uses the
+post-reference set to require those entries in full-route receipts while
+accepting receipts from the older frozen shadow. Full-route checks enforce
+coverage at the fixture or suite level, including suite-wide checks for rules
+that depend on carried items or a casting stat. The warrior smoke case requires zero calls
+to the spell-adjustment rule.
+
+The checkpoint passed all 16 checks on `1c445a3617e77371b00e94da1f6cdbd337e92bf6`.
+The merge commit has the same source tree as that head.
+
+| Comparison | Evidence |
+| --- | --- |
+| Historical patched smoke, full, and options | [Track R workflow](https://github.com/diegoami/borg-rs/actions/runs/51870677480) |
+| Default patched-v17 donor and paired Zoo | [Job](https://github.com/diegoami/borg-rs/actions/runs/51870677480/job/160366879158) · [Replay evidence](https://github.com/diegoami/borg-rs/actions/runs/51870677480/artifacts/17883326408) |
+| Official donor, frozen shadow, and current full route on both Zoo suites | [Job](https://github.com/diegoami/borg-rs/actions/runs/51870677480/job/160366879149) · [Replay evidence](https://github.com/diegoami/borg-rs/actions/runs/51870677480/artifacts/17882159586) |
+| Stock Angband compatibility | [Vanilla parity job](https://github.com/diegoami/borg-rs/actions/runs/51870677444/job/160366879162) |
+
+R1 uses the official Rust donor listed above and frozen shadow
+`562907ebe6c43066f2b6555041a443269f8e28c1`. Both Zoo jobs use dataset pin
+`207efe2eddf6ea6fb6bf487dd87f08333222d502`.
+They compare the `classes-18` pilot and the `classes-18-300k` suite. The pinned
+v17 check uses 18 paired starts per suite and compares keys, messages, state,
+effective configuration, and outcomes. Replay receipts report rule calls.
+The replay artifacts expire after 90 days.
+Conditional paths such as depth-99 home refresh and late casting-stat checks
+also have targeted unit tests.
+
 The native comparison uses `BORG_IMPL=rust harness/build.sh` in `build/rust`. The build records the profile reported by `angband --borg-profile`. The historical v16 harness build stages its original engine and data in `build/engines/patched-v16` and writes the binary to `build/rust-v16`. To replay v16, pass `BORG_IMPL=rust ANGBAND_BIN="$PWD/build/rust-v16/game/angband"` and use the binary’s bundled data. The pinned official build records its explicit profile from the vanilla CMake adapter. CI compares the effective configuration of each run, and the v17 stock file is byte-identical to the pinned Rust donor's configuration.
 
 The launcher copies `harness/borg-patched-v17.txt` when a user has no `borg.txt`. Existing files are read in place. In old formulas, an unsuffixed weapon-brand name such as `wep brand cold` matches either strength once. Use `cold2` and `cold3` in strength-specific formulas.
