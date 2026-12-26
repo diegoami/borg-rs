@@ -3383,6 +3383,24 @@ pub extern "C" fn borg_rs_test_home_attempt(stored: bool, success: bool, kind: u
     enter(|st| crate::borg_town_live::test_home_attempt(st, stored, success, kind))
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_init_recall_stairs_fixture() {
+    enter(crate::borg_flow_stairs::init_recall_stairs_fixture);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_recall_stair_flow() {
+    enter(crate::borg_flow_stairs::test_recall_stair_flow);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_recall_caution() {
+    enter(crate::borg_flow_stairs::test_recall_caution);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

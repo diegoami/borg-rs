@@ -386,6 +386,78 @@ pub fn borg_free_flow_stairs(st: &mut BorgState) {
     st.stairs.less.free();
 }
 
+/// Populate the Borg's observations for the native recall stair fixture.
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn init_recall_stairs_fixture(st: &mut BorgState) {
+    const BORG_OKAY: u16 = 0x08;
+
+    assert!(crate::track_r::PATCHED_V19);
+    crate::borg_init::borg_init(st);
+    assert!(!st.init.init_failure);
+    crate::borg_item::borg_find_all_items(st);
+    crate::borg_trait::borg_notice(st, true);
+    st.borg.c = engine::player_grid();
+    st.borg.status.active = true;
+    st.borg.avoidance = st.borg.tr(BI_CURHP) as i16;
+    st.borg.time.level = st.borg.time.now;
+    st.borg.time.town = st.borg.time.now;
+    let (width, height) = engine::cave_size();
+    for y in 0..height {
+        for x in 0..width {
+            let grid = st.cave.grid_mut(x, y);
+            grid.feat = engine::square_feat(x, y);
+            grid.info |= BORG_OKAY;
+        }
+    }
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_recall_stair_flow(st: &mut BorgState) {
+    use crate::borg_io::{borg_flush, borg_inkey};
+    use crate::headers::list_terrain_h::FEAT_MORE;
+
+    const GOAL_FLEE: i32 = 7;
+
+    // The down stair is one step east and there are no up stairs.
+    let here = st.borg.c;
+    assert_eq!(u32::from(st.cave.grid(here.x + 1, here.y).feat), FEAT_MORE);
+    st.stairs.more.num = 1;
+    st.stairs.more.x[0] = here.x + 1;
+    st.stairs.more.y[0] = here.y;
+    for recalling in [10, 0] {
+        borg_flush(st);
+        st.borg.goal.type_0 = 0;
+        st.borg.goal.recalling = recalling;
+        let flowed = borg_flow_stair_more(st, GOAL_FLEE, false, false);
+        assert_eq!(flowed, recalling == 0, "stair flow during recall={recalling}");
+        let expected_goal = if recalling == 0 { GOAL_FLEE as i16 } else { 0 };
+        assert_eq!(st.borg.goal.type_0, expected_goal, "committed flow during recall={recalling}");
+        assert_eq!(borg_inkey(st, true) != 0, recalling == 0, "stair key during recall={recalling}");
+    }
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_recall_caution(st: &mut BorgState) {
+    use crate::borg_io::{borg_flush, borg_inkey};
+    use crate::headers::list_terrain_h::FEAT_MORE;
+
+    // A hungry Borg skips the recall-rest branch. With no up stair, hunger
+    // permits the dive and the recall state alone controls actual descent.
+    let here = st.borg.c;
+    st.cave.grid_mut(here.x, here.y).feat = FEAT_MORE as u8;
+    st.stairs.more.num = 0;
+    st.borg.trait_[BI_ISHUNGRY as usize] = 1;
+    st.borg.stair_more = true;
+    for recalling in [10, 0] {
+        borg_flush(st);
+        st.borg.goal.type_0 = 0;
+        st.borg.goal.recalling = recalling;
+        crate::borg_caution::borg_caution(st);
+        assert!(st.borg.stair_more, "caution cleared dive intent during recall={recalling}");
+        assert_eq!(borg_inkey(st, true) == u32::from(b'>'), recalling == 0, "descent during recall={recalling}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,16 +481,6 @@ mod tests {
         for (input, expected) in cases {
             assert_eq!(input.allowed(), expected);
         }
-    }
-
-    #[test]
-    fn recall_blocks_descent_without_making_the_dive_unfit() {
-        use crate::track_r::caution_travel::Check;
-
-        let eligible = StairEligibility::DownLight { up: false, light: true }.allowed();
-        assert!(eligible);
-        assert!(Check::Descend { allowed: eligible, recalling: 0 }.matches());
-        assert!(!Check::Descend { allowed: eligible, recalling: 10 }.matches());
     }
 
     #[test]

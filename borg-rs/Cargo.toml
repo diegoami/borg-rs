@@ -24,6 +24,8 @@ patched-v19 = ["patched-v17"]
 test-force-nested = []
 # Test-only FFI for the native PR83 regression fixture; absent in normal builds.
 test-town-review = []
+# Test-only FFI for the native Track R recall and stair regression.
+test-recall-stairs = []
 
 [dependencies]
 libc = "0.2"
