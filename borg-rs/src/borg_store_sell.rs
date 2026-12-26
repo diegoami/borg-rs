@@ -1294,7 +1294,8 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
             SellCountCandidate::Trial(quantity) => quantity,
         };
 
-        // Count the stack if losing it does not lower power by more than 50.
+        // Only mark things as sellable if getting rid of them doesn't reduce
+        // our power much.
         tr.item_mut(i).iqty = 0;
         tr.notice(st, true);
         let p = tr.power(st);
@@ -1314,6 +1315,7 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
     k
 }
 
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 enum SellCountCandidate {
     Skip,
     ReturnZero,
@@ -1451,6 +1453,8 @@ mod engine_free_tests {
     //! Selling on the test state (Track O2, O15): which item the Borg
     //! chooses to sell and to which shop, from a pack the tests fill, the
     //! trials leaving the Borg's records as they found them.
+    use super::{sell_count_candidate, SellCountCandidate};
+    use crate::borg_danger::Me;
     use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
     use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE, BI_GOLD};
     use crate::state::BorgState;
@@ -1559,6 +1563,40 @@ mod engine_free_tests {
             assert_eq!(st.borg.tr(BI_ACLW), if gold == 25_000 { 1 } else { expected_clw });
             assert!(st.items.items[..stacks].iter().all(|item| item.iqty == 10));
             assert_eq!(st.borg.power, power);
+        }
+    }
+
+    #[test]
+    fn sell_count_candidate_preserves_filter_precedence_and_price_boundaries() {
+        use SellCountCandidate::{ReturnZero, Skip, Trial};
+
+        let mut st = warrior(false);
+        carry(&mut st, 0, KIND_CSW, 1, "Cure Serious Wounds");
+        let potion_sval = i32::from(st.items.items[0].sval);
+        let singleton = if cfg!(feature = "vanilla-angband") { ReturnZero } else { Skip };
+        // Each case uses the same slot and a price floor of 20 gold per stack.
+        for (case, quantity, value, needs_id, needed, expected) in [
+            ("empty", 0, 100, true, true, Skip),
+            ("zero value", 1, 0, true, true, Skip),
+            ("negative value", 1, -1, true, true, Skip),
+            ("unidentified needed singleton", 1, 100, true, true, singleton),
+            ("unidentified needed stack", 2, 100, true, true, Skip),
+            ("identified needed singleton", 1, 100, false, true, Skip),
+            ("below price floor", 2, 9, false, false, Skip),
+            ("at price floor", 2, 10, false, false, Trial(2)),
+            ("above price floor", 2, 11, false, false, Trial(2)),
+            ("unidentified stack below floor", 2, 1, true, false, Trial(2)),
+        ] {
+            st.item_val.sv_potion_cure_serious = if needed { potion_sval } else { -1 };
+            let item = &mut st.items.items[0];
+            item.iqty = quantity;
+            item.value = value;
+            item.ident = !needs_id;
+            item.needs_ident = needs_id;
+            let result = sell_count_candidate(
+                &Me::of(&st), &st.game, &st.store, &st.item_val, super::Slot(0), 20,
+            );
+            assert_eq!(result, expected, "{case}");
         }
     }
 
