@@ -15,7 +15,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 use crate::borg_cave::{AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_cave_util::borg_cave_floor_grid;
+use crate::borg_cave_util::borg_cave_sight_grid;
 use crate::borg_projection::borg_los;
 use crate::state::BorgState;
 use crate::engine;
@@ -99,8 +99,8 @@ fn borg_update_view_aux(
     let g2_ag = *st.cave.grid(x2, y2);
 
     /* Check for walls */
-    let f1 = borg_cave_floor_grid(&g1_ag);
-    let f2 = borg_cave_floor_grid(&g2_ag);
+    let f1 = borg_cave_sight_grid(&g1_ag);
+    let f2 = borg_cave_sight_grid(&g2_ag);
 
     /* Totally blocked by physical walls */
     if !f1 && !f2 {
@@ -117,7 +117,7 @@ fn borg_update_view_aux(
     }
 
     /* Check for walls */
-    let wall = !borg_cave_floor_grid(st.cave.grid(x, y));
+    let wall = !borg_cave_sight_grid(st.cave.grid(x, y));
 
     /* Check the "ease" of visibility */
     let vis1 = v1 && (g1_ag.info & BORG_XTRA) != 0;
@@ -180,7 +180,7 @@ fn scan_ray(st: &mut BorgState, y: i32, x: i32, dy: i32, dx: i32, limit: i32) ->
         if engine::square_in_bounds_fully(gx, gy) {
             st.cave.grid_mut(gx, gy).info |= BORG_XTRA;
             borg_cave_view_hack(st, gy, gx);
-            if !borg_cave_floor_grid(st.cave.grid(gx, gy)) {
+            if !borg_cave_sight_grid(st.cave.grid(gx, gy)) {
                 break;
             }
         }

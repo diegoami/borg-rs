@@ -122,12 +122,16 @@ pub(crate) enum CrushDanger {
     },
 }
 
+pub(crate) fn crush_hp(power: i32, injury: i32) -> i32 {
+    if super::PATCHED_V19 { power } else { power * (100 - injury) / 100 }
+}
+
 impl CrushDanger {
     pub(crate) fn applies(self) -> bool {
         match self {
             Self::Inactive => false,
             Self::Active { power, injury, player_level, visible_floor } => {
-                (power * (100 - injury)) / 100 < player_level * 4
+                crush_hp(power, injury) < player_level * 4
                     && visible_floor == Some(true)
             }
         }

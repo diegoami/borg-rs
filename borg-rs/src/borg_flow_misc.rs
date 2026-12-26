@@ -340,6 +340,30 @@ fn recover_grid_ok(st: &mut BorgState, y: i32, x: i32) -> bool {
     track_r::recovery_flow_check(
         RecoveryCheck::RestSurface { wall, passable_rubble },
     ) && borg_check_rest(st, y, x)
+        && (!track_r::PATCHED_V19 || calm_enough_to_recover(st, y, x))
+}
+
+fn calm_enough_to_recover(st: &mut BorgState, y: i32, x: i32) -> bool {
+    use crate::borg_headers::borg_magic_h::RECHARGING;
+    use crate::borg_recover::rod_charging;
+
+    let danger = borg_danger(st, y, x, 1, true, false);
+    let avoidance = i32::from(st.borg.avoidance);
+    if danger > avoidance / 4 {
+        return false;
+    }
+    let healing = st.item_val.kv_rod_healing as usize;
+    let recall = st.item_val.kv_rod_recall as usize;
+    let charging_rod = ((st.borg.has[healing] != 0 && rod_charging(st, st.item_val.sv_rod_healing))
+        || (st.borg.has[recall] != 0 && rod_charging(st, st.item_val.sv_rod_recall)))
+        && !crate::borg_magic::borg_spell_okay(st, RECHARGING);
+    let max = st.borg.tr(BI_MAXSP);
+    let mana = (max != 0 && (st.borg.tr(BI_CLEVEL) <= 40 || st.borg.tr(BI_CDEPTH) >= 85))
+        .then(|| (st.borg.tr(BI_CURSP), max));
+    track_r::recovery_flow_check(RecoveryCheck::Comfortable {
+        danger, avoidance, mana, charging_rod,
+        fear: i32::from(st.danger.fear_region[(y / 11) as usize][(x / 11) as usize]),
+    })
 }
 
 /// Prepare to "flow" towards mineral veins with treasure
@@ -377,6 +401,10 @@ pub fn borg_flow_vein(st: &mut BorgState, viewable: bool, nearness: i32) -> bool
 
         let visible = ag.info & BORG_VIEW != 0;
         if !track_r::floor_item_check(FloorCheck::View { requested: viewable, visible }) {
+            continue;
+        }
+
+        if track_r::PATCHED_V19 && !borg_can_dig(st, true, ag.feat) {
             continue;
         }
 

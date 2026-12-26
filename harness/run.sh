@@ -55,7 +55,7 @@ CONFIG_SED=()   # extra borg.txt rewrites from config flags
 STOCK_CONFIG="$ROOT/harness/borg.txt"
 if [ -z "${BORG_CONFIG_FILE:-}" ] && [ -r "$ROOT/harness/borg-patched-v17.txt" ]; then
     BUILD_DIR="$(dirname "$(dirname "$(realpath "$BIN")")")"
-    if grep -Fxq 'rust_profile=patched-v17' "$BUILD_DIR/BUILD_ID" 2>/dev/null; then
+    if grep -Eq '^rust_profile=patched-v(17|19)$' "$BUILD_DIR/BUILD_ID" 2>/dev/null; then
         STOCK_CONFIG="$ROOT/harness/borg-patched-v17.txt"
     fi
 fi

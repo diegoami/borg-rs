@@ -18,6 +18,24 @@ const OBJECT_FLAGS: [(u32, u32); 6] = [
     (OF_DRAIN_EXP, BI_CRSDRAIN_XP),
 ];
 
+const STAT_CURSES: [(u32, u32); 4] = [
+    (BORG_CURSE_DULLNESS, BI_CRSDULL),
+    (BORG_CURSE_SICKLINESS, BI_CRSSICK),
+    (BORG_CURSE_WEAKNESS, BI_CRSWEAK),
+    (BORG_CURSE_CLUMSINESS, BI_CRSCLUM),
+];
+
+pub(crate) fn worn_stat_curses(item: &borg_item, mut write: impl FnMut(Write)) {
+    if item.iqty == 0 {
+        return;
+    }
+    for (curse, trait_id) in STAT_CURSES {
+        if item.curses[curse as usize] {
+            write(Write::Set(trait_id, 1));
+        }
+    }
+}
+
 // Irritation, Burning Up and Chilled to the Bone each set a second trait.
 const CURSES: [(u32, u32, Option<u32>); 28] = [
     (BORG_CURSE_VULNERABILITY, BI_CRSVULN, None),

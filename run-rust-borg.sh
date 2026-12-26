@@ -20,7 +20,7 @@ Confirm the initial Borg warning if shown. Press any key to stop the Borg.
 
 Saves and settings: the sibling player-cemetery checkout (preserved between builds).
 GUI sessions are recorded under player-cemetery/recordings/ for verified replay.
-The initial borg.txt uses the patched-v17 stock settings, with cheat death off.
+The initial borg.txt uses the carry stock settings, with cheat death off.
 Pass -n to start a new character, or -uNAME to select another save name.
 --build-only builds and checks the executable without opening a window.
 Set JOBS to control build parallelism (default: 4).
@@ -76,8 +76,8 @@ if [ "$("$PROJECT_ROOT/harness/identity.sh" binary-impl "$PLAY_BUILD/game/angban
 fi
 
 PROFILE=$("$PLAY_BUILD/game/angband" --borg-profile)
-if [ "$PROFILE" != patched-v17 ]; then
-    printf 'Expected the patched-v17 Rust Borg, found %s.\n' "$PROFILE" >&2
+if [ "$PROFILE" != patched-v19 ]; then
+    printf 'Expected the patched-v19 Rust Borg, found %s.\n' "$PROFILE" >&2
     exit 1
 fi
 

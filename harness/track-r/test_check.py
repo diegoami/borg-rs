@@ -29,7 +29,7 @@ class EquipmentAttributeDonorTests(unittest.TestCase):
         donor = rust.split("    fn donor_curses(", 1)[1].split("    #[test]", 1)[0]
         for label, source, expected in (
             ("C attribute block", c[start:end], "b82f2c08dd7ffa67360887dec2e1f764a9724fb11f604df8d11ece7f4fb74e5a"),
-            ("Rust donor", donor, "c23bd3ecf37297e62c5ab9602f67b72fe3410a6e0240505fab8245bc90a9baa5"),
+            ("Rust donor by profile", donor, "7569e3ce14352a99d03c12751304df39cc3fb9c8d908188586ce9fbe44b42cb0"),
         ):
             with self.subTest(reference=label):
                 self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)

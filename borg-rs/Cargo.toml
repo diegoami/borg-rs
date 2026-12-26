@@ -12,17 +12,20 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [features]
-default = ["patched-v17"]
+default = ["patched-v19"]
 recording = ["dep:angband-recorder"]
 vanilla-angband = []
-# Selects the patched-v17 runtime. Build with no default features for patched-v16.
+# Build with no default features for patched-v16.
 patched-v17 = []
+patched-v19 = ["patched-v17"]
 # Test only (harness/regress/nested): every 500th think step shows two long
 # messages, so the engine waits for a key and runs a nested Borg turn.
 # Changes the key stream; never part of a real build.
 test-force-nested = []
 # Test-only FFI for the native PR83 regression fixture; absent in normal builds.
 test-town-review = []
+# Test-only FFI for the native Track R recall and stair regression.
+test-recall-stairs = []
 
 [dependencies]
 libc = "0.2"

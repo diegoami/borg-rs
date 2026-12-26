@@ -25,7 +25,7 @@
 
 use crate::borg::BorgTime;
 use crate::borg_cave::{BorgGrid, AUTO_MAX_X, AUTO_MAX_Y};
-use crate::borg_cave_light::{borg_update_light, BORG_LIGHT};
+use crate::borg_cave_light::{borg_update_light, sight_radius, uses_unlight, BORG_LIGHT};
 use crate::borg_cave_util::{borg_cave_floor_grid, borg_panel_hgt, borg_panel_wid};
 use crate::borg_cave_view::{borg_forget_view, borg_update_view, BORG_VIEW};
 use crate::borg_danger::borg_danger;
@@ -1335,11 +1335,13 @@ pub fn borg_update(st: &mut BorgState) {
     if st.update.do_update_view {
         borg_update_view(st);
         st.update.do_update_view = false;
+        st.update.do_update_lite |= uses_unlight(st);
     }
 
-    // Update the lite
-    if st.update.do_update_lite {
+    let unlight = uses_unlight(st).then(|| sight_radius(st));
+    if st.update.do_update_lite || st.light.mapped_unlight != unlight {
         borg_update_light(st);
+        st.light.mapped_unlight = unlight;
         st.update.do_update_lite = false;
     }
 
@@ -1999,6 +2001,10 @@ fn new_level(st: &mut BorgState, change: crate::track_r::observations::LevelChan
 
     // Do not use any stairs
     b.stair_more = false;
+    if crate::track_r::PATCHED_V19 {
+        b.time.flee_less = 0;
+        b.time.flee_more = 0;
+    }
     b.stair_less = false;
 
     // Cannot rise past town

@@ -21,7 +21,7 @@ jobs:
       - name: Test the parity gate
         run: |
           python3 -m unittest discover -s harness/track-r
-      - name: Test the default patched-v17 policy
+      - name: Test the default patched-v19 policy
         run: cargo test --locked --release
       - name: Test the explicit historical patched-v16 profile
         run: cargo test --locked --release --no-default-features
@@ -156,6 +156,14 @@ jobs:
           # borg-rs harness files that build identity and the v17 profile.
           diff -qr -x buildid.c -x buildid.h -x main-borgh.c -x main-borgh.h -x main.c \
             "$RUNNER_TEMP/patched-donor/angband/src" build/engines/patched-v16/angband/src
+      - name: Build the staged patched-v17 profile
+        if: matrix.suite == 'smoke'
+        run: |
+          output="$RUNNER_TEMP/track-r-patched"
+          BORG_RUST_PROFILE=patched-v17 harness/build.sh | tee "$output/build-v17.log"
+          cp build/rust-v17/BUILD_ID "$output/BUILD_ID.v17"
+          grep -Fxq 'rust_profile=patched-v17' "$output/BUILD_ID.v17"
+          test -f build/engines/patched-v17/angband/.borg-rs-patched-v17
       - name: Compare patched donor and typed full route
         run: |
           output="$RUNNER_TEMP/track-r-patched"
@@ -255,7 +263,7 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-  patched-v17-donor:
+  patched-v19-donor:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     defaults:
@@ -265,34 +273,55 @@ jobs:
       BORG_RECORDING: '0'
       JOBS: '3'
       RUN_TIMEOUT_SECONDS: '300'
-      V17_DONOR: d491c4301da812d721d1ef06f023ea88f2ac8e56
-      V17_C_BORG_TREE: e4bb7087f55d71f5398c2019044b433d3a325da0
-      V17_DATA_TREE: 9c44699f8fc2177c4326692dd27311d260886272
-      V17_ANGBAND_TREE: 6e39b9385f6e607414a44b350aab8d48c8a1ffc5
+      V19_DONOR: 2505941e18a5b1fe0079eb5567d1682ac78f8000
+      V19_C_BORG_TREE: a5be417720cb98deae75bccc989bc7b76ceb7199
+      V19_DATA_TREE: 2e0c69ee7848c6958da8958e4d679875fc84e10f
+      V19_ANGBAND_TREE: c33dd9367f4682c0a7929151690bfc09626a2c75
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
+      - name: Test stair flow and caution during recall
+        run: |
+          output="$RUNNER_TEMP/track-r-v19"
+          mkdir "$output"
+          build="$RUNNER_TEMP/track-r-recall-stairs-build"
+          cmake -S angband -B "$build" -DCMAKE_BUILD_TYPE=Release -DSUPPORT_BORG_HARNESS=ON \
+            -DBORG_IMPL=rust -DBUILD_DOC=OFF
+          cmake --build "$build" --target OurCoreLib OurUnitTestLib --parallel 3
+          cargo build --locked --release --features test-recall-stairs --target-dir "$build/fixture-cargo"
+          python3 harness/regress/recall-stairs/run.py "$build" "$RUNNER_TEMP/track-r-recall-stairs" \
+            | tee "$output/recall-stairs.log"
       - name: Build the selected Rust donor and its matching C oracle
         run: |
-          output="$RUNNER_TEMP/track-r-v17"
-          mkdir "$output"
-          git fetch --no-tags --depth 1 origin "$V17_DONOR"
-          git worktree add --detach "$RUNNER_TEMP/track-r-v17-donor" "$V17_DONOR"
-          cd "$RUNNER_TEMP/track-r-v17-donor"
-          test "$(git rev-parse HEAD:angband)" = "$V17_ANGBAND_TREE"
-          test "$(git rev-parse HEAD:angband/src/borg)" = "$V17_C_BORG_TREE"
-          test "$(git rev-parse HEAD:angband/lib)" = "$V17_DATA_TREE"
+          output="$RUNNER_TEMP/track-r-v19"
+          git fetch --no-tags --depth 1 origin "$V19_DONOR"
+          git worktree add --detach "$RUNNER_TEMP/track-r-v19-donor" "$V19_DONOR"
+          cd "$RUNNER_TEMP/track-r-v19-donor"
+          test "$(git rev-parse HEAD:angband)" = "$V19_ANGBAND_TREE"
+          test "$(git rev-parse HEAD:angband/src/borg)" = "$V19_C_BORG_TREE"
+          test "$(git rev-parse HEAD:angband/lib)" = "$V19_DATA_TREE"
+          python3 - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+
+          source = Path("angband/src/borg/borg-trait.c").read_text()
+          start = source.index("/* if the player has unlight")
+          end = source.index("/* Bloating slows the player", start)
+          expected = "3bb9cf58ee0ac5c7ea526843755564b72298f90cf1940ce1770925090942e6aa"
+          if sha256("".join(source[start:end].split()).encode()).hexdigest() != expected:
+              raise SystemExit("The v19 donor's equipment attribute block differs from the Rust reference")
+          PY
           BORG_IMPL=c harness/build.sh | tee "$output/build-c.log"
           BORG_IMPL=rust harness/build.sh | tee "$output/build-rust.log"
           cp build/c/BUILD_ID "$output/BUILD_ID.c"
           cp build/rust/BUILD_ID "$output/BUILD_ID.rust"
       - name: Validate the pinned donor
         run: |
-          output="$RUNNER_TEMP/track-r-v17"
-          cd "$RUNNER_TEMP/track-r-v17-donor"
+          output="$RUNNER_TEMP/track-r-v19"
+          cd "$RUNNER_TEMP/track-r-v19-donor"
           export BORGH_DATA_ROOT="$PWD/angband/lib"
           cargo test --locked --release --lib | tee "$output/donor-tests.log"
           for suite in smoke full options; do
@@ -303,17 +332,20 @@ jobs:
           done
       - name: Build the exact default Track R candidate
         run: |
-          output="$RUNNER_TEMP/track-r-v17"
-          test "$(git rev-parse HEAD:angband/lib)" = "$V17_DATA_TREE"
-          cmp harness/borg-patched-v17.txt "$RUNNER_TEMP/track-r-v17-donor/harness/borg.txt"
+          output="$RUNNER_TEMP/track-r-v19"
+          test "$(git rev-parse HEAD:angband/lib)" = "$V19_DATA_TREE"
+          # The candidate has its historical C Borg and its own harness integration.
+          diff -qr -x borg -x buildid.c -x buildid.h -x main-borgh.c -x main-borgh.h -x main.c \
+            "$RUNNER_TEMP/track-r-v19-donor/angband/src" angband/src
+          cmp harness/borg-patched-v17.txt "$RUNNER_TEMP/track-r-v19-donor/harness/borg.txt"
           BORG_IMPL=rust harness/build.sh | tee "$output/build-candidate.log"
           cp build/rust/BUILD_ID "$output/BUILD_ID.candidate"
-          grep -Fxq 'rust_profile=patched-v17' "$output/BUILD_ID.candidate"
+          grep -Fxq 'rust_profile=patched-v19' "$output/BUILD_ID.candidate"
           BORG_IMPL=c harness/build.sh | tee "$output/build-candidate-c-link-reference.log"
           harness/check-no-c-borg.sh | tee "$output/link-audit.log"
       - name: Compare the default Track R candidate with the pinned Rust donor
         run: |
-          output="$RUNNER_TEMP/track-r-v17"
+          output="$RUNNER_TEMP/track-r-v19"
           export BORG_IMPL=rust BORG_SHADOW=full BORGH_DATA_ROOT="$PWD/angband/lib"
           result=0
           for suite in smoke full options; do
@@ -323,14 +355,14 @@ jobs:
               result=1
             fi
           done
-          python3 harness/track-r/patched_v17.py "$output" "$V17_DONOR" "$(git rev-parse HEAD)" \
+          python3 harness/track-r/patched_v17.py "$output" "$V19_DONOR" "$(git rev-parse HEAD)" --candidate-profile patched-v19 \
             | tee "$output/receipt-check.log"
           exit "$result"
-      - name: Compare ordinary patched-v17 launches with the Rust donor
+      - name: Compare ordinary patched-v19 launches with the Rust donor
         run: |
-          output="$RUNNER_TEMP/track-r-v17"
+          output="$RUNNER_TEMP/track-r-v19"
           BORG_IMPL=rust BORGH_DATA_ROOT="$PWD/angband/lib" harness/suite.sh smoke "$output/default"
-          grep -Fxq 'build_id_rust_profile=patched-v17' "$output/default/manifest"
+          grep -Fxq 'build_id_rust_profile=patched-v19' "$output/default/manifest"
           harness/diff --suite smoke --expect-impl rust "$output/smoke/rust" "$output/default"
           for file in "$output/default"/*/track-r.json "$output/default"/*/track-r-effects.jsonl; do
             if [[ -e "$file" ]]; then
@@ -340,22 +372,22 @@ jobs:
           done
       - name: Replay recall saves and sprint expiry
         run: |
-          python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v17/recall" "$V17_DONOR" "$(git rev-parse HEAD)" \
-            --donor-source "$RUNNER_TEMP/track-r-v17-donor" --recall-fixtures
-      - name: Compare both patched-v17 builds on the pinned Zoo
+          python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v19/recall" "$V19_DONOR" "$(git rev-parse HEAD)" --candidate-profile patched-v19 \
+            --donor-source "$RUNNER_TEMP/track-r-v19-donor" --recall-fixtures
+      - name: Compare both patched-v19 builds on the pinned Zoo
         run: |
-          zoo="$RUNNER_TEMP/track-r-v17-zoo"
+          zoo="$RUNNER_TEMP/track-r-v19-zoo"
           pin=$(PYTHONPATH=harness/track-r python3 -c 'from check import ZOO; print(ZOO)')
           git init "$zoo"
           git -C "$zoo" fetch --no-tags --depth 1 https://github.com/diegoami/borg-zoo.git "$pin"
           git -C "$zoo" checkout --detach FETCH_HEAD
-          python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v17/zoo" "$V17_DONOR" "$(git rev-parse HEAD)" \
-            --donor-source "$RUNNER_TEMP/track-r-v17-donor" --zoo-checkout "$zoo"
+          python3 harness/track-r/patched_v17.py "$RUNNER_TEMP/track-r-v19/zoo" "$V19_DONOR" "$(git rev-parse HEAD)" --candidate-profile patched-v19 \
+            --donor-source "$RUNNER_TEMP/track-r-v19-donor" --zoo-checkout "$zoo"
       - name: Retain build identities and replay evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: track-r-patched-v17
-          path: ${{ runner.temp }}/track-r-v17
+          name: track-r-patched-v19
+          path: ${{ runner.temp }}/track-r-v19
           retention-days: 90
           if-no-files-found: error

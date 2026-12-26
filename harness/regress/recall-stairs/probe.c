@@ -1,0 +1,78 @@
+/* Native Track R recall and stair regression. */
+#include "unit-test.h"
+#include "test-utils.h"
+#include "cave.h"
+#include "game-world.h"
+#include "init.h"
+#include "main-borgh.h"
+#include "player.h"
+#include "player-birth.h"
+#include "player-calcs.h"
+#include "player-util.h"
+#include "ui-prefs.h"
+#include "ui-term.h"
+
+extern void borg_rs_init_recall_stairs_fixture(void);
+extern void borg_rs_test_recall_stair_flow(void);
+extern void borg_rs_test_recall_caution(void);
+static term screen;
+
+int setup_tests(void **state)
+{
+    const char *profile = getenv("BORG_RECALL_STAIR_PROFILE");
+    if (!profile) return 1;
+    set_file_paths();
+    string_free(ANGBAND_DIR_USER);
+    ANGBAND_DIR_USER = string_make(profile);
+    if (!init_angband()) return 1;
+
+    borgh_seed_set = true;
+    borgh_seed = 655;
+    Rand_quick = false;
+    Rand_state_init(borgh_seed);
+    if (!player_make_simple("Human", "Warrior", "RecallStairs")) return 1;
+    term_init(&screen, 198, 66, 256);
+    Term_activate(&screen);
+    angband_term[0] = &screen;
+    textui_prefs_init();
+
+    cave = t_build_arena(24, 40);
+    player->cave = cave_new(24, 40);
+    player->depth = player->max_depth = cave->depth = player->cave->depth = 5;
+    character_dungeon = true;
+    player_place(cave, player, loc(18, 12));
+    square_set_feat(cave, loc(19, 12), FEAT_MORE);
+    player->upkeep->update |= PU_BONUS | PU_HP | PU_TORCH | PU_INVEN | PU_UPDATE_VIEW;
+    update_stuff(player);
+    player->chp = player->mhp;
+    borg_rs_init_recall_stairs_fixture();
+    return 0;
+}
+
+static int recall_stair_flow(void *state)
+{
+    borg_rs_test_recall_stair_flow();
+    ok;
+}
+
+static int recall_caution(void *state)
+{
+    borg_rs_test_recall_caution();
+    ok;
+}
+
+int teardown_tests(void *state)
+{
+    textui_prefs_free();
+    cleanup_angband();
+    term_nuke(&screen);
+    angband_term[0] = NULL;
+    return 0;
+}
+
+const char *suite_name = "rust-recall-stairs";
+struct test tests[] = {
+    { "stair flow", recall_stair_flow },
+    { "caution", recall_caution },
+    { NULL, NULL },
+};

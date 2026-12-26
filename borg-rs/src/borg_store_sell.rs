@@ -861,6 +861,12 @@ fn borg_good_sell(st: &mut BorgState, i: i32, who: i32) -> bool {
         }
     }
 
+    if crate::track_r::PATCHED_V19 && item.value > 0
+        && engine::inven_object(&st.access, i as usize).is_some_and(|obj| obj.shops_refuse_as_worthless())
+    {
+        return false;
+    }
+
     // make sure we are in the shop that buys this
     if !borg_store_buys(&item, who) {
         return false;

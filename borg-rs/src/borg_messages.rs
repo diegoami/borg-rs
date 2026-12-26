@@ -717,7 +717,14 @@ fn borg_parse_aux(st: &mut BorgState, msg: &[u8], len: i32) {
         return;
     }
 
-    if prefix(msg, b"The cave ") {
+    let quake = if crate::track_r::PATCHED_V19 {
+        prefix(msg, b"The cave ceiling ")
+            || prefix(msg, b"The cave floor ")
+            || prefix(msg, b"The cave quakes")
+    } else {
+        prefix(msg, b"The cave ")
+    };
+    if quake {
         borg_react(st, msg, b"QUAKE:Somebody");
         st.glyph.needs_new_sea = true;
         return;
