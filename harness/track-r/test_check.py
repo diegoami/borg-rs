@@ -36,6 +36,23 @@ class HomeTradeDonorTests(unittest.TestCase):
             with self.subTest(function=function):
                 self.assertEqual(sha256("".join(c.split()).encode()).hexdigest(), digest)
 
+    def test_home_trade_rust_reference_is_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "borg-rs/src/track_r/home_trade_donor.rs").read_text()
+        donor = source[source.index("fn donor_grab("):source.index("#[test]")]
+        self.assertEqual(sha256("".join(donor.split()).encode()).hexdigest(),
+                         "e278f95dc927aacbfc8b6076d62dd28b66beafa4d4a9cbf8a14a7810be06b3af")
+
+    def test_home_trade_is_required_by_full_suite_receipts_only(self):
+        import check
+        names = {
+            "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
+            "home_swap_candidate", "home_consider_grab", "home_consider_swap",
+            "home_swap_ware", "home_increases_power", "home_preserves_power",
+        }
+        self.assertTrue(names <= check.POST_REFERENCE_ENTRIES)
+        self.assertTrue(names.isdisjoint(check.coverage_entries(saved=True, zoo=True)))
+
 
 class StoreStackingDonorTests(unittest.TestCase):
     def test_stack_compatibility_and_duplicate_sources_are_pinned(self):

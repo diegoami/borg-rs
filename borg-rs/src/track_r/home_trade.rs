@@ -28,7 +28,9 @@ pub(super) fn existing_swap_slot(slot: i32, value: i32) -> Option<i32> {
 }
 
 pub(crate) fn swap_candidate(quantity: u8, matches_slot: impl FnOnce() -> bool) -> bool {
-    quantity != 0 && matches_slot()
+    super::decide(super::Entry::HomeSwapCandidate, || {
+        quantity != 0 && matches_slot()
+    })
 }
 
 pub(crate) struct BestWare {
@@ -42,17 +44,21 @@ impl BestWare {
     }
 
     pub(crate) fn consider_grab(&mut self, ware: i32, power: i32) {
-        if power >= self.power {
-            self.power = power;
-            self.ware = Some(ware);
-        }
+        super::decide(super::Entry::HomeConsiderGrab, || {
+            if power >= self.power {
+                self.power = power;
+                self.ware = Some(ware);
+            }
+        })
     }
 
     pub(crate) fn consider_swap(&mut self, ware: i32, power: i32) {
-        if power > self.power {
-            self.power = power;
-            self.ware = Some(ware);
-        }
+        super::decide(super::Entry::HomeConsiderSwap, || {
+            if power > self.power {
+                self.power = power;
+                self.ware = Some(ware);
+            }
+        })
     }
 
     pub(crate) fn grab_ware(&self) -> Option<i32> {
@@ -60,7 +66,9 @@ impl BestWare {
     }
 
     pub(crate) fn swap_ware(&self, current_power: impl FnOnce() -> i32) -> Option<i32> {
-        self.ware.filter(|_| self.power > current_power())
+        super::decide(super::Entry::HomeSwapWare, || {
+            self.ware.filter(|_| self.power > current_power())
+        })
     }
 }
 
@@ -85,11 +93,11 @@ pub(super) fn deposit_candidate(
 }
 
 pub(crate) fn increases_home_power(with_item: i32, empty: i32) -> bool {
-    with_item > empty
+    super::decide(super::Entry::HomeIncreasesPower, || with_item > empty)
 }
 
 pub(crate) fn preserves_player_power(without_item: i32, current: i32) -> bool {
-    without_item >= current
+    super::decide(super::Entry::HomePreservesPower, || without_item >= current)
 }
 
 #[cfg(test)]

@@ -152,6 +152,8 @@ pub(crate) mod store_sell_eligibility;
 pub(crate) mod store_stacking;
 pub(crate) mod home_trade;
 #[cfg(test)]
+mod home_trade_donor;
+#[cfg(test)]
 mod store_eligibility_donor;
 
 #[derive(Clone, Copy)]
@@ -546,6 +548,12 @@ enum Entry {
     HomeGrabRoom,
     HomeExistingSwapSlot,
     HomeDepositCandidate,
+    HomeSwapCandidate,
+    HomeConsiderGrab,
+    HomeConsiderSwap,
+    HomeSwapWare,
+    HomeIncreasesPower,
+    HomePreservesPower,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -939,6 +947,12 @@ const ENTRIES: &[Entry] = &[
     Entry::HomeGrabRoom,
     Entry::HomeExistingSwapSlot,
     Entry::HomeDepositCandidate,
+    Entry::HomeSwapCandidate,
+    Entry::HomeConsiderGrab,
+    Entry::HomeConsiderSwap,
+    Entry::HomeSwapWare,
+    Entry::HomeIncreasesPower,
+    Entry::HomePreservesPower,
 ];
 
 impl Entry {
@@ -1334,6 +1348,12 @@ impl Entry {
             Self::HomeGrabRoom => "home_grab_room",
             Self::HomeExistingSwapSlot => "home_existing_swap_slot",
             Self::HomeDepositCandidate => "home_deposit_candidate",
+            Self::HomeSwapCandidate => "home_swap_candidate",
+            Self::HomeConsiderGrab => "home_consider_grab",
+            Self::HomeConsiderSwap => "home_consider_swap",
+            Self::HomeSwapWare => "home_swap_ware",
+            Self::HomeIncreasesPower => "home_increases_power",
+            Self::HomePreservesPower => "home_preserves_power",
         }
     }
 }
