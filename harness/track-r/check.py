@@ -99,6 +99,7 @@ ENTRIES = (
     "minimum_route",
     "equipment_curse_penalties", "equipment_stat_projection", "equipment_hp_adjustment",
     "equipment_spell_adjustments",
+    "store_buy_eligibility", "store_sell_eligibility",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -116,6 +117,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "minimum_route",
     "equipment_curse_penalties", "equipment_stat_projection", "equipment_hp_adjustment",
     "equipment_spell_adjustments",
+    "store_buy_eligibility", "store_sell_eligibility",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",

@@ -145,6 +145,8 @@ pub(crate) mod inventory_closeout;
 pub(crate) mod notice_closeout;
 pub(crate) mod equipment_attributes;
 pub(crate) mod swap_item_flags;
+pub(crate) mod store_buy_eligibility;
+pub(crate) mod store_sell_eligibility;
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -531,6 +533,8 @@ enum Entry {
     EquipmentStatProjection,
     EquipmentHpAdjustment,
     EquipmentSpellAdjustments,
+    StoreBuyEligibility,
+    StoreSellEligibility,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -917,6 +921,8 @@ const ENTRIES: &[Entry] = &[
     Entry::EquipmentStatProjection,
     Entry::EquipmentHpAdjustment,
     Entry::EquipmentSpellAdjustments,
+    Entry::StoreBuyEligibility,
+    Entry::StoreSellEligibility,
 ];
 
 impl Entry {
@@ -1305,6 +1311,8 @@ impl Entry {
             Self::EquipmentStatProjection => "equipment_stat_projection",
             Self::EquipmentHpAdjustment => "equipment_hp_adjustment",
             Self::EquipmentSpellAdjustments => "equipment_spell_adjustments",
+            Self::StoreBuyEligibility => "store_buy_eligibility",
+            Self::StoreSellEligibility => "store_sell_eligibility",
         }
     }
 }
@@ -3256,6 +3264,33 @@ pub(crate) fn equipment_spell_adjustments(
 ) -> equipment_attributes::SpellAdjustments {
     decide(Entry::EquipmentSpellAdjustments, || {
         equipment_attributes::spell_adjustments(index, level, spell_first)
+    })
+}
+
+pub(crate) fn store_buy_eligibility(
+    buyer: &store_buy_eligibility::Buyer,
+    item: &crate::borg_headers::borg_item_h::borg_item,
+    store: i32,
+    ids: &crate::borg_item_val::ItemValState,
+    probe: impl FnMut(store_buy_eligibility::Probe) -> bool,
+    book_copies: impl FnOnce() -> i32,
+    dex_safe: impl FnOnce() -> i32,
+    sales: impl Iterator<Item = (i32, i32, i32)>,
+) -> store_buy_eligibility::Decision {
+    decide(Entry::StoreBuyEligibility, || {
+        buyer.evaluate(item, store, ids, probe, book_copies, dex_safe, sales)
+    })
+}
+
+pub(crate) fn store_sell_eligibility<S>(
+    seller: &store_sell_eligibility::Seller,
+    state: &mut S,
+    item: &crate::borg_headers::borg_item_h::borg_item,
+    probe: impl FnMut(&mut S, store_sell_eligibility::Probe) -> bool,
+    mana_supply: impl FnOnce(&S) -> i32,
+) -> bool {
+    decide(Entry::StoreSellEligibility, || {
+        seller.evaluate(state, item, probe, mana_supply)
     })
 }
 
