@@ -33,15 +33,13 @@ use crate::borg_power::borg_power;
 use crate::borg_store::{observe_trade_command, queue_trade_keys, trade_preferred, BORG_HOME};
 use crate::engine;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_WORSHIPS_GOLD};
-use crate::borg_headers::borg_item_h::{borg_item, BORG_CURSE_MAX};
+use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_trait_h::{
     BI_AMISSILES, BI_AMMO_TVAL, BI_CLASS, BI_CLEVEL, BI_GOLD, BI_MAXCLEVEL, BI_MAXDEPTH,
     BI_MAXSP, BI_QUIVER_SLOTS,
 };
 use crate::headers::list_options_h::{OPT_birth_no_selling, OPT_birth_randarts};
 use crate::headers::list_tvals_h::*;
-use crate::headers::obj_properties_h::OBJ_MOD_MAX;
-use crate::headers::object_h::{ELEM_MAX, EL_INFO_HATES, EL_INFO_IGNORE};
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::track_r;
@@ -160,202 +158,18 @@ fn is_swap(st: &mut BorgState, i: i32) -> bool {
     armour_swap != 0 && i == armour_swap - 1
 }
 
-/// Determine if an item can "absorb" a second item
-///
-/// See "object_absorb()" for the actual "absorption" code.
-///
-/// If permitted, we allow wands/staffs (if they are known to have equal
-/// charges) and rods (if fully charged) to combine.
-///
-/// Note that rods/staffs/wands are then unstacked when they are used.
-///
-/// If permitted, we allow weapons/armor to stack, if they both known.
-///
-/// Food, potions, scrolls, and "easy know" items always stack.
-///
-/// Chests never stack (for various reasons).
-///
-/// We do NOT allow activatable items (artifacts or dragon scale mail)
-/// to stack, to keep the "activation" code clean.  Artifacts may stack,
-/// but only with another identical artifact (which does not exist).
-///
-/// Ego items may stack as long as they have the same ego-item type.
-/// This is primarily to allow ego-missiles to stack.
-pub(crate) fn borg_object_similar(st: &BorgState, o_ptr: &borg_item, j_ptr: &borg_item) -> bool {
-    // NOTE: This assumes the giving of one item at a time
-    let total = i32::from(o_ptr.iqty) + 1;
+/// Can the destination absorb one item from the source?
+pub(crate) fn borg_object_similar(st: &BorgState, destination: &borg_item, source: &borg_item) -> bool {
+    object_similar_with(st, destination, source, engine::kind_max_stack)
+}
 
-    // Require identical object types
-    if o_ptr.kind != j_ptr.kind {
-        return false;
-    }
-
-    // Different flags don't stack (of_is_equal: the whole flag set)
-    if o_ptr.flags != j_ptr.flags {
-        return false;
-    }
-
-    // Different elements don't stack
-    let mask = (EL_INFO_HATES | EL_INFO_IGNORE) as u8;
-    for i in 0..ELEM_MAX as usize {
-        if o_ptr.el_info[i].res_level != j_ptr.el_info[i].res_level {
-            return false;
-        }
-        if (o_ptr.el_info[i].flags & mask) != (j_ptr.el_info[i].flags & mask) {
-            return false;
-        }
-    }
-
-    // Analyze the items: does the "identical bonuses" block apply?
-    let aware = o_ptr.aware && j_ptr.aware;
-    let bonuses = match u32::from(o_ptr.tval) {
-        // Chests: never okay
-        TV_CHEST => return false,
-
-        // Food and Potions and Scrolls: assume okay
-        TV_FOOD | TV_POTION | TV_SCROLL => false,
-
-        // Staffs and Wands: require knowledge (then as rods)
-        TV_STAFF | TV_WAND => {
-            if !aware {
-                return false;
-            }
-            false
-        }
-
-        // Staffs and Wands and Rods: probably okay
-        TV_ROD => false,
-
-        // Weapons and Armor (fall through), Rings, Amulets, Lites:
-        // require full knowledge of both items (fall through)
-        //
-        // Not clippy's `aware` (needless_bool, clippy 1.100): the `return`
-        // leaves the whole function ("not similar") for an unaware item,
-        // while the arm's value only sets `bonuses`. The suggestion would
-        // let an unaware weapon fall through with `bonuses = false` and
-        // change what stacks, and so the key log.
-        #[allow(clippy::needless_bool)]
-        TV_BOW | TV_DIGGING | TV_HAFTED | TV_POLEARM | TV_SWORD | TV_BOOTS | TV_GLOVES
-        | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK | TV_SOFT_ARMOR | TV_HARD_ARMOR
-        | TV_DRAG_ARMOR | TV_RING | TV_AMULET | TV_LIGHT => {
-            if !aware {
-                return false;
-            }
-            true
-        }
-
-        // Missiles
-        TV_BOLT | TV_ARROW | TV_SHOT => true,
-
-        // Various: require knowledge
-        _ => {
-            if !aware {
-                return false;
-            }
-            false
-        }
-    };
-
-    if bonuses {
-        // Require identical "bonuses"
-        if o_ptr.to_h != j_ptr.to_h {
-            return false;
-        }
-        if o_ptr.to_d != j_ptr.to_d {
-            return false;
-        }
-        if o_ptr.to_a != j_ptr.to_a {
-            return false;
-        }
-
-        // Require identical modifiers
-        for i in 0..OBJ_MOD_MAX as usize {
-            if o_ptr.modifiers[i] != j_ptr.modifiers[i] {
-                return false;
-            }
-        }
-
-        // Require identical curses; note that curse powers are not
-        // available so this is not the same as what object_similar() does
-        if o_ptr.cursed != j_ptr.cursed || o_ptr.uncursable != j_ptr.uncursable {
-            return false;
-        }
-        if o_ptr.cursed {
-            for i in 0..BORG_CURSE_MAX as usize {
-                if o_ptr.curses[i] != j_ptr.curses[i] {
-                    return false;
-                }
-            }
-        }
-
-        // Require identical "artifact" names
-        if o_ptr.art_idx != j_ptr.art_idx {
-            return false;
-        }
-
-        // Require identical "ego-item" names
-        if o_ptr.ego_idx != j_ptr.ego_idx {
-            return false;
-        }
-
-        // HACK: Never stack "powerful" items (of_is_empty)
-        if o_ptr.flags.iter().any(|&b| b != 0) || j_ptr.flags.iter().any(|&b| b != 0) {
-            return false;
-        }
-
-        // Never stack recharging items
-        if o_ptr.timeout != 0 || j_ptr.timeout != 0 {
-            return false;
-        }
-
-        // Require identical "values"
-        if o_ptr.ac != j_ptr.ac {
-            return false;
-        }
-        if o_ptr.dd != j_ptr.dd {
-            return false;
-        }
-        if o_ptr.ds != j_ptr.ds {
-            return false;
-        }
-    }
-
-    // Require identical "broken" status
-    if o_ptr.ident != j_ptr.ident {
-        return false;
-    }
-
-    // The stuff with 'note' is not right but it is close.  I think it
-    // has him assuming that he can't stack sometimes when he can.  This
-    // is alright, it just causes him to take a bit more time to do
-    // some exchanges.
-    // Require semi-matching "inscriptions"
-    let o_note = o_ptr.note.is_some();
-    let j_note = j_ptr.note.is_some();
-    if (o_note && !j_note) || (!o_note && j_note) {
-        return false;
-    }
-
-    if o_note && j_note {
-        let a = crate::borg_item::item_note(st, o_ptr);
-        let b = crate::borg_item::item_note(st, j_ptr);
-        if !a.is_empty() && !b.is_empty() && a != b {
-            return false;
-        }
-
-        // Normally require matching "inscriptions"
-        if a != b {
-            return false;
-        }
-    }
-
-    // Maximal "stacking" limit
-    if total >= engine::kind_max_stack(o_ptr.kind as usize) {
-        return false;
-    }
-
-    // They match, so they must be similar
-    true
+fn object_similar_with(
+    st: &BorgState,
+    destination: &borg_item,
+    source: &borg_item,
+    max_stack: impl FnOnce(usize) -> i32,
+) -> bool {
+    track_r::store_stack_compatible(destination, source, |item| crate::borg_item::item_note(st, item), max_stack)
 }
 
 /// Find the minimum amount of some item to buy/sell. For most
@@ -753,43 +567,12 @@ fn borg_has_mutiple(st: &BorgState, idx: i32) -> bool {
 }
 
 fn has_multiple_with(st: &BorgState, idx: i32, pack_size: impl FnOnce() -> i32) -> bool {
-    let in_item = st.items.items[idx as usize];
-    if in_item.iqty > 1 {
-        return true;
-    }
-
-    // Some types of items we only want to count as a dupe in a stack
-    // for example two unIDd swords may look the same (both rapiers)
-    // but have different powers
-    if !in_item.ident {
-        match u32::from(in_item.tval) {
-            TV_BOOTS | TV_GLOVES | TV_HELM | TV_CROWN | TV_SHIELD | TV_SOFT_ARMOR
-            | TV_HARD_ARMOR | TV_SHOT | TV_BOLT | TV_ARROW | TV_BOW | TV_DIGGING | TV_HAFTED
-            | TV_POLEARM | TV_SWORD => return false,
-            _ => {}
-        }
-    }
-
-    let pack_size = pack_size();
-    // check the pack
-    for i in 0..pack_size {
-        if i == idx {
-            continue;
-        }
-        let item = &st.items.items[i as usize];
-        if item.tval == in_item.tval && item.sval == in_item.sval && item.iqty != 0 {
-            return true;
-        }
-    }
-
-    // check equipment
-    for i in pack_size..pack_size + 12 {
-        let item = &st.items.items[i as usize];
-        if item.tval == in_item.tval && item.sval == in_item.sval && item.iqty != 0 {
-            return true;
-        }
-    }
-    false
+    track_r::store_duplicate_holding(&st.items.items[idx as usize], || {
+        let pack_size = pack_size();
+        let pack = (0..pack_size).filter(move |&i| i != idx);
+        let equipment = pack_size..pack_size + 12;
+        pack.chain(equipment).map(|i| &st.items.items[i as usize])
+    })
 }
 
 pub(crate) fn borg_store_buys(item: &borg_item, who: i32) -> bool {
@@ -1322,6 +1105,41 @@ mod tests {
         st.buy.bought_item_sval[0] = 4;
         st.buy.bought_item_store[0] = 0;
         assert!(!good_sell_with(&mut st, 0, 5, &queries));
+    }
+
+    #[test]
+    fn stack_adapter_reads_live_notes_and_checks_destination_stack_limit() {
+        use crate::borg_item::{set_item_note, NoteOrigin};
+
+        let mut st = BorgState::default();
+        let mut destination = borg_item {
+            tval: TV_FOOD as u8, kind: 7, iqty: 4, ..blank()
+        };
+        let mut source = borg_item { iqty: 20, ..destination };
+        set_item_note(&mut destination, NoteOrigin::Item(0), 2);
+        set_item_note(&mut source, NoteOrigin::Item(1), 2);
+        st.items.items = vec![destination, source];
+        st.items.items[0].desc[2] = b'a' as _;
+        st.items.items[1].desc[2] = b'b' as _;
+        assert!(!object_similar_with(&st, &destination, &source, |_| panic!("mismatched notes")));
+        st.items.items[1].desc[2] = b'a' as _;
+        assert!(object_similar_with(&st, &destination, &source, |kind| { assert_eq!(kind, 7); 6 }));
+        assert!(!object_similar_with(&st, &destination, &source, |_| 5));
+    }
+
+    #[test]
+    fn duplicate_adapter_skips_self_and_quiver_but_includes_final_equipment_slot() {
+        let mut st = BorgState::default();
+        st.items.items = vec![blank(); 15];
+        let item = borg_item { tval: TV_RING as u8, sval: 8, iqty: 1, ..blank() };
+        st.items.items[1] = item;
+        st.items.items[14] = item;
+        assert!(!has_multiple_with(&st, 1, || 2));
+        st.items.items[13] = item;
+        assert!(has_multiple_with(&st, 1, || 2));
+        st.items.items[13].iqty = 0;
+        st.items.items[0] = item;
+        assert!(has_multiple_with(&st, 1, || 2));
     }
 
     #[test]

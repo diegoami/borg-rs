@@ -19,6 +19,23 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class StoreStackingDonorTests(unittest.TestCase):
+    def test_stack_compatibility_and_duplicate_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-store-sell.c").read_text()
+        r = (root / "borg-rs/src/track_r/store_stacking.rs").read_text()
+        for label, source, expected in (
+            ("C stack compatibility", c.split("static bool borg_object_similar(", 1)[1].split("\n}", 1)[0],
+             "df2afb776a4360e845fcb84aeb8b2e64826e0a5096880b66e925b173a80e05a2"),
+            ("C duplicate holding", c.split("static bool borg_has_mutiple(", 1)[1].split("\n}", 1)[0],
+             "2922f4d17fef86bc25d3c1e26ce00187bd4f9d7ca93a4825b8b9be3381c428fe"),
+            ("Rust stack compatibility donor", r.split("    fn donor_similar(", 1)[1].split("\n    }", 1)[0],
+             "b2b8e3e909b6b13b09633a6efa03b4e2ea9e522a917c009ce0a687710280ea8d"),
+        ):
+            with self.subTest(reference=label):
+                self.assertEqual(sha256("".join(source.split()).encode()).hexdigest(), expected)
+
+
 class StoreEligibilityDonorTests(unittest.TestCase):
     def test_store_eligibility_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

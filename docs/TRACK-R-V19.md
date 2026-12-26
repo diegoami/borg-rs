@@ -29,3 +29,9 @@ transcriptions. The Rust suite compares decisions and the order of engine
 queries and tests trait reads, history and target writes through the same
 adapter functions used in play. The full route must reach both rules in the
 checker. The historical patched full suite also requires both call counts.
+
+`store_stacking.rs` owns the compatibility checks for adding one item to a
+stack and the rules for counting duplicate holdings. The adapter resolves
+live inscriptions, reads the destination kind's stack limit and supplies
+pack and equipment slots in order. The historical patched full suite
+requires both rule entries.
