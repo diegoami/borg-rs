@@ -29,7 +29,7 @@ pub(crate) enum Check {
         tracked: bool,
     },
     Dungeon(i32),
-    NearerStair { best: i32, distance: i32, occupied: bool },
+    DesperationStair { best: i32, distance: i32, occupied: bool },
     Breeders {
         nearby: bool,
         level: i32,
@@ -96,7 +96,13 @@ impl Check {
             Self::Descend { allowed, recalling } => allowed && recalling == 0,
             Self::Stair { here, tracked } => here || tracked,
             Self::Dungeon(depth) => depth != 0,
-            Self::NearerStair { best, distance, occupied } => !occupied && (best == -1 || distance < best),
+            Self::DesperationStair { best, distance, occupied } => {
+                !occupied && if cfg!(feature = "vanilla-angband") {
+                    distance > best
+                } else {
+                    best == -1 || distance < best
+                }
+            }
             Self::Breeders { nearby, level } => nearby && level < 15,
             Self::Desperate {
                 stairs,
@@ -143,6 +149,23 @@ impl Check {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BackAwayGrid {
+    Evaluate,
+    Skip,
+    Stop,
+}
+
+pub(crate) fn back_away_grid(trap: bool, glyph: bool) -> BackAwayGrid {
+    if !trap || glyph {
+        BackAwayGrid::Evaluate
+    } else if cfg!(feature = "vanilla-angband") {
+        BackAwayGrid::Stop
+    } else {
+        BackAwayGrid::Skip
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FoodMethod {
     Eat,
     RemoveHunger,
@@ -179,4 +202,25 @@ fn consumer_caution_preserves_build_switch_and_lethal_boundaries() {
     assert!(Check::HealWhileFleeing { vanilla: false, danger: 11, hp: 12 }.matches());
     assert!(!Check::HealWhileFleeing { vanilla: false, danger: 12, hp: 12 }.matches());
     assert!(!Check::HealWhileFleeing { vanilla: true, danger: 11, hp: 12 }.matches());
+}
+
+#[cfg(test)]
+#[test]
+fn desperation_stairs_and_trap_scan_follow_the_profile() {
+    let stock = cfg!(feature = "vanilla-angband");
+    let stair = |best, distance, occupied| {
+        Check::DesperationStair { best, distance, occupied }.matches()
+    };
+    assert!(stair(-1, 2, false));
+    assert!(!stair(-1, 2, true));
+    assert!(!stair(2, 2, false));
+    assert_eq!(stair(2, 1, false), !stock);
+    assert_eq!(stair(2, 3, false), stock);
+
+    assert_eq!(back_away_grid(false, false), BackAwayGrid::Evaluate);
+    assert_eq!(back_away_grid(true, true), BackAwayGrid::Evaluate);
+    assert_eq!(
+        back_away_grid(true, false),
+        if stock { BackAwayGrid::Stop } else { BackAwayGrid::Skip },
+    );
 }

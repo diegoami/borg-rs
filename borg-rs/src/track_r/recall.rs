@@ -24,11 +24,33 @@ impl Check {
                 blind,
                 maximum,
                 current,
-            } => !confused && !blind && maximum > 60 && current < maximum / 4,
+            } => {
+                // Stock C compares against a quarter of current mana (0054).
+                let threshold = if cfg!(feature = "vanilla-angband") {
+                    current
+                } else {
+                    maximum
+                } / 4;
+                !confused && !blind && maximum > 60 && current < threshold
+            }
             Self::SmallWound(missing) => missing < 100,
             Self::LargeWound(missing) => missing > 150,
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn recall_mana_uses_the_profile_threshold() {
+    let restore = |current| Check::RestoreMana {
+        confused: false,
+        blind: false,
+        maximum: 80,
+        current,
+    }.matches();
+    assert_eq!(restore(19), !cfg!(feature = "vanilla-angband"));
+    assert!(!restore(20));
+    assert!(restore(-1));
 }
 
 #[derive(Clone, Copy, Debug)]
