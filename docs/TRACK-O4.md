@@ -93,7 +93,7 @@ in the same check. Keep those calls and their write-back in place.
   mutable boundaries. The owner chooses the reviewer and approves the merge
   into `main`.
 
-## Proposed follow-up
+## Sale-hold follow-up
 
 Start with the sale hold shared by the leave-level, power-dive, and down-stair
 checks. [`legacy_sale_hold`](../borg-rs/src/borg_trip.rs) checks the depth,
@@ -104,9 +104,12 @@ For example, the down-stair path reads light after the sale hold returns.
 The inventory loop also has a vanilla early return for a valuable unidentified
 item without another copy.
 
-First characterize the sell count and live records after a skipped gate,
-a completed count, and the vanilla early return. Include a down-stair
-fixture where the refreshed traits affect the next guard. With those
-fixtures in place, audit which inputs are read-only and which writes must
-remain visible at the call boundary. Use the frozen donor and the same
-parity gate for any resulting change.
+[#620](https://github.com/diegoami/borg-rs/pull/620) characterized the skipped
+gate, completed count, and vanilla early return. Its down-stair fixtures
+also pin how refreshed light affects the next guard.
+[#622](https://github.com/diegoami/borg-rs/pull/622) moved per-slot eligibility
+into a function that borrows the current trial view. Each slot still sees
+the preceding trial's notice writes and traits. The loop retains the
+quantity changes, notice and power evaluation, and live write-back.
+The filter test pins the price boundary and vanilla's early zero return
+when an unidentified singleton also matches the needed-item filter.

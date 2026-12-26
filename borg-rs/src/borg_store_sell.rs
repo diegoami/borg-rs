@@ -1295,74 +1295,14 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
 
     // Count "sellable" items
     for i in 0..pack_size() {
-        let item = *tr.item_mut(i);
-        let tval = u32::from(item.tval);
-        let sval = i32::from(item.sval);
+        let sv_qty = match sell_count_candidate(&tr.view(st), &st.game, &st.store, &st.item_val, Slot(i), greed) {
+            SellCountCandidate::Skip => continue,
+            SellCountCandidate::ReturnZero => return 0,
+            SellCountCandidate::Trial(quantity) => quantity,
+        };
 
-        // Skip empty items
-        if item.iqty == 0 {
-            continue;
-        }
-
-        // Skip "crappy" items
-        if item.value <= 0 {
-            continue;
-        }
-
-        // skip our swap weapon
-        if is_swap_as( &tr.view(st), i) {
-            continue;
-        }
-
-        // Don't sell my ammo
-        if i32::from(item.tval) == tr.view(st).borg.tr(BI_AMMO_TVAL) {
-            continue;
-        }
-
-        // Don't sell my books
-        if st.game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
-            continue;
-        }
-
-        // Never sell valuable non-id'd items
-        // unless you have a stack, in which case, sell one to ID them
-        if borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
-            // note if we have more than one
-            if !borg_has_mutiple_as( &tr.view(st), crate::borg_types::Slot(i)) {
-                // the stock Borg returns a count of 0 here (0060, #502)
-                if cfg!(feature = "vanilla-angband") {
-                    return 0;
-                }
-                continue;
-            }
-        }
-
-        // Don't sell my needed potion/wands/staff/scroll collection
-        let iv = &st.item_val;
-        if (tval == TV_POTION && sval == iv.sv_potion_cure_serious)
-            || (tval == TV_POTION && sval == iv.sv_potion_cure_critical)
-            || (tval == TV_POTION && sval == iv.sv_potion_healing)
-            || (tval == TV_POTION && sval == iv.sv_potion_star_healing)
-            || (tval == TV_POTION && sval == iv.sv_potion_life)
-            || (tval == TV_POTION && sval == iv.sv_potion_speed)
-            || (tval == TV_STAFF && sval == iv.sv_staff_teleportation)
-            || (tval == TV_WAND && sval == iv.sv_wand_drain_life)
-            || (tval == TV_WAND && sval == iv.sv_wand_annihilation)
-            || (tval == TV_SCROLL && sval == iv.sv_scroll_teleport)
-        {
-            continue;
-        }
-        // Obtain the base price
-        let price = capped_value(&item);
-
-        // Skip cheap "known" (or "average") items
-        if price * i32::from(item.iqty) < greed && !borg_item_note_needs_id_as(&st.store, &tr.view(st), &item) {
-            continue;
-        }
-
-        // only mark things as sellable if getting rid of them doesn't reduce
-        // our power much
-        let sv_qty = item.iqty;
+        // Only mark things as sellable if getting rid of them doesn't reduce
+        // our power much.
         tr.item_mut(i).iqty = 0;
         tr.notice(st, true);
         let p = tr.power(st);
@@ -1380,6 +1320,89 @@ fn borg_count_sell_in(st: &mut BorgState, tr: &mut crate::borg_trait::Trials) ->
 
     // Result
     k
+}
+
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+enum SellCountCandidate {
+    Skip,
+    ReturnZero,
+    Trial(u8),
+}
+
+/// Check this slot against the current trial view before changing its quantity.
+fn sell_count_candidate(
+    me: &Me,
+    game: &crate::game_view::LiveGame,
+    store: &crate::borg_store::StoreState,
+    iv: &crate::borg_item_val::ItemValState,
+    slot: Slot,
+    greed: i32,
+) -> SellCountCandidate {
+    let item = &me.items[slot.ix()];
+    let tval = u32::from(item.tval);
+    let sval = i32::from(item.sval);
+
+    // Skip empty items
+    if item.iqty == 0 {
+        return SellCountCandidate::Skip;
+    }
+
+    // Skip "crappy" items
+    if item.value <= 0 {
+        return SellCountCandidate::Skip;
+    }
+
+    // skip our swap weapon
+    if is_swap_as(me, slot.0) {
+        return SellCountCandidate::Skip;
+    }
+
+    // Don't sell my ammo
+    if i32::from(item.tval) == me.borg.tr(BI_AMMO_TVAL) {
+        return SellCountCandidate::Skip;
+    }
+
+    // Don't sell my books
+    if game.can_browse(crate::borg_types::KindIdx(item.kind as u16)) {
+        return SellCountCandidate::Skip;
+    }
+
+    // Never sell valuable non-id'd items
+    // unless you have a stack, in which case, sell one to ID them
+    if borg_item_note_needs_id_as(store, me, item) {
+        // note if we have more than one
+        if !borg_has_mutiple_as(me, slot) {
+            // the stock Borg returns a count of 0 here (0060, #502)
+            if cfg!(feature = "vanilla-angband") {
+                return SellCountCandidate::ReturnZero;
+            }
+            return SellCountCandidate::Skip;
+        }
+    }
+
+    // Don't sell my needed potion/wands/staff/scroll collection
+    if (tval == TV_POTION && sval == iv.sv_potion_cure_serious)
+        || (tval == TV_POTION && sval == iv.sv_potion_cure_critical)
+        || (tval == TV_POTION && sval == iv.sv_potion_healing)
+        || (tval == TV_POTION && sval == iv.sv_potion_star_healing)
+        || (tval == TV_POTION && sval == iv.sv_potion_life)
+        || (tval == TV_POTION && sval == iv.sv_potion_speed)
+        || (tval == TV_STAFF && sval == iv.sv_staff_teleportation)
+        || (tval == TV_WAND && sval == iv.sv_wand_drain_life)
+        || (tval == TV_WAND && sval == iv.sv_wand_annihilation)
+        || (tval == TV_SCROLL && sval == iv.sv_scroll_teleport)
+    {
+        return SellCountCandidate::Skip;
+    }
+    // Obtain the base price
+    let price = capped_value(item);
+
+    // Skip cheap "known" (or "average") items
+    if price * i32::from(item.iqty) < greed && !borg_item_note_needs_id_as(store, me, item) {
+        return SellCountCandidate::Skip;
+    }
+
+    SellCountCandidate::Trial(item.iqty)
 }
 
 /// Allocate `test_item` / `best_item` (`borg_init_store_sell`).
@@ -1437,6 +1460,8 @@ mod engine_free_tests {
     //! Selling on the test state (Track O2, O15): which item the Borg
     //! chooses to sell and to which shop, from a pack the tests fill, the
     //! trials leaving the Borg's records as they found them.
+    use super::{sell_count_candidate, SellCountCandidate};
+    use crate::borg_danger::Me;
     use crate::borg_headers::borg_h::BORG_USES_DYNAMIC_CALCS;
     use crate::borg_headers::borg_trait_h::{BI_ACLW, BI_APHASE, BI_GOLD};
     use crate::game_view::{ObjectAnswer, ObjectAt, ObjectQuery, Objects};
@@ -1550,6 +1575,40 @@ mod engine_free_tests {
             assert_eq!(st.borg.tr(BI_ACLW), if gold == 25_000 { 1 } else { expected_clw });
             assert!(st.items.items[..stacks].iter().all(|item| item.iqty == 10));
             assert_eq!(st.borg.power, power);
+        }
+    }
+
+    #[test]
+    fn sell_count_candidate_preserves_filter_precedence_and_price_boundaries() {
+        use SellCountCandidate::{ReturnZero, Skip, Trial};
+
+        let mut st = warrior(false);
+        carry(&mut st, 0, KIND_CSW, 1, "Cure Serious Wounds");
+        let potion_sval = i32::from(st.items.items[0].sval);
+        let singleton = if cfg!(feature = "vanilla-angband") { ReturnZero } else { Skip };
+        // Each case uses the same slot and a price floor of 20 gold per stack.
+        for (case, quantity, value, needs_id, needed, expected) in [
+            ("empty", 0, 100, true, true, Skip),
+            ("zero value", 1, 0, true, true, Skip),
+            ("negative value", 1, -1, true, true, Skip),
+            ("unidentified needed singleton", 1, 100, true, true, singleton),
+            ("unidentified needed stack", 2, 100, true, true, Skip),
+            ("identified needed singleton", 1, 100, false, true, Skip),
+            ("below price floor", 2, 9, false, false, Skip),
+            ("at price floor", 2, 10, false, false, Trial(2)),
+            ("above price floor", 2, 11, false, false, Trial(2)),
+            ("unidentified stack below floor", 2, 1, true, false, Trial(2)),
+        ] {
+            st.item_val.sv_potion_cure_serious = if needed { potion_sval } else { -1 };
+            let item = &mut st.items.items[0];
+            item.iqty = quantity;
+            item.value = value;
+            item.ident = !needs_id;
+            item.needs_ident = needs_id;
+            let result = sell_count_candidate(
+                &Me::of(&st), &st.game, &st.store, &st.item_val, super::Slot(0), 20,
+            );
+            assert_eq!(result, expected, "{case}");
         }
     }
 
