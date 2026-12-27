@@ -105,6 +105,7 @@ ENTRIES = (
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    "follow_kill_destination", "follow_kill_relocation",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -128,6 +129,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    "follow_kill_destination", "follow_kill_relocation",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -147,6 +149,10 @@ SAVED_COVERAGE = frozenset({
 })
 TWITCHY_COVERAGE = ("twitchy_methods", "twitchy_draw", "twitchy_cell", "twitchy_move")
 GLYPH_COVERAGE = ("glyph_flow_check", "glyph_center", "glyph_rim", "glyph_methods")
+PATCHED_FULL_FOLLOW_COVERAGE = frozenset({
+    "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note",
+    "follow_kill_draw", "follow_kill_destination", "follow_kill_relocation",
+})
 OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction", "town_admission", "money_rest", "money_movement", "excavation_plan", "ring_score", "caution_bailout_order", "caution_food_order", "questor_healing_order", "combat_injury_check", "combat_injury_recipe", "area_spell_cost", "emergency_defence_projection", "morgoth_teleport_score", "morgoth_banishment_weight", "evil_banishment_projection", "defensive_door_penalty", "missile_affinity", "trip_decision", "trip_heading", "trip_new_opportunity", "trip_learning", "trip_learning_gate", "live_town_visit", "live_town_destination", "live_town_transaction", "live_town_dispatch", *TWITCHY_COVERAGE, *GLYPH_COVERAGE,
     # Fresh smoke runs may finish without scanning eligible pack or quiver ammunition.
     "ammo_enchantments",
@@ -170,7 +176,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "home_swap_candidate", "home_consider_grab", "home_consider_swap",
     "home_swap_ware", "home_increases_power", "home_preserves_power",
     # Short runs can finish without following a missing tracked monster.
-    "follow_kill_visibility", "follow_kill_start", "follow_kill_after_note", "follow_kill_draw",
+    *PATCHED_FULL_FOLLOW_COVERAGE,
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})

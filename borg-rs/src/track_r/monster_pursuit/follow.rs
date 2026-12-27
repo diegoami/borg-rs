@@ -99,6 +99,44 @@ pub(crate) fn after_note(
     })
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CandidateGrid {
+    pub floor: bool,
+    pub occupant: u8,
+}
+
+pub(crate) fn destination(
+    old: (i32, i32),
+    offsets: impl IntoIterator<Item = (i32, i32)>,
+    mut inspect: impl FnMut((i32, i32)) -> Option<CandidateGrid>,
+    mut visible: impl FnMut((i32, i32)) -> bool,
+) -> (i32, i32) {
+    super::super::decide(super::super::Entry::FollowKillDestination, || {
+        let (mut dx_sum, mut dy_sum) = (0i32, 0i32);
+        for (dx, dy) in offsets {
+            let pos = (old.0 + dx, old.1 + dy);
+            let Some(grid) = inspect(pos) else { continue };
+            if !grid.floor || grid.occupant != 0 || visible(pos) {
+                continue;
+            }
+            dx_sum += dx;
+            dy_sum += dy;
+        }
+        (old.0 + dx_sum.clamp(-1, 1), old.1 + dy_sum.clamp(-1, 1))
+    })
+}
+
+pub(crate) fn can_relocate(
+    grid: CandidateGrid,
+    tracked_slot: i32,
+    old: (i32, i32),
+    current: (i32, i32),
+) -> bool {
+    super::super::decide(super::super::Entry::FollowKillRelocation, || {
+        grid.floor && i32::from(grid.occupant) == tracked_slot && current != old
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,6 +339,143 @@ mod tests {
                         after(false),
                         after(true),
                         "after-note mask {mask}, grid {pos:?}, draw {roll}"
+                    );
+                }
+            }
+        }
+    }
+
+    // borg_follow_kill's neighbor scan and offset limiting.
+    fn donor_destination(
+        ox: i32,
+        oy: i32,
+        offsets: [(i32, i32); 8],
+        mut view: impl FnMut((i32, i32)) -> Option<CandidateGrid>,
+        mut follow_kill_aux: impl FnMut((i32, i32)) -> bool,
+    ) -> (i32, i32) {
+        let (mut b_dx, mut b_dy) = (0, 0);
+        for (dx, dy) in offsets {
+            let x = ox + dx;
+            let y = oy + dy;
+            if let Some(ag) = view((x, y)) {
+                if !ag.floor {
+                    continue;
+                }
+                if ag.occupant != 0 {
+                    continue;
+                }
+                if follow_kill_aux((x, y)) {
+                    continue;
+                }
+                b_dx += dx;
+                b_dy += dy;
+            }
+        }
+        b_dx = if b_dx < -1 {
+            -1
+        } else if b_dx > 1 {
+            1
+        } else {
+            b_dx
+        };
+        b_dy = if b_dy < -1 {
+            -1
+        } else if b_dy > 1 {
+            1
+        } else {
+            b_dy
+        };
+        (ox + b_dx, oy + b_dy)
+    }
+
+    // borg_follow_kill's "Avoid walls" through "did not really move" checks.
+    fn donor_can_relocate(ag: CandidateGrid, i: i32, ox: i32, oy: i32, x: i32, y: i32) -> bool {
+        if !ag.floor {
+            return false;
+        }
+        if i32::from(ag.occupant) != i {
+            return false;
+        }
+        if y == oy && x == ox {
+            return false;
+        }
+        true
+    }
+
+    #[test]
+    fn follow_destination_matches_c_coordinates_and_probe_order() {
+        let old = (9, 15);
+        let offsets = [
+            (0, 1),
+            (0, -1),
+            (1, 0),
+            (-1, 0),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ];
+        let cells = offsets.map(|(dx, dy)| (old.0 + dx, old.1 + dy));
+        for open in 0u16..256 {
+            let run = |blocked, donor| {
+                let probes = RefCell::new(Vec::new());
+                let index = |pos| cells.iter().position(|&cell| cell == pos).unwrap();
+                let inspect = |pos| {
+                    let i = index(pos);
+                    probes.borrow_mut().push((pos, "inspect"));
+                    if open & (1u16 << i) != 0 {
+                        return Some(CandidateGrid {
+                            floor: true,
+                            occupant: 0,
+                        });
+                    }
+                    match (i + blocked) % 4 {
+                        0 => None,
+                        1 => Some(CandidateGrid {
+                            floor: false,
+                            occupant: 0,
+                        }),
+                        2 => Some(CandidateGrid {
+                            floor: true,
+                            occupant: 8,
+                        }),
+                        _ => Some(CandidateGrid {
+                            floor: true,
+                            occupant: 0,
+                        }),
+                    }
+                };
+                let visible = |pos| {
+                    probes.borrow_mut().push((pos, "visible"));
+                    open & (1u16 << index(pos)) == 0
+                };
+                let pos = if donor {
+                    donor_destination(old.0, old.1, offsets, inspect, visible)
+                } else {
+                    destination(old, offsets, inspect, visible)
+                };
+                (pos, probes.into_inner())
+            };
+            for blocked in 0usize..4 {
+                assert_eq!(
+                    run(blocked, false),
+                    run(blocked, true),
+                    "mask {open}, blocker {blocked}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn follow_relocation_matches_c_destination_guards() {
+        let old = (3, 5);
+        for floor in [false, true] {
+            for occupant in [0, 1, 2] {
+                for current in [old, (3, 6), (4, 5), (5, 3)] {
+                    let grid = CandidateGrid { floor, occupant };
+                    assert_eq!(
+                        can_relocate(grid, 1, old, current),
+                        donor_can_relocate(grid, 1, old.0, old.1, current.0, current.1),
                     );
                 }
             }
