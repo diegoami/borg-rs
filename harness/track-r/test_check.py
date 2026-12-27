@@ -56,6 +56,32 @@ class FollowKillDonorTests(unittest.TestCase):
         self.assertTrue(names.isdisjoint(coverage_entries(saved=True, zoo=True)))
 
 
+class NearbyMonsterDonorTests(unittest.TestCase):
+    def test_nearby_classification_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-flow-kill.c").read_text()
+        r = (root / "borg-rs/src/track_r/monster_pursuit/near.rs").read_text()
+        for label, source, start, end, expected in (
+            ('C nearby classification', c, '/* Now do distance considerations */', '\n}',
+             "39954f6965da2593c67a621724e1191b826cd55b75463641ed9a877b8f515f04"),
+            ('Rust nearby distance', r, '    fn donor_distance(', '\n    }',
+             "cb6b509317e20961c48263b9d3c8791da1bd1de5433dee054d25c882650982dc"),
+            ('Rust nearby unique', r, '    fn donor_unique(', '\n    }',
+             "2d6aff814ab793e420b79d43e301c601b9948b987149649c80892b153f3dd679"),
+            ('Rust nearby summoner', r, '    fn donor_summoner(', '\n    }',
+             "ea7c02ce6a2fc6d11e58d79324aabd7c9b4f772b55e153349c39c2e80793222b"),
+        ):
+            with self.subTest(reference=label):
+                block = source.split(start, 1)[1].split(end, 1)[0]
+                self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
+
+    def test_nearby_receipts_are_required_in_aggregate(self):
+        names = {"near_monster_distance", "near_monster_unique", "near_monster_summoner"}
+        self.assertEqual(names, check.PATCHED_FULL_NEAR_MONSTER_COVERAGE)
+        self.assertTrue(names <= POST_REFERENCE_ENTRIES)
+        self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
+
+
 class HomeTradeDonorTests(unittest.TestCase):
     def test_home_trade_c_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2] / "angband/src/borg"

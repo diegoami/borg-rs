@@ -2281,6 +2281,8 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
 /// concerned over (`borg_near_monster_type`). This only works for monsters
 /// we know about. Special consideration is given to Morgoth.
 pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
+    use crate::track_r::monster_pursuit::near;
+
     let breeder_count = i32::from(st.borg.mon.breeders);
 
     // reset the borg flags
@@ -2413,69 +2415,48 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
             st.borg.mon.scary = true;
         }
 
-        // Now do distance considerations
-        let x9 = kill.pos.x;
-        let y9 = kill.pos.y;
-
-        // Distance components
-        let ax = if x9 > st.borg.c.x { x9 - st.borg.c.x } else { st.borg.c.x - x9 };
-        let ay = if y9 > st.borg.c.y { y9 - st.borg.c.y } else { st.borg.c.y - y9 };
-
-        // Distance
-        let d = ax.max(ay);
-
-        // if the guy is too far then skip it unless in town.
-        if d > dist && st.borg.tr(BI_CDEPTH) != 0 {
+        let Some(distance) = near::nearby_distance(
+            (st.borg.c.x, st.borg.c.y),
+            (kill.pos.x, kill.pos.y),
+            dist,
+            || st.borg.tr(BI_CDEPTH),
+        ) else {
             continue;
-        }
+        };
 
-        // *** Scan for Uniques ***
-
-        // this is a unique.
-        if rf_has(r_idx, RF_UNIQUE) {
-            // Set a flag for use with certain types of spells
+        if let Some(unique) = near::unique(|flag| rf_has(r_idx, match flag {
+            near::RaceFlag::Unique => RF_UNIQUE,
+            near::RaceFlag::Questor => RF_QUESTOR,
+            near::RaceFlag::Evil => RF_EVIL,
+        })) {
             st.borg.mon.unique = u32::from(r_idx);
-
-            // return 1 if not Morgy, +10 if it is Morgy or Sauron
-            if rf_has(r_idx, RF_QUESTOR) {
-                st.borg.near.unique = st.borg.near.unique.wrapping_add(10);
-            }
-
-            // regular unique
-            st.borg.near.unique = st.borg.near.unique.wrapping_add(1);
-
-            // Note that fighting a Questor would result in a 11 value
-            if rf_has(r_idx, RF_EVIL) {
-                st.borg.near.evil_unique = true;
-            }
+            st.borg.near.unique = st.borg.near.unique.wrapping_add(unique.count);
+            st.borg.near.evil_unique |= unique.evil;
         }
 
-        // *** Scan for Summoners ***
-        let summons = [
-            RSF_S_KIN,
-            RSF_S_HI_DEMON,
-            RSF_S_MONSTER,
-            RSF_S_MONSTERS,
-            RSF_S_ANIMAL,
-            RSF_S_SPIDER,
-            RSF_S_HOUND,
-            RSF_S_HYDRA,
-            RSF_S_AINU,
-            RSF_S_DEMON,
-            RSF_S_UNDEAD,
-            RSF_S_DRAGON,
-            RSF_S_HI_DRAGON,
-            RSF_S_HI_UNDEAD,
-            RSF_S_WRAITH,
-            RSF_S_UNIQUE,
-        ];
-        if summons.iter().any(|&s| rsf_has(r_idx, s)) {
-            // mark the flag
-            st.borg.near.summoner = true;
-
-            // recheck the distance to see if close
-            // and mark the index for as-corridor
-            if d < 8 {
+        let summoner = near::summoner(distance, |spell| rsf_has(r_idx, match spell {
+            near::Summon::Kin => RSF_S_KIN,
+            near::Summon::HighDemon => RSF_S_HI_DEMON,
+            near::Summon::Monster => RSF_S_MONSTER,
+            near::Summon::Monsters => RSF_S_MONSTERS,
+            near::Summon::Animal => RSF_S_ANIMAL,
+            near::Summon::Spider => RSF_S_SPIDER,
+            near::Summon::Hound => RSF_S_HOUND,
+            near::Summon::Hydra => RSF_S_HYDRA,
+            near::Summon::Ainu => RSF_S_AINU,
+            near::Summon::Demon => RSF_S_DEMON,
+            near::Summon::Undead => RSF_S_UNDEAD,
+            near::Summon::Dragon => RSF_S_DRAGON,
+            near::Summon::HighDragon => RSF_S_HI_DRAGON,
+            near::Summon::HighUndead => RSF_S_HI_UNDEAD,
+            near::Summon::Wraith => RSF_S_WRAITH,
+            near::Summon::Unique => RSF_S_UNIQUE,
+        }));
+        match summoner {
+            near::Summoner::None => {}
+            near::Summoner::Present => st.borg.near.summoner = true,
+            near::Summoner::Close => {
+                st.borg.near.summoner = true;
                 st.borg.near.summoner_idx = i as i16;
             }
         }
@@ -3036,6 +3017,47 @@ pub(crate) fn test_monster_follow(st: &mut BorgState) {
     // Use the production path again with the same center and a new grid.
     check_scan(st, "exclude visible west neighbor", loc { x: scan_origin.x, y: scan_origin.y - 1 });
     engine::set_rand_state(saved_rng.0, saved_rng.1);
+}
+
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_near_monster_type(st: &mut BorgState) {
+    let race_id = |name| {
+        (1..engine::r_max() - 1)
+            .find(|&r| !engine::race(r).name.is_null() && engine::race_name(r) == name)
+            .expect("fixture race") as u16
+    };
+    let morgoth = race_id(b"Morgoth, Lord of Darkness".as_slice());
+    let grip = race_id(b"Grip, Farmer Maggot's Dog".as_slice());
+    let here = st.borg.c;
+    st.borg.trait_[BI_CLEVEL as usize] = 50;
+    st.kills.nxt = 3;
+    st.kills.kills[1] = BorgKill {
+        pos: loc { x: here.x + 7, y: here.y + 7 },
+        r_idx: morgoth,
+        ..BorgKill::BLANK
+    };
+    st.kills.kills[2] = BorgKill {
+        pos: loc { x: here.x, y: here.y + 8 },
+        r_idx: grip,
+        ..BorgKill::BLANK
+    };
+
+    st.borg.trait_[BI_CDEPTH as usize] = 5;
+    borg_near_monster_type(st, 7);
+    assert_eq!(st.borg.near.unique, 11, "dungeon radius at the diagonal boundary");
+    assert!(st.borg.near.evil_unique);
+    assert!(st.borg.near.summoner);
+    assert_eq!(st.borg.near.summoner_idx, 1);
+    assert_eq!(st.borg.mon.unique, u32::from(morgoth));
+
+    st.borg.trait_[BI_CDEPTH as usize] = 0;
+    st.kills.kills[1].pos.x += 1;
+    borg_near_monster_type(st, 7);
+    assert_eq!(st.borg.near.unique, 12, "town scans beyond the radius");
+    assert!(st.borg.near.evil_unique);
+    assert!(st.borg.near.summoner);
+    assert_eq!(st.borg.near.summoner_idx, -1, "an eight-grid summoner is outside corridor range");
+    assert_eq!(st.borg.mon.unique, u32::from(grip));
 }
 
 #[cfg(test)]

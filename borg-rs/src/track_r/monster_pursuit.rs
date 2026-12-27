@@ -1,6 +1,7 @@
 //! Policy for approaching known monsters.
 
 pub(crate) mod follow;
+pub(crate) mod near;
 
 use std::fmt;
 
