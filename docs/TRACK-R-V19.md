@@ -79,5 +79,10 @@ scary-monster checks. It uses the maximum coordinate difference, allows
 town scans beyond the supplied radius, and preserves the order of the
 unique and summon-flag queries. A questor contributes eleven to the
 unique count. A summoner sets the corridor slot only at distances below
-eight. The historical patched full suite requires all three classification
+eight. The historical patched full suite requires the classification
 receipts in aggregate.
+
+`monster_pursuit::threat` owns the level-wide scary-monster rules. They
+run before the radius test and retain the donor's resistance, breeder
+count, level and class thresholds, with monster base and spell queries
+performed only where needed.

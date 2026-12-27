@@ -2,6 +2,7 @@
 
 pub(crate) mod follow;
 pub(crate) mod near;
+pub(crate) mod threat;
 
 use std::fmt;
 

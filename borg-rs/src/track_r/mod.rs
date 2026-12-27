@@ -565,6 +565,7 @@ enum Entry {
     NearMonsterDistance,
     NearMonsterUnique,
     NearMonsterSummoner,
+    NearMonsterThreat,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -973,6 +974,7 @@ const ENTRIES: &[Entry] = &[
     Entry::NearMonsterDistance,
     Entry::NearMonsterUnique,
     Entry::NearMonsterSummoner,
+    Entry::NearMonsterThreat,
 ];
 
 impl Entry {
@@ -1383,6 +1385,7 @@ impl Entry {
             Self::NearMonsterDistance => "near_monster_distance",
             Self::NearMonsterUnique => "near_monster_unique",
             Self::NearMonsterSummoner => "near_monster_summoner",
+            Self::NearMonsterThreat => "near_monster_threat",
         }
     }
 }

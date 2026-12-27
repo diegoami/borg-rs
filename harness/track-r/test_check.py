@@ -75,8 +75,21 @@ class NearbyMonsterDonorTests(unittest.TestCase):
                 block = source.split(start, 1)[1].split(end, 1)[0]
                 self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
 
+    def test_threat_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-flow-kill.c").read_text()
+        r = (root / "borg-rs/src/track_r/monster_pursuit/threat.rs").read_text()
+        for source, start, end, expected in (
+            (c, "/*** Scan for Scary Guys ***/", "/* Now do distance considerations */",
+             "19b291b5316f559f9b0c6eae6cde760c1aa9b8ec790b4c2e4dbb7dd7fa6efbcc"),
+            (r, "    fn donor_threat(", "\n    }",
+             "e1b69111bcb4b121885341f9a1f5517f32f2dbf9320475620abd6c78aa51bf3f"),
+        ):
+            block = source.split(start, 1)[1].split(end, 1)[0]
+            self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
+
     def test_nearby_receipts_are_required_in_aggregate(self):
-        names = {"near_monster_distance", "near_monster_unique", "near_monster_summoner"}
+        names = {"near_monster_distance", "near_monster_unique", "near_monster_summoner", "near_monster_threat"}
         self.assertEqual(names, check.PATCHED_FULL_NEAR_MONSTER_COVERAGE)
         self.assertTrue(names <= POST_REFERENCE_ENTRIES)
         self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
