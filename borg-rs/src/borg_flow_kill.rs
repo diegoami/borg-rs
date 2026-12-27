@@ -671,6 +671,11 @@ fn clear_goal_after_move(st: &mut BorgState, pos: loc) {
     }
 }
 
+#[cfg(feature = "test-monster-follow")]
+std::thread_local! {
+    static FOLLOW_SCAN: std::cell::Cell<Option<(loc, loc)>> = const { std::cell::Cell::new(None) };
+}
+
 fn follow_destination(st: &BorgState, i: usize, old: loc) -> loc {
     use crate::track_r::monster_pursuit::follow::{self, CandidateGrid};
 
@@ -687,7 +692,10 @@ fn follow_destination(st: &BorgState, i: usize, old: loc) -> loc {
         },
         |(x, y)| borg_follow_kill_aux(st, i, y, x),
     );
-    loc { x, y }
+    let destination = loc { x, y };
+    #[cfg(feature = "test-monster-follow")]
+    FOLLOW_SCAN.set(Some((old, destination)));
+    destination
 }
 
 /// Attempt to "follow" a missing monster (`borg_follow_kill`)
@@ -2958,8 +2966,7 @@ pub(crate) fn test_monster_follow(st: &mut BorgState) {
     }
     st.cave.grid_mut(old.x - 1, old.y).info |= BORG_VIEW | BORG_GLOW;
     st.cave.grid_mut(old.x - 1, old.y + 1).kill = 2;
-    let destination = follow_destination(st, SLOT, old);
-    assert_eq!((destination.x, destination.y), (old.x + 1, old.y - 1));
+    let scan_origin = old;
 
     let saved_rng = engine::rand_state();
     let seed = 655;
@@ -2999,6 +3006,35 @@ pub(crate) fn test_monster_follow(st: &mut BorgState) {
     follow("asleep in the player's column", loc { x: here.x, y: here.y + 1 },
            true, false, true, true);
     follow("patched-v19 underfoot", here, true, true, false, false);
+    let check_scan = |st: &mut BorgState, label, expected: loc| {
+        FOLLOW_SCAN.take();
+        st.cave.grid_mut(scan_origin.x, scan_origin.y).feat = FEAT_FLOOR as u8;
+        st.cave.grid_mut(scan_origin.x, scan_origin.y).info = BORG_OKAY | BORG_VIEW | BORG_GLOW;
+        st.cave.grid_mut(scan_origin.x, scan_origin.y).kill = SLOT as u8;
+        st.kills.kills[SLOT] = BorgKill {
+            r_idx: race,
+            pos: scan_origin,
+            awake: true,
+            ..BorgKill::BLANK
+        };
+        st.kills.cnt = 1;
+        borg_follow_kill(st, SLOT as i32);
+        let (origin, destination) = FOLLOW_SCAN.take().expect("follow must scan for a destination");
+        assert_eq!((origin.x, origin.y), (scan_origin.x, scan_origin.y), "{label}: scan center");
+        assert_eq!((destination.x, destination.y), (expected.x, expected.y), "{label}: destination");
+        assert_eq!(st.kills.kills[SLOT].r_idx, 0, "{label}: unchanged-position guard");
+    };
+    check_scan(st, "clamp two eastward offsets", loc { x: scan_origin.x + 1, y: scan_origin.y - 1 });
+
+    // The visible west neighbor is now the sole source of any x offset.
+    // The north neighbor remains eligible and makes the expected destination
+    // distinct from the scan center.
+    for (dx, dy) in [(1, 0), (1, -1)] {
+        st.cave.grid_mut(scan_origin.x + dx, scan_origin.y + dy).feat = FEAT_GRANITE as u8;
+    }
+    st.cave.grid_mut(scan_origin.x, scan_origin.y - 1).feat = FEAT_FLOOR as u8;
+    // Use the production path again with the same center and a new grid.
+    check_scan(st, "exclude visible west neighbor", loc { x: scan_origin.x, y: scan_origin.y - 1 });
     engine::set_rand_state(saved_rng.0, saved_rng.1);
 }
 

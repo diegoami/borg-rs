@@ -50,6 +50,7 @@ class FollowKillDonorTests(unittest.TestCase):
             "follow_kill_after_note", "follow_kill_draw",
             "follow_kill_destination", "follow_kill_relocation",
         }
+        self.assertEqual(names, check.PATCHED_FULL_FOLLOW_COVERAGE)
         self.assertTrue(names <= POST_REFERENCE_ENTRIES)
         self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
         self.assertTrue(names.isdisjoint(coverage_entries(saved=True, zoo=True)))
