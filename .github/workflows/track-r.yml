@@ -182,7 +182,7 @@ jobs:
           from pathlib import Path
           import sys
 
-          from check import PATCHED_FULL_FOLLOW_COVERAGE, receipt
+          from check import PATCHED_FULL_FOLLOW_COVERAGE, PATCHED_FULL_NEAR_MONSTER_COVERAGE, receipt
 
           output, suite = Path(sys.argv[1]), sys.argv[2]
           names = [
@@ -239,7 +239,7 @@ jobs:
                                "home_grab_room", "home_existing_swap_slot", "home_deposit_candidate",
                                "home_swap_candidate", "home_consider_grab", "home_consider_swap",
                                "home_swap_ware", "home_increases_power", "home_preserves_power",
-                               *PATCHED_FULL_FOLLOW_COVERAGE})
+                               *PATCHED_FULL_FOLLOW_COVERAGE, *PATCHED_FULL_NEAR_MONSTER_COVERAGE})
           if suite == "options":
               required.add("inventory_rods")
           missing = required - reached
@@ -290,7 +290,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bc cmake libx11-dev
-      - name: Test recall, stair flow and monster follow
+      - name: Test recall, stair flow and monster tracking
         run: |
           output="$RUNNER_TEMP/track-r-v19"
           mkdir "$output"

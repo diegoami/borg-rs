@@ -562,6 +562,9 @@ enum Entry {
     FollowKillDraw,
     FollowKillDestination,
     FollowKillRelocation,
+    NearMonsterDistance,
+    NearMonsterUnique,
+    NearMonsterSummoner,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -967,6 +970,9 @@ const ENTRIES: &[Entry] = &[
     Entry::FollowKillDraw,
     Entry::FollowKillDestination,
     Entry::FollowKillRelocation,
+    Entry::NearMonsterDistance,
+    Entry::NearMonsterUnique,
+    Entry::NearMonsterSummoner,
 ];
 
 impl Entry {
@@ -1374,6 +1380,9 @@ impl Entry {
             Self::FollowKillDraw => "follow_kill_draw",
             Self::FollowKillDestination => "follow_kill_destination",
             Self::FollowKillRelocation => "follow_kill_relocation",
+            Self::NearMonsterDistance => "near_monster_distance",
+            Self::NearMonsterUnique => "near_monster_unique",
+            Self::NearMonsterSummoner => "near_monster_summoner",
         }
     }
 }
