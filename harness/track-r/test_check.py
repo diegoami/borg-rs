@@ -67,9 +67,9 @@ class NearbyMonsterDonorTests(unittest.TestCase):
             ('Rust nearby distance', r, '    fn donor_distance(', '\n    }',
              "cb6b509317e20961c48263b9d3c8791da1bd1de5433dee054d25c882650982dc"),
             ('Rust nearby unique', r, '    fn donor_unique(', '\n    }',
-             "2d6aff814ab793e420b79d43e301c601b9948b987149649c80892b153f3dd679"),
+             "95a8c20ad06d40ffdbaee380721ba99385f02fbecb45807a595b13970118365c"),
             ('Rust nearby summoner', r, '    fn donor_summoner(', '\n    }',
-             "ea7c02ce6a2fc6d11e58d79324aabd7c9b4f772b55e153349c39c2e80793222b"),
+             "5b2e72ef406488edc0c6e554559726a035df1aa4c8df741b630a3c230610accb"),
         ):
             with self.subTest(reference=label):
                 block = source.split(start, 1)[1].split(end, 1)[0]

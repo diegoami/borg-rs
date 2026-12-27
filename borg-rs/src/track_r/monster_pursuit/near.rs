@@ -1,6 +1,12 @@
 //! Distance, unique and summoner decisions for tracked monsters.
 
 use super::super::{decide, Entry};
+use crate::headers::list_mon_race_flags_h::{RF_EVIL, RF_QUESTOR, RF_UNIQUE};
+use crate::headers::list_mon_spells_h::{
+    RSF_S_AINU, RSF_S_ANIMAL, RSF_S_DEMON, RSF_S_DRAGON, RSF_S_HI_DEMON, RSF_S_HI_DRAGON,
+    RSF_S_HI_UNDEAD, RSF_S_HOUND, RSF_S_HYDRA, RSF_S_KIN, RSF_S_MONSTER, RSF_S_MONSTERS,
+    RSF_S_SPIDER, RSF_S_UNDEAD, RSF_S_UNIQUE, RSF_S_WRAITH,
+};
 
 pub(crate) fn nearby_distance(
     player: (i32, i32),
@@ -20,10 +26,11 @@ pub(crate) fn nearby_distance(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
 pub(crate) enum RaceFlag {
-    Unique,
-    Questor,
-    Evil,
+    Unique = RF_UNIQUE,
+    Questor = RF_QUESTOR,
+    Evil = RF_EVIL,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,23 +53,24 @@ pub(crate) fn unique(mut has: impl FnMut(RaceFlag) -> bool) -> Option<Unique> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
 pub(crate) enum Summon {
-    Kin,
-    HighDemon,
-    Monster,
-    Monsters,
-    Animal,
-    Spider,
-    Hound,
-    Hydra,
-    Ainu,
-    Demon,
-    Undead,
-    Dragon,
-    HighDragon,
-    HighUndead,
-    Wraith,
-    Unique,
+    Kin = RSF_S_KIN,
+    HighDemon = RSF_S_HI_DEMON,
+    Monster = RSF_S_MONSTER,
+    Monsters = RSF_S_MONSTERS,
+    Animal = RSF_S_ANIMAL,
+    Spider = RSF_S_SPIDER,
+    Hound = RSF_S_HOUND,
+    Hydra = RSF_S_HYDRA,
+    Ainu = RSF_S_AINU,
+    Demon = RSF_S_DEMON,
+    Undead = RSF_S_UNDEAD,
+    Dragon = RSF_S_DRAGON,
+    HighDragon = RSF_S_HI_DRAGON,
+    HighUndead = RSF_S_HI_UNDEAD,
+    Wraith = RSF_S_WRAITH,
+    Unique = RSF_S_UNIQUE,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,38 +123,38 @@ mod tests {
         Some(d)
     }
 
-    fn donor_unique(mut rf_has: impl FnMut(RaceFlag) -> bool) -> Option<Unique> {
-        if rf_has(RaceFlag::Unique) {
+    fn donor_unique(mut rf_has: impl FnMut(u32) -> bool) -> Option<Unique> {
+        if rf_has(RF_UNIQUE) {
             let mut weight = 0;
-            if rf_has(RaceFlag::Questor) {
+            if rf_has(RF_QUESTOR) {
                 weight += 10;
             }
             weight += 1;
             return Some(Unique {
                 count: weight,
-                evil: rf_has(RaceFlag::Evil),
+                evil: rf_has(RF_EVIL),
             });
         }
         None
     }
 
-    fn donor_summoner(d: i32, mut rsf_has: impl FnMut(Summon) -> bool) -> Summoner {
-        if rsf_has(Summon::Kin)
-            || rsf_has(Summon::HighDemon)
-            || rsf_has(Summon::Monster)
-            || rsf_has(Summon::Monsters)
-            || rsf_has(Summon::Animal)
-            || rsf_has(Summon::Spider)
-            || rsf_has(Summon::Hound)
-            || rsf_has(Summon::Hydra)
-            || rsf_has(Summon::Ainu)
-            || rsf_has(Summon::Demon)
-            || rsf_has(Summon::Undead)
-            || rsf_has(Summon::Dragon)
-            || rsf_has(Summon::HighDragon)
-            || rsf_has(Summon::HighUndead)
-            || rsf_has(Summon::Wraith)
-            || rsf_has(Summon::Unique)
+    fn donor_summoner(d: i32, mut rsf_has: impl FnMut(u32) -> bool) -> Summoner {
+        if rsf_has(RSF_S_KIN)
+            || rsf_has(RSF_S_HI_DEMON)
+            || rsf_has(RSF_S_MONSTER)
+            || rsf_has(RSF_S_MONSTERS)
+            || rsf_has(RSF_S_ANIMAL)
+            || rsf_has(RSF_S_SPIDER)
+            || rsf_has(RSF_S_HOUND)
+            || rsf_has(RSF_S_HYDRA)
+            || rsf_has(RSF_S_AINU)
+            || rsf_has(RSF_S_DEMON)
+            || rsf_has(RSF_S_UNDEAD)
+            || rsf_has(RSF_S_DRAGON)
+            || rsf_has(RSF_S_HI_DRAGON)
+            || rsf_has(RSF_S_HI_UNDEAD)
+            || rsf_has(RSF_S_WRAITH)
+            || rsf_has(RSF_S_UNIQUE)
         {
             if d < 8 {
                 return Summoner::Close;
@@ -182,12 +190,17 @@ mod tests {
     #[test]
     fn classifications_match_donor_and_probe_order() {
         for mask in 0u8..8 {
-            let sample = |flag| (mask & (1u8 << flag as u8)) != 0u8;
+            let sample = |flag| {
+                let index = [RF_UNIQUE, RF_QUESTOR, RF_EVIL]
+                    .iter()
+                    .position(|&id| id == flag);
+                index.is_some_and(|i| mask & (1 << i) != 0)
+            };
             let mut actual_reads = Vec::new();
             let mut donor_reads = Vec::new();
             let actual = unique(|flag| {
-                actual_reads.push(flag);
-                sample(flag)
+                actual_reads.push(flag as u32);
+                sample(flag as u32)
             });
             assert_eq!(
                 actual,
@@ -199,17 +212,35 @@ mod tests {
             assert_eq!(actual_reads, donor_reads);
         }
         for distance in [0, 7, 8, 20] {
-            for first in 0..=16 {
+            for first in [
+                0,
+                RSF_S_KIN,
+                RSF_S_HI_DEMON,
+                RSF_S_MONSTER,
+                RSF_S_MONSTERS,
+                RSF_S_ANIMAL,
+                RSF_S_SPIDER,
+                RSF_S_HOUND,
+                RSF_S_HYDRA,
+                RSF_S_AINU,
+                RSF_S_DEMON,
+                RSF_S_UNDEAD,
+                RSF_S_DRAGON,
+                RSF_S_HI_DRAGON,
+                RSF_S_HI_UNDEAD,
+                RSF_S_WRAITH,
+                RSF_S_UNIQUE,
+            ] {
                 let run = |donor| {
                     let mut reads = Vec::new();
-                    let has = |spell| {
+                    let mut has = |spell| {
                         reads.push(spell);
-                        spell as usize == first
+                        spell == first
                     };
                     let result = if donor {
                         donor_summoner(distance, has)
                     } else {
-                        summoner(distance, has)
+                        summoner(distance, |spell| has(spell as u32))
                     };
                     (result, reads)
                 };

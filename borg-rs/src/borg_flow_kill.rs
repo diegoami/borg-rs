@@ -49,15 +49,11 @@ use crate::borg_headers::borg_trait_h::{
     BI_SRLITE, BI_SRNTHR,
 };
 use crate::headers::list_mon_race_flags_h::{
-    RF_ATTR_CLEAR, RF_ATTR_MULTI, RF_CHAR_CLEAR, RF_COLD_BLOOD, RF_EMPTY_MIND, RF_EVIL,
+    RF_ATTR_CLEAR, RF_ATTR_MULTI, RF_CHAR_CLEAR, RF_COLD_BLOOD, RF_EMPTY_MIND,
     RF_GROUP_AI, RF_INVISIBLE, RF_KILL_WALL, RF_MULTIPLY, RF_NEVER_MOVE, RF_PASS_WALL,
-    RF_QUESTOR, RF_UNIQUE, RF_WEIRD_MIND,
+    RF_UNIQUE, RF_WEIRD_MIND,
 };
-use crate::headers::list_mon_spells_h::{
-    RSF_BR_CHAO, RSF_MAX, RSF_NONE, RSF_S_AINU, RSF_S_ANIMAL, RSF_S_DEMON, RSF_S_DRAGON,
-    RSF_S_HI_DEMON, RSF_S_HI_DRAGON, RSF_S_HI_UNDEAD, RSF_S_HOUND, RSF_S_HYDRA, RSF_S_KIN,
-    RSF_S_MONSTER, RSF_S_MONSTERS, RSF_S_SPIDER, RSF_S_UNDEAD, RSF_S_UNIQUE, RSF_S_WRAITH,
-};
+use crate::headers::list_mon_spells_h::{RSF_BR_CHAO, RSF_MAX, RSF_NONE};
 use crate::headers::list_mon_timed_h::{MON_TMD_CONF, MON_TMD_FEAR, MON_TMD_STUN};
 use crate::headers::list_terrain_h::{
     FEAT_FLOOR, FEAT_GRANITE, FEAT_MAGMA, FEAT_MORE, FEAT_NONE, FEAT_PERM, FEAT_QUARTZ_K,
@@ -2424,34 +2420,13 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
             continue;
         };
 
-        if let Some(unique) = near::unique(|flag| rf_has(r_idx, match flag {
-            near::RaceFlag::Unique => RF_UNIQUE,
-            near::RaceFlag::Questor => RF_QUESTOR,
-            near::RaceFlag::Evil => RF_EVIL,
-        })) {
+        if let Some(unique) = near::unique(|flag| rf_has(r_idx, flag as u32)) {
             st.borg.mon.unique = u32::from(r_idx);
             st.borg.near.unique = st.borg.near.unique.wrapping_add(unique.count);
             st.borg.near.evil_unique |= unique.evil;
         }
 
-        let summoner = near::summoner(distance, |spell| rsf_has(r_idx, match spell {
-            near::Summon::Kin => RSF_S_KIN,
-            near::Summon::HighDemon => RSF_S_HI_DEMON,
-            near::Summon::Monster => RSF_S_MONSTER,
-            near::Summon::Monsters => RSF_S_MONSTERS,
-            near::Summon::Animal => RSF_S_ANIMAL,
-            near::Summon::Spider => RSF_S_SPIDER,
-            near::Summon::Hound => RSF_S_HOUND,
-            near::Summon::Hydra => RSF_S_HYDRA,
-            near::Summon::Ainu => RSF_S_AINU,
-            near::Summon::Demon => RSF_S_DEMON,
-            near::Summon::Undead => RSF_S_UNDEAD,
-            near::Summon::Dragon => RSF_S_DRAGON,
-            near::Summon::HighDragon => RSF_S_HI_DRAGON,
-            near::Summon::HighUndead => RSF_S_HI_UNDEAD,
-            near::Summon::Wraith => RSF_S_WRAITH,
-            near::Summon::Unique => RSF_S_UNIQUE,
-        }));
+        let summoner = near::summoner(distance, |spell| rsf_has(r_idx, spell as u32));
         match summoner {
             near::Summoner::None => {}
             near::Summoner::Present => st.borg.near.summoner = true,
@@ -3058,6 +3033,26 @@ pub(crate) fn test_near_monster_type(st: &mut BorgState) {
     assert!(st.borg.near.summoner);
     assert_eq!(st.borg.near.summoner_idx, -1, "an eight-grid summoner is outside corridor range");
     assert_eq!(st.borg.mon.unique, u32::from(grip));
+    let shelob = race_id(b"Shelob, Spider of Darkness".as_slice());
+    let priest = race_id(b"priest".as_slice());
+    st.kills.kills[1].r_idx = shelob;
+    st.kills.kills[2].r_idx = 0;
+    borg_near_monster_type(st, 7);
+    assert_eq!(st.borg.near.unique, 1, "evil unique without questor weight");
+    assert!(st.borg.near.evil_unique);
+    st.kills.kills[1].r_idx = priest;
+    borg_near_monster_type(st, 7);
+    assert!(st.borg.near.summoner, "priest has only the kin summon flag");
+
+    st.borg.trait_[BI_CDEPTH as usize] = 5;
+    st.borg.trait_[BI_CLEVEL as usize] = 5;
+    st.borg.mon.scary = false;
+    st.kills.kills[1].r_idx = 0;
+    st.kills.kills[2].r_idx = grip;
+    borg_near_monster_type(st, 7);
+    assert!(st.borg.mon.scary, "scary monsters outside the radius still count");
+    assert_eq!(st.borg.near.unique, 0);
+    assert!(!st.borg.near.summoner);
 }
 
 #[cfg(test)]
