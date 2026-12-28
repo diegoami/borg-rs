@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the native Track R recall, stair and monster tracking fixtures."""
+"""Run the native Track R recall, stair and entity tracking fixtures."""
 
 import argparse
 import os
@@ -42,7 +42,7 @@ def main():
     )
     (output / "probe.log").write_text(result.stdout)
     print(result.stdout, end="")
-    return result.returncode != 0 or "finished: 6/6 passed" not in result.stdout
+    return result.returncode != 0 or "finished: 7/7 passed" not in result.stdout
 
 
 if __name__ == "__main__":

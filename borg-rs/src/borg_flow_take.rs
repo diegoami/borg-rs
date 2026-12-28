@@ -22,7 +22,6 @@
 use crate::borg::BorgTime;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_projection::borg_distance;
-use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_VERBOSE};
 use crate::borg_headers::borg_trait_h::{
     BI_AMISSILES, BI_AMMO_TVAL, BI_CLEVEL, BI_FAST_SHOTS, BI_GOLD, BI_ISIMAGE, BI_LIGHT,
@@ -37,6 +36,7 @@ use crate::state::BorgState;
 use crate::track_r::{self, execution::execute_floor_item_flow};
 use crate::track_r::floor_items::{Check, Purpose, StairChoice};
 use crate::track_r::navigation::RouteLeash;
+use crate::track_r::observations::{FloorObjectValue, ObjectGlyph};
 use crate::{borg_flow, borg_flow_misc, borg_io, engine};
 
 /// `GOAL_TAKE` (borg-flow.h): the goal of flowing towards an object.
@@ -205,10 +205,6 @@ pub fn borg_follow_take(st: &mut BorgState, i: i32) {
 
 /// Obtain a new "take" index (`borg_new_take`).
 fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) -> i32 {
-    /* (C gets the top object here, `o_ptr`; it is looked up below, where it
-     * is read: the engine object handle cannot be kept across the `&mut st`
-     * calls in between, and nothing in between changes the floor) */
-
     /* Look for a "dead" object */
     let mut n: i32 = -1;
     let mut i: i32 = 1;
@@ -260,33 +256,15 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
     /* Not had Orb of Draining cast on it */
     take.orbed = false;
 
-    /* Assess a estimated value */
-    if kind.aware {
-        /* Standard Value of an item */
-        take.value = kind.cost;
-
-        /* Money needs a value */
-        if take.tval == TV_GOLD as i32 {
-            take.value = 30;
-        }
-    } else {
-        take.value = 1;
-    }
-
-    /* Cheat to see if this item is ID'd or not.  We use this cheat to
-     * avoid dumping an item which we know to be bad then turning around and
-     * picking it up again. (C dereferences the object without a check.)
-     */
-    let o = engine::top_floor_object(&st.access, x, y);
-    let o = o.expect("borg_new_take: no object on the grid");
-    let (to_a, to_h, to_d) = o.to_ahd();
-    if o.fully_known() && (to_a < 0 || to_d < 0 || to_h < 0) {
-        take.value = -10;
-    }
-
-    if o.note().is_some_and(|s| s.starts_with(b"borg ignore")) {
-        take.value = -10;
-    }
+    let value = FloorObjectValue::estimate(kind.aware, kind.tval, kind.cost);
+    // The donor gets this handle on entry and dereferences it unconditionally.
+    // Rust borrows it after slot allocation because eviction only edits Borg memory.
+    let object = engine::top_floor_object(&st.access, x, y)
+        .expect("borg_new_take: no object on the grid");
+    let bonuses = object.to_ahd();
+    let fully_known = object.fully_known();
+    let inscription = object.note();
+    take.value = value.observed(fully_known, bonuses, inscription);
     let take = *take;
 
     /* Save the index */
@@ -315,7 +293,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t) -> bool {
+pub(crate) fn observe_take_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -341,7 +319,13 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
 /// Attempt to "track" a "take" at the given location
 /// (`observe_take_move`). Assume that the object has not moved more than
 /// "d" grids.
-pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: wchar_t) -> bool {
+pub(crate) fn observe_take_move(
+    st: &mut BorgState,
+    y: i32,
+    x: i32,
+    d: i32,
+    glyph: ObjectGlyph,
+) -> bool {
     /* Scan the objects */
     let mut i: i32 = 1;
     while i < i32::from(st.takes.nxt) {
@@ -375,18 +359,9 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let k = engine::kind(take.kidx as usize);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
-        /* Require matching char if not hallucinating*/
-        if !image && c != k.d_char {
+        let kind_glyph = ObjectGlyph { attr: k.d_attr, ch: k.d_char };
+        if !glyph.matches_kind(kind_glyph, !k.flavor.is_null(), image) {
             continue;
-        }
-
-        /* Require matching attr if not hallucinating (as in C, only for
-         * potions whose attr is not 11) */
-        if !image && a != k.d_attr && (k.d_attr != 11 && k.d_char == b'!' as wchar_t) {
-            /* Ignore "flavored" colors */
-            if k.flavor.is_null() {
-                continue;
-            }
         }
 
         /* Actual movement (?) */
@@ -438,6 +413,44 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
 
     /* Oops */
     false
+}
+
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_object_tracking(
+    st: &mut BorgState,
+    kidx: u32,
+    flavored: bool,
+    screen_attr: u8,
+) {
+    let (x, y) = (18, 12);
+    let next_x = x + 1;
+    st.takes.nxt = 2;
+    st.takes.cnt = 1;
+    st.takes.takes[1] = BorgTake { kidx, x: x as u8, y: y as u8, ..BorgTake::default() };
+    st.cave.grid_mut(x, y).take = 1;
+    st.cave.grid_mut(next_x, y).take = 0;
+    st.borg.goal.type_0 = GOAL_TAKE;
+    st.borg.trait_[BI_ISIMAGE as usize] = 0;
+
+    // The asymmetric color pair also detects swapping the kind and screen glyphs.
+    let potion = ObjectGlyph { ch: b'!'.into(), attr: screen_attr };
+    assert_eq!(observe_take_move(st, y, next_x, 1, potion), flavored);
+    assert_eq!(st.cave.grid(x, y).take, u8::from(!flavored));
+    assert_eq!(st.cave.grid(next_x, y).take, u8::from(flavored));
+    assert_eq!(st.takes.takes[1].seen, flavored);
+    assert_eq!(st.takes.takes[1].x, if flavored { next_x as u8 } else { x as u8 });
+    assert_eq!(st.borg.goal.type_0, if flavored { 0 } else { GOAL_TAKE });
+
+    if !flavored {
+        let wrong_glyph = ObjectGlyph { ch: b'?'.into(), ..potion };
+        assert!(!observe_take_move(st, y, next_x, 1, wrong_glyph));
+        st.borg.trait_[BI_ISIMAGE as usize] = 1;
+        assert!(observe_take_move(st, y, next_x, 1, wrong_glyph));
+        assert_eq!(st.cave.grid(x, y).take, 0);
+        assert_eq!(st.cave.grid(next_x, y).take, 1);
+        assert_eq!(st.borg.goal.type_0, 0);
+        st.borg.trait_[BI_ISIMAGE as usize] = 0;
+    }
 }
 
 /// The up-stair scan shared by the object and vein flows. Upstream picks the

@@ -7,6 +7,10 @@
 #include "main-borgh.h"
 #include "mon-make.h"
 #include "mon-util.h"
+#include "obj-tval.h"
+#include "obj-util.h"
+#include "object.h"
+#include "z-color.h"
 #include "player.h"
 #include "player-birth.h"
 #include "player-calcs.h"
@@ -21,6 +25,7 @@ extern void borg_rs_test_monster_follow(void);
 extern void borg_rs_test_near_monster_type(void);
 extern void borg_rs_test_locate_existing_monster(void);
 extern void borg_rs_test_locate_conversion(void);
+extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t screen_attr);
 static term screen;
 
 int setup_tests(void **state)
@@ -95,6 +100,22 @@ static int locate_conversion(void *state)
     ok;
 }
 
+static int object_tracking(void *state)
+{
+    struct object_kind *potion = lookup_kind(TV_POTION, lookup_sval(TV_POTION, "Healing"));
+    require(potion && potion->flavor && potion->d_char == L'!');
+
+    struct flavor *flavor = potion->flavor;
+    uint8_t attr = potion->d_attr;
+    potion->d_attr = COLOUR_RED;
+    potion->flavor = NULL;
+    borg_rs_test_object_tracking(potion->kidx, false, COLOUR_YELLOW);
+    potion->flavor = flavor;
+    borg_rs_test_object_tracking(potion->kidx, true, COLOUR_YELLOW);
+    potion->d_attr = attr;
+    ok;
+}
+
 int teardown_tests(void *state)
 {
     textui_prefs_free();
@@ -112,5 +133,6 @@ struct test tests[] = {
     { "nearby monsters", nearby_monsters },
     { "locate existing monster", locate_existing_monster },
     { "locate conversion", locate_conversion },
+    { "floor item tracking", object_tracking },
     { NULL, NULL },
 };

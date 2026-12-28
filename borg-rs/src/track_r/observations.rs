@@ -1,5 +1,8 @@
 //! Engine observations consumed by a Borg world update.
 
+use crate::headers::__stddef_wchar_t_h::wchar_t;
+use crate::headers::list_tvals_h::TV_GOLD;
+
 #[derive(Clone, Copy)]
 pub(crate) struct PanelOffsets {
     pub x: i32,
@@ -115,6 +118,93 @@ pub(crate) const SCREEN_MATCH_ORDER: [ScreenMatch; 8] = [
     ScreenMatch::NewObject,
     ScreenMatch::NewMonster,
 ];
+
+#[derive(Clone, Copy)]
+pub(crate) struct ObjectGlyph {
+    pub attr: u8,
+    pub ch: wchar_t,
+}
+
+impl ObjectGlyph {
+    pub(crate) fn matches_kind(self, kind: Self, flavored: bool, hallucinating: bool) -> bool {
+        // Only an unflavored potion with a non-default color needs an attribute match.
+        hallucinating
+            || (self.ch == kind.ch
+                && (self.attr == kind.attr
+                    || kind.attr == 11
+                    || kind.ch != b'!' as wchar_t
+                    || flavored))
+    }
+}
+
+pub(crate) struct FloorObjectValue(i32);
+
+impl FloorObjectValue {
+    pub(crate) fn estimate(aware: bool, tval: i32, cost: i32) -> Self {
+        Self(if !aware {
+            1
+        } else if tval == TV_GOLD as i32 {
+            30
+        } else {
+            cost
+        })
+    }
+
+    pub(crate) fn observed(
+        self,
+        fully_known: bool,
+        (to_a, to_h, to_d): (i16, i16, i16),
+        inscription: Option<&[u8]>,
+    ) -> i32 {
+        let ignored = inscription.is_some_and(|note| note.starts_with(b"borg ignore"));
+        if (fully_known && (to_a < 0 || to_d < 0 || to_h < 0)) || ignored {
+            -10
+        } else {
+            self.0
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_value_estimates_distinguish_awareness_and_gold() {
+    let gold = TV_GOLD as i32;
+    let potion = crate::headers::list_tvals_h::TV_POTION as i32;
+    let unchanged = |value: FloorObjectValue| value.observed(true, (0, 0, 0), None);
+    assert_eq!(unchanged(FloorObjectValue::estimate(false, gold, 47)), 1);
+    assert_eq!(unchanged(FloorObjectValue::estimate(false, potion, 47)), 1);
+    assert_eq!(unchanged(FloorObjectValue::estimate(true, gold, 47)), 30);
+    assert_eq!(unchanged(FloorObjectValue::estimate(true, potion, 47)), 47);
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_value_uses_each_known_penalty_and_the_ignore_inscription() {
+    let value = || FloorObjectValue::estimate(true, TV_GOLD as i32, 47);
+    for bonuses in [(-1, 0, 0), (0, -1, 0), (0, 0, -1)] {
+        assert_eq!(value().observed(true, bonuses, None), -10);
+        assert_eq!(value().observed(false, bonuses, None), 30);
+    }
+    assert_eq!(value().observed(false, (0, 1, 2), Some(b"borg ignore")), -10);
+    assert_eq!(value().observed(false, (0, 1, 2), Some(b"borg ignore this")), -10);
+    assert_eq!(value().observed(true, (0, 1, 2), Some(b"keep borg ignore")), 30);
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_glyph_checks_preserve_the_potion_exceptions() {
+    let kind = ObjectGlyph { ch: b'!' as wchar_t, attr: 3 };
+    let potion = ObjectGlyph { attr: 7, ..kind };
+    let other = ObjectGlyph { ch: b'?' as wchar_t, attr: 7 };
+    assert!(!potion.matches_kind(kind, false, false));
+    assert!(other.matches_kind(kind, false, true));
+
+    let default_potion = ObjectGlyph { attr: 11, ..kind };
+    assert!(potion.matches_kind(default_potion, false, false));
+    assert!(!other.matches_kind(default_potion, false, false));
+    assert!(potion.matches_kind(kind, true, false));
+    assert!(other.matches_kind(ObjectGlyph { attr: 3, ..other }, false, false));
+}
 
 const MEMORY_AGE_LIMIT: i32 = 2000;
 
