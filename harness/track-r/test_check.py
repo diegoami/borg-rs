@@ -101,6 +101,31 @@ class NearbyMonsterDonorTests(unittest.TestCase):
         self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
 
 
+class LocateMonsterDonorTests(unittest.TestCase):
+    def test_existing_monster_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-flow-kill.c").read_text()
+        r = (root / "borg-rs/src/track_r/monster_pursuit/locate.rs").read_text()
+        for source, start, end, expected in (
+            (c, "/*** Find an existing monster ***/", "    /* Found one */",
+             "2900880f5791647a742008e00b937c9d21e9070fea122873c2e73878a20d239f"),
+            (r, "    fn donor_existing_match(", "\n    }",
+             "bc83d2cca1e9e8938281a6e872dc879f6b15f398454e4dfd08b30b8f204f8133"),
+        ):
+            block = source.split(start, 1)[1].split(end, 1)[0]
+            self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
+
+    def test_existing_monster_receipt_is_required_in_aggregate(self):
+        name = "locate_existing_monster"
+        self.assertIn(name, POST_REFERENCE_ENTRIES)
+        self.assertIn(name, check.OPTIONAL_DUNGEON_COVERAGE)
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/track-r.yml").read_text()
+        self.assertRegex(
+            workflow, r'if suite == "full":\s+required\.update\(\{[^}]*"locate_existing_monster"',
+        )
+
+
 class HomeTradeDonorTests(unittest.TestCase):
     def test_home_trade_c_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2] / "angband/src/borg"

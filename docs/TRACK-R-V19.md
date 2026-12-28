@@ -88,3 +88,10 @@ count, level and class thresholds, with monster base and spell queries
 performed only where needed. The adapter snapshots the player level once
 per monster, and the differential checks the order of the remaining
 trait, base-name, and spell queries.
+
+`monster_pursuit::locate` matches parsed messages against already tracked
+monsters of the same race. It first searches the short radius with a
+projectable path, then searches the extended radius if the first pass
+finds no match. Equal distances keep the later slot. The adapter supplies
+the ordered slots, distance and projection queries. The historical full
+suite requires the existing-monster match receipt in aggregate.

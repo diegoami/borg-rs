@@ -1605,94 +1605,19 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         return b_i;
     }
 
-    // *** Find an existing monster ***
-
-    // Nothing yet
-    let mut b_i: i32 = -1;
-    let mut b_d: i32 = 999;
-
-    // Scan the monsters
-    for i in 1..i32::from(st.kills.nxt) {
-        let kill = st.kills.kills[i as usize];
-
-        // Skip "dead" monsters
-        if kill.r_idx == 0 {
-            continue;
-        }
-
-        // Skip "different" monsters
-        if u32::from(kill.r_idx) != r_idx {
-            continue;
-        }
-
-        // Distance away
-        let d = engine::distance(kill.pos, c);
-
-        // Check distance
-        if d > r + 3 {
-            continue;
-        }
-
-        // Hopefully this will add fear to our grid
-        if !borg_projectable(st, kill.pos.y, kill.pos.x, c.y, c.x) {
-            continue;
-        }
-
-        // Track closest one
-        if d > b_d {
-            continue;
-        }
-
-        // Track it
-        b_i = i;
-        b_d = d;
-    }
-
-    // *** Find an existing monster Last Chance ***
-    // There can be some problems with monsters that use melee attack.
-    // The range (r) will be 1, but the known monster may be a few paces
-    // further and moved closely and attacked in the same round, so we
-    // extend the range of the search.
-    if b_i == -1 {
-        // Nothing yet
-        b_i = -1;
-        b_d = 999;
-
-        // Scan the monsters
-        for i in 1..i32::from(st.kills.nxt) {
-            let kill = st.kills.kills[i as usize];
-
-            // Skip "dead" monsters
-            if kill.r_idx == 0 {
-                continue;
-            }
-
-            // Skip "different" monsters
-            if u32::from(kill.r_idx) != r_idx {
-                continue;
-            }
-
-            // Distance away
-            let d = engine::distance(kill.pos, c);
-
-            // Check distance
-            if d > r + 20 {
-                continue;
-            }
-
-            // Track closest one
-            if d > b_d {
-                continue;
-            }
-
-            // Track it
-            b_i = i;
-            b_d = d;
-        }
-    }
-
-    // Found one
-    if b_i >= 0 {
+    let end = i32::from(st.kills.nxt);
+    if let Some(b_i) = track_r::monster_pursuit::locate::existing_match(
+        st,
+        end,
+        r_idx,
+        r,
+        |st, slot| {
+            let kill = st.kills.kills[slot as usize];
+            (u32::from(kill.r_idx), kill.pos)
+        },
+        |pos| engine::distance(pos, c),
+        |st, pos| borg_projectable(st, pos.y, pos.x, c.y, c.x),
+    ) {
         let kill = st.kills.kills[b_i as usize];
 
         // Note
@@ -2989,6 +2914,46 @@ pub(crate) fn test_near_monster_type(st: &mut BorgState) {
         borg_near_monster_type(st, 7);
         assert_eq!(st.borg.mon.scary, expected, "white worm mass with {breeders} breeders");
     }
+}
+
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_locate_existing_monster(st: &mut BorgState) {
+    let name = b"Grip, Farmer Maggot's Dog";
+    let race = borg_guess_race_name(st, name);
+    assert_eq!(engine::race_name(race as usize), name);
+    st.takes.nxt = 1;
+    st.kills.nxt = 3;
+    let origin = loc { x: 18, y: 12 };
+    for x in origin.x..=origin.x + 3 {
+        st.cave.grid_mut(x, origin.y).feat = FEAT_FLOOR as u8;
+    }
+    for y in origin.y..=origin.y + 3 {
+        st.cave.grid_mut(origin.x, y).feat = FEAT_FLOOR as u8;
+    }
+    st.kills.kills[1] = BorgKill {
+        pos: loc { x: origin.x, y: origin.y + 3 },
+        r_idx: race as u16,
+        ..BorgKill::BLANK
+    };
+    st.kills.kills[2] = BorgKill {
+        pos: loc { x: origin.x + 3, y: origin.y },
+        r_idx: race as u16,
+        ..BorgKill::BLANK
+    };
+    assert_eq!(borg_locate_kill(st, name, origin, 1), 2, "radius one still matches");
+    assert!(!st.kills.kills[2].known, "radius one leaves the identity unknown");
+    assert_eq!(borg_locate_kill(st, name, origin, 0), 2, "later slot wins the tie");
+    assert!(st.kills.kills[2].known);
+    assert!(!st.kills.kills[1].known);
+
+    st.cave.grid_mut(origin.x + 1, origin.y).feat = FEAT_GRANITE as u8;
+    assert_eq!(borg_locate_kill(st, name, origin, 0), 1, "primary pass needs a clear path");
+
+    st.kills.kills[1] = BorgKill::BLANK;
+    st.kills.kills[2].pos.x = origin.x + 20;
+    assert_eq!(borg_locate_kill(st, name, origin, 0), 2, "fallback accepts distance twenty");
+    st.kills.kills[2].pos.x += 1;
+    assert_eq!(borg_locate_kill(st, name, origin, 0), -1, "fallback stops at distance twenty");
 }
 
 #[cfg(test)]
