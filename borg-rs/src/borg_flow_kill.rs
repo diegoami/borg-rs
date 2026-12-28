@@ -2980,6 +2980,15 @@ pub(crate) fn test_near_monster_type(st: &mut BorgState) {
         borg_near_monster_type(st, 7);
         assert_eq!(st.borg.mon.scary, expected, "chaos hound with resistances {chaos}/{confusion}");
     }
+
+    st.kills.kills[2].r_idx = race_id(b"white worm mass".as_slice());
+    st.borg.trait_[BI_CLEVEL as usize] = 15;
+    for (breeders, expected) in [(14, false), (15, true)] {
+        st.borg.mon.breeders = breeders;
+        st.borg.mon.scary = false;
+        borg_near_monster_type(st, 7);
+        assert_eq!(st.borg.mon.scary, expected, "white worm mass with {breeders} breeders");
+    }
 }
 
 #[cfg(test)]

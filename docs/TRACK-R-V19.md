@@ -85,4 +85,6 @@ receipts in aggregate.
 `monster_pursuit::threat` owns the level-wide scary-monster rules. They
 run before the radius test and retain the donor's resistance, breeder
 count, level and class thresholds, with monster base and spell queries
-performed only where needed.
+performed only where needed. The adapter snapshots the player level once
+per monster, and the differential checks the order of the remaining
+trait, base-name, and spell queries.

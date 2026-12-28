@@ -91,6 +91,12 @@ class NearbyMonsterDonorTests(unittest.TestCase):
     def test_nearby_receipts_are_required_in_aggregate(self):
         names = {"near_monster_distance", "near_monster_unique", "near_monster_summoner", "near_monster_threat"}
         self.assertEqual(names, check.PATCHED_FULL_NEAR_MONSTER_COVERAGE)
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/track-r.yml").read_text()
+        self.assertRegex(
+            workflow,
+            r'if suite == "full":\s+required\.update\(\{[^}]*\*PATCHED_FULL_NEAR_MONSTER_COVERAGE',
+        )
         self.assertTrue(names <= POST_REFERENCE_ENTRIES)
         self.assertTrue(names <= check.OPTIONAL_DUNGEON_COVERAGE)
 
