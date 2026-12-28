@@ -1,5 +1,9 @@
 //! Engine observations consumed by a Borg world update.
 
+use crate::engine::{FloorObject, ObjectKind};
+use crate::headers::__stddef_wchar_t_h::wchar_t;
+use crate::headers::list_tvals_h::TV_GOLD;
+
 #[derive(Clone, Copy)]
 pub(crate) struct PanelOffsets {
     pub x: i32,
@@ -115,6 +119,66 @@ pub(crate) const SCREEN_MATCH_ORDER: [ScreenMatch; 8] = [
     ScreenMatch::NewObject,
     ScreenMatch::NewMonster,
 ];
+
+#[derive(Clone, Copy)]
+pub(crate) struct ObjectGlyph {
+    pub attr: u8,
+    pub ch: wchar_t,
+}
+
+impl ObjectGlyph {
+    pub(crate) fn matches_kind(self, kind: Self, flavored: bool, hallucinating: bool) -> bool {
+        // Only an unflavored potion with a non-default color needs an attribute match.
+        hallucinating
+            || (self.ch == kind.ch
+                && (self.attr == kind.attr
+                    || kind.attr == 11
+                    || kind.ch != b'!' as wchar_t
+                    || flavored))
+    }
+}
+
+pub(crate) struct FloorObjectValue(i32);
+
+impl FloorObjectValue {
+    pub(crate) fn estimate(kind: &ObjectKind) -> Self {
+        Self(if !kind.aware {
+            1
+        } else if kind.tval == TV_GOLD as i32 {
+            30
+        } else {
+            kind.cost
+        })
+    }
+
+    pub(crate) fn observed(self, object: FloorObject<'_>) -> i32 {
+        let (to_a, to_h, to_d) = object.to_ahd();
+        let known_bad = object.fully_known() && (to_a < 0 || to_d < 0 || to_h < 0);
+        // The donor also reads the inscription when the bonuses already rule out the item.
+        let ignored = object.note().is_some_and(|note| note.starts_with(b"borg ignore"));
+        if known_bad || ignored {
+            -10
+        } else {
+            self.0
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_glyph_checks_preserve_the_potion_exceptions() {
+    let kind = ObjectGlyph { ch: b'!' as wchar_t, attr: 3 };
+    let potion = ObjectGlyph { attr: 7, ..kind };
+    let other = ObjectGlyph { ch: b'?' as wchar_t, attr: 7 };
+    assert!(!potion.matches_kind(kind, false, false));
+    assert!(other.matches_kind(kind, false, true));
+
+    let default_potion = ObjectGlyph { attr: 11, ..kind };
+    assert!(potion.matches_kind(default_potion, false, false));
+    assert!(!other.matches_kind(default_potion, false, false));
+    assert!(potion.matches_kind(kind, true, false));
+    assert!(other.matches_kind(ObjectGlyph { attr: 3, ..other }, false, false));
+}
 
 const MEMORY_AGE_LIMIT: i32 = 2000;
 

@@ -22,7 +22,6 @@
 use crate::borg::BorgTime;
 use crate::borg_cave_view::BORG_VIEW;
 use crate::borg_projection::borg_distance;
-use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::borg_headers::borg_h::{BORG_MONEY_SCUM_AMOUNT, BORG_VERBOSE};
 use crate::borg_headers::borg_trait_h::{
     BI_AMISSILES, BI_AMMO_TVAL, BI_CLEVEL, BI_FAST_SHOTS, BI_GOLD, BI_ISIMAGE, BI_LIGHT,
@@ -37,6 +36,7 @@ use crate::state::BorgState;
 use crate::track_r::{self, execution::execute_floor_item_flow};
 use crate::track_r::floor_items::{Check, Purpose, StairChoice};
 use crate::track_r::navigation::RouteLeash;
+use crate::track_r::observations::{FloorObjectValue, ObjectGlyph};
 use crate::{borg_flow, borg_flow_misc, borg_io, engine};
 
 /// `GOAL_TAKE` (borg-flow.h): the goal of flowing towards an object.
@@ -260,33 +260,11 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
     /* Not had Orb of Draining cast on it */
     take.orbed = false;
 
-    /* Assess a estimated value */
-    if kind.aware {
-        /* Standard Value of an item */
-        take.value = kind.cost;
-
-        /* Money needs a value */
-        if take.tval == TV_GOLD as i32 {
-            take.value = 30;
-        }
-    } else {
-        take.value = 1;
-    }
-
-    /* Cheat to see if this item is ID'd or not.  We use this cheat to
-     * avoid dumping an item which we know to be bad then turning around and
-     * picking it up again. (C dereferences the object without a check.)
-     */
-    let o = engine::top_floor_object(&st.access, x, y);
-    let o = o.expect("borg_new_take: no object on the grid");
-    let (to_a, to_h, to_d) = o.to_ahd();
-    if o.fully_known() && (to_a < 0 || to_d < 0 || to_h < 0) {
-        take.value = -10;
-    }
-
-    if o.note().is_some_and(|s| s.starts_with(b"borg ignore")) {
-        take.value = -10;
-    }
+    let value = FloorObjectValue::estimate(kind);
+    // Read the floor again here, after allocating the entry and evicting any old take.
+    let object = engine::top_floor_object(&st.access, x, y)
+        .expect("borg_new_take: no object on the grid");
+    take.value = value.observed(object);
     let take = *take;
 
     /* Save the index */
@@ -315,7 +293,7 @@ fn borg_new_take(st: &mut BorgState, kind: &engine::ObjectKind, y: i32, x: i32) 
 }
 
 /// Attempt to notice a changing "take" (`observe_take_diff`).
-pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t) -> bool {
+pub(crate) fn observe_take_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
     /* Guess the kind (borg_guess_kind: the actual top object, a cheat) */
     let Some(o) = engine::top_floor_object(&st.access, x, y) else {
         /* Oops */
@@ -341,7 +319,13 @@ pub fn observe_take_diff(st: &mut BorgState, y: i32, x: i32, _a: u8, _c: wchar_t
 /// Attempt to "track" a "take" at the given location
 /// (`observe_take_move`). Assume that the object has not moved more than
 /// "d" grids.
-pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: wchar_t) -> bool {
+pub(crate) fn observe_take_move(
+    st: &mut BorgState,
+    y: i32,
+    x: i32,
+    d: i32,
+    glyph: ObjectGlyph,
+) -> bool {
     /* Scan the objects */
     let mut i: i32 = 1;
     while i < i32::from(st.takes.nxt) {
@@ -375,18 +359,9 @@ pub fn observe_take_move(st: &mut BorgState, y: i32, x: i32, d: i32, a: u8, c: w
         let k = engine::kind(take.kidx as usize);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
-        /* Require matching char if not hallucinating*/
-        if !image && c != k.d_char {
+        let kind_glyph = ObjectGlyph { attr: k.d_attr, ch: k.d_char };
+        if !glyph.matches_kind(kind_glyph, !k.flavor.is_null(), image) {
             continue;
-        }
-
-        /* Require matching attr if not hallucinating (as in C, only for
-         * potions whose attr is not 11) */
-        if !image && a != k.d_attr && (k.d_attr != 11 && k.d_char == b'!' as wchar_t) {
-            /* Ignore "flavored" colors */
-            if k.flavor.is_null() {
-                continue;
-            }
         }
 
         /* Actual movement (?) */

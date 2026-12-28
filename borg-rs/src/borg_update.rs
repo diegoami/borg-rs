@@ -1229,7 +1229,7 @@ pub fn borg_update(st: &mut BorgState) {
 
     use crate::track_r::observations::{
         can_check_rune_sea, corridor_open_cell, is_rune_sea, panels_along,
-        CaveExtent, LevelChange, PanelOffsets, ScreenMatch, SCREEN_MATCH_ORDER,
+        CaveExtent, LevelChange, ObjectGlyph, PanelOffsets, ScreenMatch, SCREEN_MATCH_ORDER,
     };
 
     let panel = PanelOffsets::current();
@@ -1444,8 +1444,10 @@ pub fn borg_update(st: &mut BorgState) {
                 ScreenMatch::KnownMonster { radius, allow_form_change } => {
                     observe_kill_move(st, y, x, radius, w.t_a, w.t_c, allow_form_change)
                 }
-                ScreenMatch::KnownObject => observe_take_move(st, y, x, 0, w.t_a, w.t_c),
-                ScreenMatch::NewObject => observe_take_diff(st, y, x, w.t_a, w.t_c),
+                ScreenMatch::KnownObject => {
+                    observe_take_move(st, y, x, 0, ObjectGlyph { attr: w.t_a, ch: w.t_c })
+                }
+                ScreenMatch::NewObject => observe_take_diff(st, y, x),
                 ScreenMatch::NewMonster => observe_kill_diff(st, y, x),
             }
         });
