@@ -119,3 +119,17 @@ The native fixture fills both tracking tables and checks the selected
 eviction slot, the original and new grid links, and the RNG state after
 one draw per replacement. It also checks the value read from an
 inscribed floor object.
+
+## R10.4 spell rules
+
+`spell_casting.rs` checks cast readiness and failure for spells found in
+the Borg's book table. Readiness keeps the class mana reserve and tests
+the nourishment, teleport and Magic Missile exceptions in that order.
+Failure checks the zero-failure flag before testing whether a
+necromancer is in bounds and on a lit square. The minimum and the
+50-percent cap apply before stun and amnesia, followed by the final cap.
+
+The class-book adapter still reads each spell and its flags in book
+order. `observations.rs` classifies its status, prioritizing forgotten
+spells and the level requirement before learning and use. The historical
+patched full suite checks aggregate coverage of all three paths.

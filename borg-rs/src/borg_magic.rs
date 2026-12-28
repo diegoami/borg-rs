@@ -19,11 +19,7 @@ use core::ffi::CStr;
 
 use crate::borg_io::{borg_keypress, borg_note_bytes};
 use crate::borg_headers::borg_magic_h::*;
-use crate::borg_headers::borg_trait_h::{
-    BI_CDEPTH, BI_CLASS, BI_CLEVEL, BI_CURSP, BI_FAIL1, BI_FAIL2, BI_ISAFRAID, BI_ISBLIND,
-    BI_ISCONFUSED, BI_ISFORGET, BI_ISHEAVYSTUN, BI_ISSTUN, BI_MAXSP,
-};
-use crate::headers::list_effects_h::{EF_NOURISH, EF_TELEPORT};
+use crate::borg_headers::borg_trait_h::{BI_CLASS, BI_CLEVEL, BI_MAXSP};
 use crate::headers::list_player_flags_h::PF_ZERO_FAIL;
 use crate::headers::list_tvals_h::{
     TV_MAGIC_BOOK, TV_NATURE_BOOK, TV_OTHER_BOOK, TV_PRAYER_BOOK, TV_SHADOW_BOOK,
@@ -31,6 +27,13 @@ use crate::headers::list_tvals_h::{
 use crate::headers::ui_event_h::keycode_t;
 use crate::state::BorgState;
 use crate::engine;
+
+use crate::track_r::minimum::{
+    CLASS_BLACKGUARD, CLASS_DRUID, CLASS_MAGE, CLASS_NECROMANCER, CLASS_PALADIN,
+    CLASS_PRIEST, CLASS_RANGER, CLASS_ROGUE,
+};
+use crate::track_r::observations::spell_book_status;
+use crate::track_r::spell_casting::{Failure, Readiness};
 
 /// Spell status values (borg-magic.h)
 #[allow(dead_code)] // the default 0 of a zeroed entry; never named, as in C
@@ -40,21 +43,6 @@ pub const BORG_MAGIC_HIGH: u8 = 2; // Spell is high level
 pub const BORG_MAGIC_OKAY: u8 = 3; // Spell is learnable
 pub const BORG_MAGIC_TEST: u8 = 4; // Spell is untried
 pub const BORG_MAGIC_KNOW: u8 = 5; // Spell is known
-
-/// `player->spell_flags` bits (player.h)
-const PY_SPELL_LEARNED: i32 = 0x01; // Spell has been learned
-const PY_SPELL_WORKED: i32 = 0x02; // Spell has been successfully tried
-const PY_SPELL_FORGOTTEN: i32 = 0x04; // Spell has been forgotten
-
-/// Class indices (borg-trait.h)
-const CLASS_MAGE: i32 = 1;
-const CLASS_DRUID: i32 = 2;
-const CLASS_PRIEST: i32 = 3;
-const CLASS_NECROMANCER: i32 = 4;
-const CLASS_PALADIN: i32 = 5;
-const CLASS_ROGUE: i32 = 6;
-const CLASS_RANGER: i32 = 7;
-const CLASS_BLACKGUARD: i32 = 8;
 
 /// A spell/prayer in a book (`struct borg_magic`), with the C field names.
 #[derive(Clone, Copy, Debug)]
@@ -467,75 +455,21 @@ fn borg_spell_has_effect(spell_num: i32, effect: u16) -> bool {
 
 /// Determine if borg can cast a given spell (right now) (`borg_spell_okay`)
 pub fn borg_spell_okay(st: &BorgState, spell: borg_spells) -> bool {
-    let mut reserve_mana = 0;
-
     let spell_num = borg_get_spell_number(st, spell);
     if spell_num < 0 {
         return false;
     }
 
-    let as_ = &st.magic.magics[spell_num as usize];
-
-    // Dark
-    if engine::no_light() {
-        return false;
+    Readiness {
+        spell,
+        power: st.magic.magics[spell_num as usize].power,
     }
-
-    // Define reserve_mana for each class
-    match st.borg.tr(BI_CLASS) {
-        CLASS_MAGE => reserve_mana = 6,
-        CLASS_RANGER => reserve_mana = 22,
-        CLASS_ROGUE => reserve_mana = 20,
-        CLASS_NECROMANCER => reserve_mana = 10,
-        CLASS_PRIEST => reserve_mana = 8,
-        CLASS_PALADIN => reserve_mana = 20,
-        CLASS_BLACKGUARD => reserve_mana = 0,
-        _ => {}
-    }
-
-    // Low level spell casters should not worry about this
-    if st.borg.tr(BI_CLEVEL) < 35 {
-        reserve_mana = 0;
-    }
-
-    // Require ability (when rested)
-    if !borg_spell_legal(st, spell) {
-        return false;
-    }
-
-    // Blind/confused/amnesia
-    if st.borg.tr(BI_ISBLIND) != 0 || st.borg.tr(BI_ISCONFUSED) != 0 {
-        return false;
-    }
-
-    // The spell must be affordable (now)
-    if i32::from(as_.power) > st.borg.tr(BI_CURSP) {
-        return false;
-    }
-
-    // Do not cut into reserve mana (for final teleport)
-    if st.borg.tr(BI_CURSP) - i32::from(as_.power) < reserve_mana {
-        // nourishing spells okay
-        if borg_spell_has_effect(spell_num, EF_NOURISH as u16) {
-            return true;
-        }
-
-        // okay to run away
-        if borg_spell_has_effect(spell_num, EF_TELEPORT as u16) {
-            return true;
-        }
-
-        // Magic Missile OK
-        if MAGIC_MISSILE == spell && st.borg.tr(BI_CDEPTH) <= 35 {
-            return true;
-        }
-
-        // others are rejected
-        return false;
-    }
-
-    // Success
-    true
+    .allows(
+        engine::no_light,
+        |tr| st.borg.tr(tr),
+        || borg_spell_legal(st, spell),
+        |effect| borg_spell_has_effect(spell_num, effect),
+    )
 }
 
 /// Fail rate on a spell (`borg_spell_fail_rate`)
@@ -546,68 +480,12 @@ pub fn borg_spell_fail_rate(st: &BorgState, spell: borg_spells) -> i32 {
     }
 
     let as_ = &st.magic.magics[spell_num as usize];
-
-    // Access the spell
-    let mut chance = i32::from(as_.sfail);
-
-    // Reduce failure rate by "effective" level adjustment
-    chance -= 3 * (st.borg.tr(BI_CLEVEL) - i32::from(as_.level));
-
-    // Reduce failure rate by stat adjustment
-    chance -= st.borg.tr(BI_FAIL1);
-
-    // Fear makes the failrate higher
-    if st.borg.tr(BI_ISAFRAID) != 0 {
-        chance += 20;
-    }
-
-    // Extract the minimum failure rate
-    let mut minfail = st.borg.tr(BI_FAIL2);
-
-    // Non mage characters never get too good
-    if !engine::player_has(PF_ZERO_FAIL) && minfail < 5 {
-        minfail = 5;
-    }
-
-    // Necromancers are punished by being on lit squares, whatever lights
-    // them (their own light, permanent light, a monster's light)
-    // FORK (0099 guard): just after a level change the Borg's position can
-    // still be on the previous, larger level
-    if st.borg.tr(BI_CLASS) == CLASS_NECROMANCER
-        && engine::square_in_bounds(st.borg.c.x, st.borg.c.y)
-        && engine::square_islit(st.borg.c.x, st.borg.c.y)
-    {
-        chance += 25;
-    }
-
-    // Minimum failure rate and max
-    if chance < minfail {
-        chance = minfail;
-    }
-    if chance > 50 {
-        chance = 50;
-    }
-
-    // Stunning makes spells harder
-    if st.borg.tr(BI_ISHEAVYSTUN) != 0 {
-        chance += 25;
-    }
-    if st.borg.tr(BI_ISSTUN) != 0 {
-        chance += 15;
-    }
-
-    // Amnesia makes it harder
-    if st.borg.tr(BI_ISFORGET) != 0 {
-        chance *= 2;
-    }
-
-    // Always a 5 percent chance of working
-    if chance > 95 {
-        chance = 95;
-    }
-
-    // Return the chance
-    chance
+    Failure { base: as_.sfail, level: as_.level }.rate(
+        |tr| st.borg.tr(tr),
+        || engine::player_has(PF_ZERO_FAIL),
+        || engine::square_in_bounds(st.borg.c.x, st.borg.c.y),
+        || engine::square_islit(st.borg.c.x, st.borg.c.y),
+    )
 }
 
 /// Same as `borg_spell_okay` with a fail % check (`borg_spell_okay_fail`)
@@ -689,31 +567,7 @@ fn borg_cheat_spell(st: &mut BorgState, book_num: i32) {
         let clevel = st.borg.tr(BI_CLEVEL);
         let as_ = &mut st.magic.magics[cspell.sidx as usize];
 
-        // Note "forgotten" spells
-        if flags & PY_SPELL_FORGOTTEN != 0 {
-            // Forgotten
-            as_.status = BORG_MAGIC_LOST;
-        }
-        // Note "difficult" spells
-        else if clevel < i32::from(as_.level) {
-            // Unknown
-            as_.status = BORG_MAGIC_HIGH;
-        }
-        // Note "Unknown" spells
-        else if flags & PY_SPELL_LEARNED == 0 {
-            // UnKnown
-            as_.status = BORG_MAGIC_OKAY;
-        }
-        // Note "untried" spells
-        else if flags & PY_SPELL_WORKED == 0 {
-            // Untried
-            as_.status = BORG_MAGIC_TEST;
-        }
-        // Note "known" spells
-        else {
-            // Known
-            as_.status = BORG_MAGIC_KNOW;
-        }
+        as_.status = spell_book_status(flags, clevel, as_.level);
     }
 }
 

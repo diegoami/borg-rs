@@ -130,13 +130,14 @@ class LocateMonsterDonorTests(unittest.TestCase):
             block = source.split(start, 1)[1].split(end, 1)[0]
             self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
 
-    def test_tracking_receipts_are_required_in_aggregate(self):
+    def test_tracking_and_spell_receipts_are_required_in_aggregate(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/track-r.yml").read_text()
         for name in (
             "locate_existing_monster", "locate_conversion_candidate",
             "tracked_monster_appearance", "new_monster_fear",
             "tracked_floor_item_glyph", "new_floor_item_value",
+            "spell_cast_readiness", "spell_failure_rate", "spell_book_status",
         ):
             with self.subTest(receipt=name):
                 self.assertIn(name, POST_REFERENCE_ENTRIES)

@@ -76,6 +76,7 @@ pub(crate) mod use_items;
 pub(crate) mod consumable_attempts;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
+pub(crate) mod spell_casting;
 pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
@@ -572,6 +573,9 @@ enum Entry {
     NewMonsterFear,
     TrackedFloorItemGlyph,
     NewFloorItemValue,
+    SpellCastReadiness,
+    SpellFailureRate,
+    SpellBookStatus,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -987,6 +991,9 @@ const ENTRIES: &[Entry] = &[
     Entry::NewMonsterFear,
     Entry::TrackedFloorItemGlyph,
     Entry::NewFloorItemValue,
+    Entry::SpellCastReadiness,
+    Entry::SpellFailureRate,
+    Entry::SpellBookStatus,
 ];
 
 impl Entry {
@@ -1404,6 +1411,9 @@ impl Entry {
             Self::NewMonsterFear => "new_monster_fear",
             Self::TrackedFloorItemGlyph => "tracked_floor_item_glyph",
             Self::NewFloorItemValue => "new_floor_item_value",
+            Self::SpellCastReadiness => "spell_cast_readiness",
+            Self::SpellFailureRate => "spell_failure_rate",
+            Self::SpellBookStatus => "spell_book_status",
         }
     }
 }

@@ -4,6 +4,41 @@ use super::{decide, Entry};
 use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::headers::list_tvals_h::TV_GOLD;
 
+use crate::borg_magic::{
+    BORG_MAGIC_HIGH, BORG_MAGIC_KNOW, BORG_MAGIC_LOST, BORG_MAGIC_OKAY, BORG_MAGIC_TEST,
+};
+
+const PY_SPELL_LEARNED: i32 = 0x01;
+const PY_SPELL_WORKED: i32 = 0x02;
+const PY_SPELL_FORGOTTEN: i32 = 0x04;
+
+pub(crate) fn spell_book_status(flags: i32, player_level: i32, spell_level: u8) -> u8 {
+    decide(Entry::SpellBookStatus, || {
+        if flags & PY_SPELL_FORGOTTEN != 0 {
+            BORG_MAGIC_LOST
+        } else if player_level < i32::from(spell_level) {
+            BORG_MAGIC_HIGH
+        } else if flags & PY_SPELL_LEARNED == 0 {
+            BORG_MAGIC_OKAY
+        } else if flags & PY_SPELL_WORKED == 0 {
+            BORG_MAGIC_TEST
+        } else {
+            BORG_MAGIC_KNOW
+        }
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn book_spell_status_keeps_forgotten_and_level_precedence() {
+    let known = PY_SPELL_LEARNED | PY_SPELL_WORKED;
+    assert_eq!(spell_book_status(PY_SPELL_FORGOTTEN | known, 9, 10), BORG_MAGIC_LOST);
+    assert_eq!(spell_book_status(known, 9, 10), BORG_MAGIC_HIGH);
+    assert_eq!(spell_book_status(PY_SPELL_WORKED, 10, 10), BORG_MAGIC_OKAY);
+    assert_eq!(spell_book_status(PY_SPELL_LEARNED, 10, 10), BORG_MAGIC_TEST);
+    assert_eq!(spell_book_status(known, 10, 10), BORG_MAGIC_KNOW);
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct PanelOffsets {
     pub x: i32,
