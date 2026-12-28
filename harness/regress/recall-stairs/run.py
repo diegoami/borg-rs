@@ -42,7 +42,7 @@ def main():
     )
     (output / "probe.log").write_text(result.stdout)
     print(result.stdout, end="")
-    return result.returncode != 0 or "finished: 5/5 passed" not in result.stdout
+    return result.returncode != 0 or "finished: 6/6 passed" not in result.stdout
 
 
 if __name__ == "__main__":

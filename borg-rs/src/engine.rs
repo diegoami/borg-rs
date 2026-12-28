@@ -3419,6 +3419,12 @@ pub extern "C" fn borg_rs_test_locate_existing_monster() {
     enter(crate::borg_flow_kill::test_locate_existing_monster);
 }
 
+#[cfg(feature = "test-monster-follow")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_locate_conversion() {
+    enter(crate::borg_flow_kill::test_locate_conversion);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
