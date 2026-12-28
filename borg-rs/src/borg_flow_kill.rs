@@ -45,15 +45,14 @@ use crate::borg_headers::borg_magic_h::{
 use crate::borg_headers::borg_trait_h::{
     BI_AMISSILES, BI_APHASE, BI_CDEPTH, BI_CLASS, BI_CLEVEL, BI_CRSFEAR, BI_CURSP, BI_ESP,
     BI_FOOD, BI_INFRA, BI_ISAFRAID, BI_ISCONFUSED, BI_ISHUNGRY, BI_ISIMAGE, BI_ISWEAK, BI_LIGHT,
-    BI_MAXCLEVEL, BI_RPOIS, BI_SINV, BI_SPEED, BI_SRBLIND, BI_SRCONF, BI_SRDARK, BI_SRKAOS,
-    BI_SRLITE, BI_SRNTHR,
+    BI_MAXCLEVEL, BI_SINV, BI_SPEED,
 };
 use crate::headers::list_mon_race_flags_h::{
     RF_ATTR_CLEAR, RF_ATTR_MULTI, RF_CHAR_CLEAR, RF_COLD_BLOOD, RF_EMPTY_MIND,
     RF_GROUP_AI, RF_INVISIBLE, RF_KILL_WALL, RF_MULTIPLY, RF_NEVER_MOVE, RF_PASS_WALL,
     RF_UNIQUE, RF_WEIRD_MIND,
 };
-use crate::headers::list_mon_spells_h::{RSF_BR_CHAO, RSF_MAX, RSF_NONE};
+use crate::headers::list_mon_spells_h::{RSF_MAX, RSF_NONE};
 use crate::headers::list_mon_timed_h::{MON_TMD_CONF, MON_TMD_FEAR, MON_TMD_STUN};
 use crate::headers::list_terrain_h::{
     FEAT_FLOOR, FEAT_GRANITE, FEAT_MAGMA, FEAT_MORE, FEAT_NONE, FEAT_PERM, FEAT_QUARTZ_K,
@@ -76,7 +75,6 @@ const GOAL_DIGGING: i32 = 10;
 
 /// `CLASS_*` (list-class.h order)
 const CLASS_MAGE: i32 = 1;
-const CLASS_PRIEST: i32 = 3;
 const CLASS_NECROMANCER: i32 = 4;
 
 /// `BORG_GLOW`, `BORG_OKAY` (borg-cave.h grid info bits)
@@ -2277,7 +2275,7 @@ pub fn borg_flow_kill_direct(st: &mut BorgState, twitchy: bool) -> bool {
 /// concerned over (`borg_near_monster_type`). This only works for monsters
 /// we know about. Special consideration is given to Morgoth.
 pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
-    use crate::track_r::monster_pursuit::near;
+    use crate::track_r::monster_pursuit::{near, threat};
 
     let breeder_count = i32::from(st.borg.mon.breeders);
 
@@ -2303,111 +2301,17 @@ pub fn borg_near_monster_type(st: &mut BorgState, dist: i32) {
 
         let r_idx = kill.r_idx;
         let ridx = engine::race(usize::from(r_idx)).ridx;
-        let id = st.borg.id;
         let b = &st.borg;
-        let clevel = b.tr(BI_CLEVEL);
-        let mut scary = false;
-
-        // *** Scan for Scary Guys ***
-        // Done before the distance checks: we are looking for scary guys on
-        // the level, not scary guys near me.
-
-        // run from certain scaries
-        if clevel <= 5 && ridx == id.squint_eyed_rogue {
-            scary = true;
-        }
-
-        // Mage and priest are extra fearful
-        if clevel <= 6
-            && (b.tr(BI_CLASS) == CLASS_MAGE || b.tr(BI_CLASS) == CLASS_PRIEST)
-            && ridx == id.squint_eyed_rogue
-        {
-            scary = true;
-        }
-
-        // run from certain dungeon scaries
-        if clevel <= 5 && (ridx == id.grip || ridx == id.fang || ridx == id.small_kobold) {
-            scary = true;
-        }
-
-        // run from certain scaries
-        if clevel <= 8
-            && (ridx == id.soldier
-                || ridx == id.cutpurse
-                || ridx == id.acolyte
-                || ridx == id.apprentice
-                || ridx == id.kobold
-                || ridx == id.shrieker_mushroom_patch
-                || ridx == id.maggot
-                || ridx == id.filthy_street_urchin
-                || ridx == id.battle_scarred_veteran
-                || ridx == id.mean_looking_mercenary)
-        {
-            scary = true;
-        }
-
-        if clevel <= 15
-            && (ridx == id.bullroarer
-                || ((ridx == id.giant_white_mouse
-                    || ridx == id.white_worm_mass
-                    || ridx == id.green_worm_mass)
-                    && breeder_count >= clevel))
-        {
-            scary = true;
-        }
-
-        if clevel <= 20
-            && (ridx == id.cave_spider
-                || ridx == id.red_naga
-                || ridx == id.giant_red_frog
-                || ridx == id.radiation_eye
-                || (ridx == id.yellow_worm_mass && breeder_count >= clevel))
-        {
-            scary = true;
-        }
-
-        if clevel < 45
-            && (ridx == id.gravity_hound
-                || ridx == id.inertia_hound
-                || prefix_i(engine::race_base_name(usize::from(r_idx)), b"ancient dragon")
-                || ridx == id.beorn
-                || ridx == id.dread)
-        {
-            scary = true;
-        }
-
-        // Nether breath is bad
-        if b.tr(BI_SRNTHR) == 0
-            && (ridx == id.osse // Ossë, Herald of Ulmo
-                || ridx == id.dracolich
-                || ridx == id.dracolisk)
-        {
-            scary = true;
-        }
-
-        // Blindness is really bad
-        if b.tr(BI_SRBLIND) == 0
-            && ((ridx == id.light_hound && b.tr(BI_SRLITE) == 0)
-                || (ridx == id.dark_hound && b.tr(BI_SRDARK) == 0))
-        {
-            scary = true;
-        }
-
-        // Chaos and Confusion are really bad
-        if (b.tr(BI_SRKAOS) == 0 && b.tr(BI_SRCONF) == 0) && rsf_has(r_idx, RSF_BR_CHAO) {
-            scary = true;
-        }
-
-        if b.tr(BI_SRCONF) == 0 && (ridx == id.pukelman || ridx == id.night_mare) {
-            scary = true;
-        }
-
-        // Poison is really Bad (note the RPois not SRPois)
-        if b.tr(BI_RPOIS) == 0 && ridx == id.drolem {
-            scary = true;
-        }
-
-        if scary {
+        // Threats apply across the level, before nearby classification.
+        if threat::scary(
+            ridx,
+            &b.id,
+            b.tr(BI_CLEVEL),
+            breeder_count,
+            |key| b.tr(key as u32),
+            || prefix_i(engine::race_base_name(usize::from(r_idx)), b"ancient dragon"),
+            |flag| rsf_has(r_idx, flag),
+        ) {
             st.borg.mon.scary = true;
         }
 
@@ -3053,6 +2957,38 @@ pub(crate) fn test_near_monster_type(st: &mut BorgState) {
     assert!(st.borg.mon.scary, "scary monsters outside the radius still count");
     assert_eq!(st.borg.near.unique, 0);
     assert!(!st.borg.near.summoner);
+    st.borg.trait_[BI_CLEVEL as usize] = 6;
+    st.borg.mon.scary = false;
+    borg_near_monster_type(st, 7);
+    assert!(!st.borg.mon.scary, "Grip stops counting as scary above level five");
+
+    st.kills.kills[2].r_idx = race_id(b"ancient white dragon".as_slice());
+    for (level, expected) in [(44, true), (45, false)] {
+        st.borg.trait_[BI_CLEVEL as usize] = level;
+        st.borg.mon.scary = false;
+        borg_near_monster_type(st, 7);
+        assert_eq!(st.borg.mon.scary, expected, "ancient dragon at level {level}");
+    }
+
+    use crate::borg_headers::borg_trait_h::{BI_SRCONF, BI_SRKAOS};
+    st.kills.kills[2].r_idx = race_id(b"chaos hound".as_slice());
+    st.borg.trait_[BI_CLEVEL as usize] = 50;
+    for (chaos, confusion, expected) in [(0, 0, true), (1, 0, false), (0, 1, false)] {
+        st.borg.trait_[BI_SRKAOS as usize] = chaos;
+        st.borg.trait_[BI_SRCONF as usize] = confusion;
+        st.borg.mon.scary = false;
+        borg_near_monster_type(st, 7);
+        assert_eq!(st.borg.mon.scary, expected, "chaos hound with resistances {chaos}/{confusion}");
+    }
+
+    st.kills.kills[2].r_idx = race_id(b"white worm mass".as_slice());
+    st.borg.trait_[BI_CLEVEL as usize] = 15;
+    for (breeders, expected) in [(14, false), (15, true)] {
+        st.borg.mon.breeders = breeders;
+        st.borg.mon.scary = false;
+        borg_near_monster_type(st, 7);
+        assert_eq!(st.borg.mon.scary, expected, "white worm mass with {breeders} breeders");
+    }
 }
 
 #[cfg(test)]
