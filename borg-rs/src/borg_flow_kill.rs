@@ -1416,54 +1416,28 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
 
     let attr_free = rf_has(r_idx, RF_ATTR_MULTI) || rf_has(r_idx, RF_ATTR_CLEAR);
 
-    // *** Find a similar object ***
+    use track_r::monster_pursuit::locate::{conversion_match, Appearance, ConversionCandidate};
 
-    // Nothing yet
-    let mut b_i: i32 = -1;
-    let mut b_d: i32 = 999;
-
-    // Scan the objects
-    for i in 1..i32::from(st.takes.nxt) {
-        let take = st.takes.takes[i as usize];
-
-        // Skip "dead" objects
-        if take.kidx == 0 {
-            continue;
-        }
-
-        // Access kind
-        let k_ptr = engine::kind(take.kidx as usize);
-
-        // Verify char
-        if k_ptr.d_char != rr.d_char {
-            continue;
-        }
-
-        // Verify attr (unless clear or multi-hued), unless flavored
-        if !attr_free && k_ptr.flavor.is_null() && k_ptr.d_attr != rr.d_attr {
-            continue;
-        }
-
-        // Calculate distance
-        let d = engine::distance(loc { x: i32::from(take.x), y: i32::from(take.y) }, c);
-
-        // Skip "wrong" objects
-        if d > r {
-            continue;
-        }
-
-        // Track closest one
-        if d > b_d {
-            continue;
-        }
-
-        // Track it
-        b_i = i;
-        b_d = d;
-    }
-
-    // Found one
-    if b_i >= 0 {
+    let target = Appearance { glyph: rr.d_char, attr: rr.d_attr };
+    if let Some(b_i) = conversion_match(
+        i32::from(st.takes.nxt),
+        r,
+        target,
+        attr_free,
+        |slot| {
+            let take = st.takes.takes[slot as usize];
+            if take.kidx == 0 {
+                return None;
+            }
+            let kind = engine::kind(take.kidx as usize);
+            Some(ConversionCandidate {
+                appearance: Appearance { glyph: kind.d_char, attr: kind.d_attr },
+                position: loc { x: i32::from(take.x), y: i32::from(take.y) },
+                flavored: !kind.flavor.is_null(),
+            })
+        },
+        |position| engine::distance(position, c),
+    ) {
         let take = st.takes.takes[b_i as usize];
 
         // Note
@@ -1510,64 +1484,29 @@ pub fn borg_locate_kill(st: &mut BorgState, who: &[u8], mut c: loc, r: i32) -> i
         return b_i;
     }
 
-    // *** Find a similar monster ***
-
-    // Nothing yet
-    let mut b_i: i32 = -1;
-    let mut b_d: i32 = 999;
-
-    // Scan the monsters
-    for i in 1..i32::from(st.kills.nxt) {
-        let kill = st.kills.kills[i as usize];
-
-        // Skip "dead" monsters
-        if kill.r_idx == 0 {
-            continue;
-        }
-
-        // Skip "matching" monsters
-        if u32::from(kill.r_idx) == r_idx {
-            continue;
-        }
-
-        // check the position is the same
-        let m = engine::cave_monster(i32::from(kill.m_idx));
-        if m.grid.x != kill.pos.x || m.grid.y != kill.pos.y {
-            continue;
-        }
-
-        let kr = engine::race(usize::from(kill.r_idx));
-
-        // Verify char
-        if kr.d_char != rr.d_char {
-            continue;
-        }
-
-        // Verify attr (unless clear or multi-hued)
-        if !attr_free && kr.d_attr != rr.d_attr {
-            continue;
-        }
-
-        // Distance away
-        let d = engine::distance(kill.pos, c);
-
-        // Check distance
-        if d > r {
-            continue;
-        }
-
-        // Track closest one
-        if d > b_d {
-            continue;
-        }
-
-        // Track it
-        b_i = i;
-        b_d = d;
-    }
-
-    // Found one
-    if b_i >= 0 {
+    if let Some(b_i) = conversion_match(
+        i32::from(st.kills.nxt),
+        r,
+        target,
+        attr_free,
+        |slot| {
+            let kill = st.kills.kills[slot as usize];
+            if kill.r_idx == 0 || u32::from(kill.r_idx) == r_idx {
+                return None;
+            }
+            let monster = engine::cave_monster(i32::from(kill.m_idx));
+            if monster.grid.x != kill.pos.x || monster.grid.y != kill.pos.y {
+                return None;
+            }
+            let race = engine::race(usize::from(kill.r_idx));
+            Some(ConversionCandidate {
+                appearance: Appearance { glyph: race.d_char, attr: race.d_attr },
+                position: kill.pos,
+                flavored: false,
+            })
+        },
+        |position| engine::distance(position, c),
+    ) {
         let bu = b_i as usize;
         let kill = st.kills.kills[bu];
 
@@ -2954,6 +2893,67 @@ pub(crate) fn test_locate_existing_monster(st: &mut BorgState) {
     assert_eq!(borg_locate_kill(st, name, origin, 0), 2, "fallback accepts distance twenty");
     st.kills.kills[2].pos.x += 1;
     assert_eq!(borg_locate_kill(st, name, origin, 0), -1, "fallback stops at distance twenty");
+}
+
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_locate_conversion(st: &mut BorgState) {
+    use crate::borg_flow_take::BorgTake;
+
+    let origin = loc { x: 18, y: 12 };
+    let kind_id = |name| {
+        (1..usize::from(engine::z_info().k_max))
+            .find(|&index| {
+                !engine::kind(index).name.is_null() && engine::kind_name(index) == name
+            })
+            .expect("fixture object kind") as u32
+    };
+    let copper = kind_id(b"copper".as_slice());
+    let silver = kind_id(b"silver".as_slice());
+    st.kills.nxt = 1;
+    st.kills.kills[1] = BorgKill::BLANK;
+    st.takes.nxt = 4;
+    st.takes.cnt = 3;
+    for (slot, (kidx, x, y)) in [
+        (silver, 18, 12),
+        (copper, 20, 12),
+        (copper, 18, 14),
+    ].into_iter().enumerate() {
+        let slot = slot + 1;
+        st.takes.takes[slot] = BorgTake { kidx, x, y, ..BorgTake::default() };
+        st.cave.grid_mut(i32::from(x), i32::from(y)).take = slot as u8;
+    }
+
+    let coins = b"the creeping copper coins";
+    assert_eq!(borg_locate_kill(st, coins, origin, 1), -1);
+    assert_eq!(st.takes.cnt, 3, "the wrong color and distant objects remain");
+    assert_eq!(borg_locate_kill(st, coins, origin, 2), -1);
+    // The slot is converted before discovering that the engine square has
+    // no monster. The other objects show which candidate won the search.
+    assert_eq!(st.takes.cnt, 2);
+    assert_eq!(st.takes.takes[1].kidx, silver);
+    assert_eq!(st.takes.takes[2].kidx, copper);
+    assert_eq!(st.takes.takes[3].kidx, 0, "the later matching take wins the tie");
+
+    st.takes.nxt = 1;
+    let grip = b"Grip, Farmer Maggot's Dog";
+    let fang = b"Fang, Farmer Maggot's Dog";
+    let fang_id = borg_guess_race_name(st, fang);
+    let native = engine::square_monster(22, 12).expect("native Grip");
+    st.kills.nxt = 2;
+    st.kills.kills[1] = BorgKill {
+        pos: loc { x: 21, y: 12 },
+        r_idx: fang_id as u16,
+        m_idx: native.midx as i16,
+        ..BorgKill::BLANK
+    };
+    assert_eq!(borg_locate_kill(st, grip, origin, 4), -1, "stale native position");
+    assert_eq!(st.kills.kills[1].r_idx, fang_id as u16);
+
+    st.kills.kills[1].pos = native.grid;
+    assert_eq!(borg_locate_kill(st, grip, origin, 3), -1, "outside the conversion radius");
+    assert_eq!(borg_locate_kill(st, grip, origin, 4), 1, "reidentify the matching monster");
+    assert_eq!(engine::race_name(st.kills.kills[1].r_idx as usize), grip);
+    assert!(!st.kills.kills[1].known);
 }
 
 #[cfg(test)]

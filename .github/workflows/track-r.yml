@@ -240,7 +240,7 @@ jobs:
                                "home_swap_candidate", "home_consider_grab", "home_consider_swap",
                                "home_swap_ware", "home_increases_power", "home_preserves_power",
                                *PATCHED_FULL_FOLLOW_COVERAGE, *PATCHED_FULL_NEAR_MONSTER_COVERAGE,
-                               "locate_existing_monster"})
+                               "locate_existing_monster", "locate_conversion_candidate"})
           if suite == "options":
               required.add("inventory_rods")
           missing = required - reached

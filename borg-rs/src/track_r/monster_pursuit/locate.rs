@@ -42,6 +42,50 @@ pub(crate) fn existing_match<World>(
     })
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Appearance {
+    pub glyph: libc::wchar_t,
+    pub attr: u8,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ConversionCandidate {
+    pub appearance: Appearance,
+    pub position: loc,
+    pub flavored: bool,
+}
+
+pub(crate) fn conversion_match(
+    end: i32,
+    radius: i32,
+    target: Appearance,
+    attr_free: bool,
+    mut candidate: impl FnMut(i32) -> Option<ConversionCandidate>,
+    mut distance: impl FnMut(loc) -> i32,
+) -> Option<i32> {
+    decide(Entry::LocateConversionCandidate, || {
+        let mut best = None;
+        let mut best_distance = 999;
+        for slot in 1..end {
+            let Some(candidate) = candidate(slot) else {
+                continue;
+            };
+            if candidate.appearance.glyph != target.glyph
+                || (!attr_free && !candidate.flavored && candidate.appearance.attr != target.attr)
+            {
+                continue;
+            }
+
+            let candidate_distance = distance(candidate.position);
+            if candidate_distance <= radius && candidate_distance <= best_distance {
+                best = Some(slot);
+                best_distance = candidate_distance;
+            }
+        }
+        best
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +171,83 @@ mod tests {
                         evaluate(true),
                         "mask {mask}, radius {radius}, distances {distances:?}"
                     );
+                }
+            }
+        }
+    }
+    // Selection part of both donor conversion searches. The live adapter
+    // provides the different eligibility checks and display observations.
+    fn donor_conversion_match(
+        end: i32,
+        radius: i32,
+        target: Appearance,
+        attr_free: bool,
+        mut candidate: impl FnMut(i32) -> Option<ConversionCandidate>,
+        mut distance: impl FnMut(loc) -> i32,
+    ) -> Option<i32> {
+        let mut best = -1;
+        let mut best_distance = 999;
+        for slot in 1..end {
+            let Some(object) = candidate(slot) else {
+                continue;
+            };
+            if object.appearance.glyph != target.glyph {
+                continue;
+            }
+            if !attr_free {
+                if !object.flavored {
+                    if object.appearance.attr != target.attr {
+                        continue;
+                    }
+                }
+            }
+            let d = distance(object.position);
+            if d > radius {
+                continue;
+            }
+            if d > best_distance {
+                continue;
+            }
+            best = slot;
+            best_distance = d;
+        }
+        (best >= 0).then_some(best)
+    }
+
+    #[test]
+    fn conversion_match_preserves_display_exceptions_and_ordered_distances() {
+        let target = Appearance { glyph: 36, attr: 7 };
+        for mask in 0u16..512 {
+            for attr_free in [false, true] {
+                for distances in [[2, 2, 2], [3, 5, 1], [1000, 999, 999]] {
+                    for radius in [1, 2, 1000] {
+                        let evaluate = |donor| {
+                            let trace = RefCell::new(Vec::new());
+                            let read = |slot: i32| {
+                                trace.borrow_mut().push(("candidate", slot));
+                                let class = (mask >> (3 * (slot - 1))) & 7;
+                                (class != 0).then_some(ConversionCandidate {
+                                    appearance: Appearance {
+                                        glyph: if class & 1 == 0 { 36 } else { 42 },
+                                        attr: if class & 2 == 0 { 7 } else { 3 },
+                                    },
+                                    position: loc { x: slot, y: 0 },
+                                    flavored: class & 4 != 0,
+                                })
+                            };
+                            let distance = |pos: loc| {
+                                trace.borrow_mut().push(("distance", pos.x));
+                                distances[pos.x as usize - 1]
+                            };
+                            let best = if donor {
+                                donor_conversion_match(4, radius, target, attr_free, read, distance)
+                            } else {
+                                conversion_match(4, radius, target, attr_free, read, distance)
+                            };
+                            (best, trace.into_inner())
+                        };
+                        assert_eq!(evaluate(false), evaluate(true), "mask {mask}, radius {radius}, attr_free {attr_free}, distances {distances:?}");
+                    }
                 }
             }
         }

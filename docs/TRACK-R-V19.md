@@ -95,3 +95,8 @@ projectable path, then searches the extended radius if the first pass
 finds no match. Equal distances keep the later slot. The adapter supplies
 the ordered slots, distance and projection queries. The historical full
 suite requires the existing-monster match receipt in aggregate.
+
+Before those passes, the adapter looks for a similar object, then a
+similar monster on its current native grid. Both conversion searches
+use the same display glyph, color exceptions, radius, and tie policy.
+The full suite also requires the conversion candidate receipt.

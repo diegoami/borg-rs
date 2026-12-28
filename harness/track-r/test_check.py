@@ -115,15 +115,31 @@ class LocateMonsterDonorTests(unittest.TestCase):
             block = source.split(start, 1)[1].split(end, 1)[0]
             self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
 
-    def test_existing_monster_receipt_is_required_in_aggregate(self):
-        name = "locate_existing_monster"
-        self.assertIn(name, POST_REFERENCE_ENTRIES)
-        self.assertIn(name, check.OPTIONAL_DUNGEON_COVERAGE)
+    def test_conversion_candidate_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        c = (root / "angband/src/borg/borg-flow-kill.c").read_text()
+        r = (root / "borg-rs/src/track_r/monster_pursuit/locate.rs").read_text()
+        for source, start, end, expected in (
+            (c, '/*** Find a similar object ***/', '/* Found one */',
+             "8af2431e1f377e812deeac92789feb65789cd2cce4dc1269bd21e8fe9bf2c6a1"),
+            (c, '/*** Find a similar monster ***/', '/* Found one */',
+             "fd54cf07c1aaa82efb075adde1152d7c7ee33dd33a6ee3a8aefe60d60d7467b4"),
+            (r, '    fn donor_conversion_match(', '\n    }',
+             "baf239067c1adf8396f2c46e5cfbd54f5b8d709a586d480898943c9ed42a2229"),
+        ):
+            block = source.split(start, 1)[1].split(end, 1)[0]
+            self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
+
+    def test_locate_receipts_are_required_in_aggregate(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/track-r.yml").read_text()
-        self.assertRegex(
-            workflow, r'if suite == "full":\s+required\.update\(\{[^}]*"locate_existing_monster"',
-        )
+        for name in ("locate_existing_monster", "locate_conversion_candidate"):
+            with self.subTest(receipt=name):
+                self.assertIn(name, POST_REFERENCE_ENTRIES)
+                self.assertIn(name, check.OPTIONAL_DUNGEON_COVERAGE)
+                self.assertRegex(
+                    workflow, r'if suite == "full":\s+required\.update\(\{[^}]*"' + name + '"',
+                )
 
 
 class HomeTradeDonorTests(unittest.TestCase):

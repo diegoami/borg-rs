@@ -5,6 +5,8 @@
 #include "game-world.h"
 #include "init.h"
 #include "main-borgh.h"
+#include "mon-make.h"
+#include "mon-util.h"
 #include "player.h"
 #include "player-birth.h"
 #include "player-calcs.h"
@@ -18,6 +20,7 @@ extern void borg_rs_test_recall_caution(void);
 extern void borg_rs_test_monster_follow(void);
 extern void borg_rs_test_near_monster_type(void);
 extern void borg_rs_test_locate_existing_monster(void);
+extern void borg_rs_test_locate_conversion(void);
 static term screen;
 
 int setup_tests(void **state)
@@ -82,6 +85,16 @@ static int locate_existing_monster(void *state)
     ok;
 }
 
+static int locate_conversion(void *state)
+{
+    struct monster_race *grip = lookup_monster("Grip, Farmer Maggot's Dog");
+    require(grip);
+    require(place_new_monster(cave, loc(22, 12), grip, false, false,
+        (struct monster_group_info){0}, ORIGIN_NONE));
+    borg_rs_test_locate_conversion();
+    ok;
+}
+
 int teardown_tests(void *state)
 {
     textui_prefs_free();
@@ -98,5 +111,6 @@ struct test tests[] = {
     { "monster follow", monster_follow },
     { "nearby monsters", nearby_monsters },
     { "locate existing monster", locate_existing_monster },
+    { "locate conversion", locate_conversion },
     { NULL, NULL },
 };
