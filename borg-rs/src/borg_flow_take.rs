@@ -36,7 +36,7 @@ use crate::state::BorgState;
 use crate::track_r::{self, execution::execute_floor_item_flow};
 use crate::track_r::floor_items::{Check, Purpose, StairChoice};
 use crate::track_r::navigation::RouteLeash;
-use crate::track_r::observations::{FloorObjectValue, ObjectGlyph};
+use crate::track_r::observations::{FloorObjectValue, ScreenGlyph};
 use crate::{borg_flow, borg_flow_misc, borg_io, engine};
 
 /// `GOAL_TAKE` (borg-flow.h): the goal of flowing towards an object.
@@ -324,7 +324,7 @@ pub(crate) fn observe_take_move(
     y: i32,
     x: i32,
     d: i32,
-    glyph: ObjectGlyph,
+    glyph: ScreenGlyph,
 ) -> bool {
     /* Scan the objects */
     let mut i: i32 = 1;
@@ -359,7 +359,7 @@ pub(crate) fn observe_take_move(
         let k = engine::kind(take.kidx as usize);
         let image = st.borg.tr(BI_ISIMAGE) != 0;
 
-        let kind_glyph = ObjectGlyph { attr: k.d_attr, ch: k.d_char };
+        let kind_glyph = ScreenGlyph { attr: k.d_attr, ch: k.d_char };
         if !glyph.matches_kind(kind_glyph, !k.flavor.is_null(), image) {
             continue;
         }
@@ -433,7 +433,7 @@ pub(crate) fn test_object_tracking(
     st.borg.trait_[BI_ISIMAGE as usize] = 0;
 
     // The asymmetric color pair also detects swapping the kind and screen glyphs.
-    let potion = ObjectGlyph { ch: b'!'.into(), attr: screen_attr };
+    let potion = ScreenGlyph { ch: b'!'.into(), attr: screen_attr };
     assert_eq!(observe_take_move(st, y, next_x, 1, potion), flavored);
     assert_eq!(st.cave.grid(x, y).take, u8::from(!flavored));
     assert_eq!(st.cave.grid(next_x, y).take, u8::from(flavored));
@@ -442,7 +442,7 @@ pub(crate) fn test_object_tracking(
     assert_eq!(st.borg.goal.type_0, if flavored { 0 } else { GOAL_TAKE });
 
     if !flavored {
-        let wrong_glyph = ObjectGlyph { ch: b'?'.into(), ..potion };
+        let wrong_glyph = ScreenGlyph { ch: b'?'.into(), ..potion };
         assert!(!observe_take_move(st, y, next_x, 1, wrong_glyph));
         st.borg.trait_[BI_ISIMAGE as usize] = 1;
         assert!(observe_take_move(st, y, next_x, 1, wrong_glyph));

@@ -62,6 +62,10 @@ use crate::state::BorgState;
 use crate::track_r::{self, effects::{Effect, OrderedPairs}};
 use crate::track_r::shoot_scoot::Check as ShootScootCheck;
 use crate::track_r::monster_pursuit::{Check, HallCheck, HallState, HallStep};
+use crate::track_r::observations::{
+    can_observe_new_monster, clear_regional_fear_after_new_monster, MonsterAppearance,
+    MonsterMatchPass, ScreenGlyph,
+};
 use crate::track_r::monster_aim::{Check as AimCheck, Source as AimSource};
 use crate::track_r::monster_dig::{
     Check as DigCheck, Direction, DistanceRank, Route,
@@ -890,7 +894,7 @@ fn borg_new_kill(st: &mut BorgState, r_idx: u32, y: i32, x: i32) -> i32 {
     // Remove Regional Fear which may have been induced from a non-LOS
     // monster. We assume this newly created monster is the one which
     // induced our Regional Fear.
-    if borg_timer(st, st.borg.need_see_invis) > 45 {
+    if clear_regional_fear_after_new_monster(borg_timer(st, st.borg.need_see_invis)) {
         let y0 = st.borg.c.y / 11;
         let x0 = st.borg.c.x / 11;
 
@@ -967,13 +971,7 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
     // Guess the race
     let r_idx = borg_guess_race(y, x);
 
-    // Oops
-    if r_idx == 0 {
-        return false;
-    }
-
-    // no new monsters if hallucinations
-    if st.borg.tr(BI_ISIMAGE) != 0 {
+    if !can_observe_new_monster(r_idx, || st.borg.tr(BI_ISIMAGE) != 0) {
         return false;
     }
 
@@ -1000,14 +998,12 @@ pub fn observe_kill_diff(st: &mut BorgState, y: i32, x: i32) -> bool {
 /// Attempt to "track" a "kill" at the given location
 /// (`observe_kill_move`). Assume that the monster moved at most 'd'
 /// grids. If "flag" is true, allow monster "conversion".
-pub fn observe_kill_move(
+pub(crate) fn observe_kill_move(
     st: &mut BorgState,
     y: i32,
     x: i32,
-    mut d: i32,
-    a: u8,
-    c: i32,
-    flag: bool,
+    mut pass: MonsterMatchPass,
+    glyph: ScreenGlyph,
 ) -> bool {
     let mut flicker = false;
 
@@ -1036,15 +1032,7 @@ pub fn observe_kill_move(
         // Access the monster race
         let r = engine::race(usize::from(kill.r_idx));
 
-        // Double the distance for uniques so the borg does not create 2 of
-        // the same unique monster on the level (C bug 24: it stays doubled
-        // for the rest of the scan)
-        if rf_has(kill.r_idx, RF_UNIQUE) {
-            d *= 2;
-        }
-
-        // Verify distance
-        if z > d {
+        if !pass.within_radius(z, rf_has(kill.r_idx, RF_UNIQUE)) {
             continue;
         }
 
@@ -1053,32 +1041,22 @@ pub fn observe_kill_move(
             continue;
         }
 
-        // Verify "reasonable" motion, if allowed
-        if !flag && z > i32::from(kill.moves) / 10 + 1 {
+        if !pass.motion_matches(z, kill.moves) {
             continue;
         }
 
-        // Verify matching char so long as not hallucinating
-        if st.borg.tr(BI_ISIMAGE) == 0 && c != r.d_char {
+        let appearance = pass.appearance(
+            glyph,
+            ScreenGlyph { attr: r.d_attr, ch: r.d_char },
+            kill.known,
+            || st.borg.tr(BI_ISIMAGE) != 0,
+            || rf_has(kill.r_idx, RF_ATTR_MULTI),
+            || rf_has(kill.r_idx, RF_ATTR_CLEAR),
+        );
+        if appearance == MonsterAppearance::Reject {
             continue;
         }
-
-        // Verify matching attr so long as not hallucinating
-        if (a != r.d_attr || st.borg.tr(BI_ISIMAGE) != 0)
-            // Require matching attr (for normal monsters)
-            && !rf_has(kill.r_idx, RF_ATTR_MULTI)
-            && !rf_has(kill.r_idx, RF_ATTR_CLEAR)
-        {
-            // Require flag
-            if !flag {
-                continue;
-            }
-
-            // Never flicker known monsters
-            if kill.known {
-                continue;
-            }
-
+        if appearance == MonsterAppearance::Reidentify {
             // Find a multi-hued monster
             let r_idx = borg_guess_race(y, x);
 
@@ -2893,6 +2871,71 @@ pub(crate) fn test_locate_existing_monster(st: &mut BorgState) {
     assert_eq!(borg_locate_kill(st, name, origin, 0), 2, "fallback accepts distance twenty");
     st.kills.kills[2].pos.x += 1;
     assert_eq!(borg_locate_kill(st, name, origin, 0), -1, "fallback stops at distance twenty");
+}
+
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_monster_tracking(st: &mut BorgState) {
+    let (x, y) = (26, 12);
+    let native = engine::square_monster(x, y).expect("native monster");
+    let race_id = native.ridx.expect("native monster race");
+    let race = engine::race(race_id as usize);
+    let glyph = ScreenGlyph {
+        attr: race.d_attr,
+        ch: race.d_char,
+    };
+    let mut created = st.borg.time.now;
+    st.kills.nxt = 1;
+    st.kills.cnt = 0;
+    st.kills.kills[1] = BorgKill::BLANK;
+    st.borg.trait_[BI_ISIMAGE as usize] = 1;
+    assert!(!observe_kill_diff(st, y, x));
+    assert_eq!(st.kills.nxt, 1);
+
+    st.borg.trait_[BI_ISIMAGE as usize] = 0;
+    assert!(observe_kill_diff(st, y, x));
+    let kill = &mut st.kills.kills[1];
+    assert_eq!(i32::from(kill.m_idx), native.midx);
+    assert_eq!(u32::from(kill.r_idx), race_id);
+    assert_eq!(kill.when, created);
+    assert_eq!(st.cave.grid(x, y).kill, 1);
+
+    let old_x = x - 1;
+    kill.pos.x = old_x;
+    kill.seen = false;
+    st.cave.grid_mut(x, y).kill = 0;
+    st.cave.grid_mut(old_x, y).kill = 1;
+    created += 1;
+    st.borg.time.now = created;
+    let pass = MonsterMatchPass::new(1, false);
+    assert!(!observe_kill_move(
+        st,
+        y,
+        x,
+        pass,
+        ScreenGlyph {
+            ch: glyph.ch + 1,
+            ..glyph
+        }
+    ));
+    assert!(!observe_kill_move(
+        st,
+        y,
+        x,
+        pass,
+        ScreenGlyph {
+            attr: glyph.attr ^ 1,
+            ..glyph
+        }
+    ));
+    assert_eq!(st.cave.grid(old_x, y).kill, 1);
+    assert!(observe_kill_move(st, y, x, pass, glyph));
+    let kill = st.kills.kills[1];
+    assert_eq!(kill.pos, loc { x, y });
+    assert_eq!(kill.ox, old_x as u8);
+    assert_eq!(kill.when, created);
+    assert!(kill.seen);
+    assert_eq!(st.cave.grid(old_x, y).kill, 0);
+    assert_eq!(st.cave.grid(x, y).kill, 1);
 }
 
 #[cfg(feature = "test-monster-follow")]
