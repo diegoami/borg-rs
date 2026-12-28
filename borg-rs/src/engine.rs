@@ -3425,6 +3425,12 @@ pub extern "C" fn borg_rs_test_locate_conversion() {
     enter(crate::borg_flow_kill::test_locate_conversion);
 }
 
+#[cfg(feature = "test-monster-follow")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_object_tracking(kidx: u32, flavored: bool, screen_attr: u8) {
+    enter(|st| crate::borg_flow_take::test_object_tracking(st, kidx, flavored, screen_attr));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

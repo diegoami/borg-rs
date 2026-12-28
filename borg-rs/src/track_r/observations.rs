@@ -1,6 +1,5 @@
 //! Engine observations consumed by a Borg world update.
 
-use crate::engine::{FloorObject, ObjectKind};
 use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::headers::list_tvals_h::TV_GOLD;
 
@@ -141,27 +140,54 @@ impl ObjectGlyph {
 pub(crate) struct FloorObjectValue(i32);
 
 impl FloorObjectValue {
-    pub(crate) fn estimate(kind: &ObjectKind) -> Self {
-        Self(if !kind.aware {
+    pub(crate) fn estimate(aware: bool, tval: i32, cost: i32) -> Self {
+        Self(if !aware {
             1
-        } else if kind.tval == TV_GOLD as i32 {
+        } else if tval == TV_GOLD as i32 {
             30
         } else {
-            kind.cost
+            cost
         })
     }
 
-    pub(crate) fn observed(self, object: FloorObject<'_>) -> i32 {
-        let (to_a, to_h, to_d) = object.to_ahd();
-        let known_bad = object.fully_known() && (to_a < 0 || to_d < 0 || to_h < 0);
-        // The donor also reads the inscription when the bonuses already rule out the item.
-        let ignored = object.note().is_some_and(|note| note.starts_with(b"borg ignore"));
-        if known_bad || ignored {
+    pub(crate) fn observed(
+        self,
+        fully_known: bool,
+        (to_a, to_h, to_d): (i16, i16, i16),
+        inscription: Option<&[u8]>,
+    ) -> i32 {
+        let ignored = inscription.is_some_and(|note| note.starts_with(b"borg ignore"));
+        if (fully_known && (to_a < 0 || to_d < 0 || to_h < 0)) || ignored {
             -10
         } else {
             self.0
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_value_estimates_distinguish_awareness_and_gold() {
+    let gold = TV_GOLD as i32;
+    let potion = crate::headers::list_tvals_h::TV_POTION as i32;
+    let unchanged = |value: FloorObjectValue| value.observed(true, (0, 0, 0), None);
+    assert_eq!(unchanged(FloorObjectValue::estimate(false, gold, 47)), 1);
+    assert_eq!(unchanged(FloorObjectValue::estimate(false, potion, 47)), 1);
+    assert_eq!(unchanged(FloorObjectValue::estimate(true, gold, 47)), 30);
+    assert_eq!(unchanged(FloorObjectValue::estimate(true, potion, 47)), 47);
+}
+
+#[cfg(test)]
+#[test]
+fn floor_item_value_uses_each_known_penalty_and_the_ignore_inscription() {
+    let value = || FloorObjectValue::estimate(true, TV_GOLD as i32, 47);
+    for bonuses in [(-1, 0, 0), (0, -1, 0), (0, 0, -1)] {
+        assert_eq!(value().observed(true, bonuses, None), -10);
+        assert_eq!(value().observed(false, bonuses, None), 30);
+    }
+    assert_eq!(value().observed(false, (0, 1, 2), Some(b"borg ignore")), -10);
+    assert_eq!(value().observed(false, (0, 1, 2), Some(b"borg ignore this")), -10);
+    assert_eq!(value().observed(true, (0, 1, 2), Some(b"keep borg ignore")), 30);
 }
 
 #[cfg(test)]

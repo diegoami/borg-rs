@@ -100,3 +100,11 @@ Before those passes, the adapter looks for a similar object, then a
 similar monster on its current native grid. Both conversion searches
 use the same display glyph, color exceptions, radius, and tie policy.
 The full suite also requires the conversion candidate receipt.
+
+`observations.rs` computes the initial floor-item value and matches
+tracked item glyphs. The Rust adapter looks up the floor object once
+within creation, after allocating the take slot. The donor obtains the
+handle before allocation, and eviction edits only Borg memory. Rust
+requires the handle to exist at the lookup, corresponding to the
+donor's unconditional dereference. The native fixture checks potion
+color, flavor, hallucination and the resulting grid and goal updates.

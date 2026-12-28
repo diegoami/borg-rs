@@ -14,6 +14,7 @@ temporary trial mutations, and committed game changes.
 | --- | --- |
 | `borg_update::borg_update` panel and cave passes | Observe cave and panel extents and offsets in donor order. Match screen entries by the original exact, nearby and relaxed passes. Each pass consumes the original scan order. |
 | `borg_update::update_map_grid` | Distinguish a remembered feature from a new observation and restore view and light when a wall opens or closes. Preserve that the vanilla build samples the old wall after applying feature knowledge. Keep mimic projections in the original scan without changing object or monster reads. |
+| `borg_flow_take::borg_new_take`, `observe_take_move` | Observe item awareness, gold and cost, known bonuses and inscriptions for new records. Match a tracked kind's display glyph using the flavor and hallucination exceptions before updating the take. |
 | `borg_update::expire_kills`, `expire_takes` | Distinguish missing, stale and otherwise retained tracks using the same visible knowledge and ages. Keep object and monster scans in slot order. |
 | `borg_update::borg_handle_self`, message passes and location fallback | Interpret detection report categories and queued message kinds. Preserve the original stage order, location and radius probes, and message-consumption flags. |
 | `borg_update::new_level`, position observations | Distinguish a town departure, another depth change, and remaining on the same floor. Read corridor and rune-sea tiles in the donor order, including conditional visibility. |
