@@ -25,6 +25,7 @@ extern void borg_rs_test_monster_follow(void);
 extern void borg_rs_test_near_monster_type(void);
 extern void borg_rs_test_locate_existing_monster(void);
 extern void borg_rs_test_locate_conversion(void);
+extern void borg_rs_test_monster_tracking(void);
 extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t screen_attr);
 static term screen;
 
@@ -100,6 +101,16 @@ static int locate_conversion(void *state)
     ok;
 }
 
+static int monster_tracking(void *state)
+{
+    struct monster_race *kobold = lookup_monster("kobold");
+    require(kobold);
+    require(place_new_monster(cave, loc(26, 12), kobold, false, false,
+        (struct monster_group_info){0}, ORIGIN_NONE));
+    borg_rs_test_monster_tracking();
+    ok;
+}
+
 static int object_tracking(void *state)
 {
     struct object_kind *potion = lookup_kind(TV_POTION, lookup_sval(TV_POTION, "Healing"));
@@ -134,5 +145,6 @@ struct test tests[] = {
     { "locate existing monster", locate_existing_monster },
     { "locate conversion", locate_conversion },
     { "floor item tracking", object_tracking },
+    { "monster tracking", monster_tracking },
     { NULL, NULL },
 };

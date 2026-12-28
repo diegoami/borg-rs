@@ -78,10 +78,7 @@ mod tests {
 
 #[derive(Clone, Copy)]
 pub(crate) enum ScreenMatch {
-    KnownMonster {
-        radius: i32,
-        allow_form_change: bool,
-    },
+    KnownMonster(MonsterMatchPass),
     KnownObject,
     NewObject,
     NewMonster,
@@ -89,43 +86,189 @@ pub(crate) enum ScreenMatch {
 
 impl ScreenMatch {
     pub(crate) fn is_monster(self) -> bool {
-        matches!(self, Self::KnownMonster { .. } | Self::NewMonster)
+        matches!(self, Self::KnownMonster(_) | Self::NewMonster)
     }
 }
 
 pub(crate) const SCREEN_MATCH_ORDER: [ScreenMatch; 8] = [
-    ScreenMatch::KnownMonster {
-        radius: 0,
-        allow_form_change: false,
-    },
+    ScreenMatch::KnownMonster(MonsterMatchPass::new(0, false)),
     ScreenMatch::KnownObject,
-    ScreenMatch::KnownMonster {
-        radius: 1,
-        allow_form_change: false,
-    },
-    ScreenMatch::KnownMonster {
-        radius: 2,
-        allow_form_change: false,
-    },
-    ScreenMatch::KnownMonster {
-        radius: 3,
-        allow_form_change: false,
-    },
-    ScreenMatch::KnownMonster {
-        radius: 7,
-        allow_form_change: true,
-    },
+    ScreenMatch::KnownMonster(MonsterMatchPass::new(1, false)),
+    ScreenMatch::KnownMonster(MonsterMatchPass::new(2, false)),
+    ScreenMatch::KnownMonster(MonsterMatchPass::new(3, false)),
+    ScreenMatch::KnownMonster(MonsterMatchPass::new(7, true)),
     ScreenMatch::NewObject,
     ScreenMatch::NewMonster,
 ];
 
 #[derive(Clone, Copy)]
-pub(crate) struct ObjectGlyph {
+pub(crate) struct MonsterMatchPass {
+    radius: i32,
+    allow_form_change: bool,
+}
+
+impl MonsterMatchPass {
+    pub(crate) const fn new(radius: i32, allow_form_change: bool) -> Self {
+        Self {
+            radius,
+            allow_form_change,
+        }
+    }
+
+    pub(crate) fn within_radius(&mut self, distance: i32, unique: bool) -> bool {
+        // A unique expands the radius for this candidate and subsequent slots.
+        if unique {
+            self.radius *= 2;
+        }
+        distance <= self.radius
+    }
+
+    pub(crate) fn motion_matches(self, distance: i32, moves: u8) -> bool {
+        self.allow_form_change || distance <= i32::from(moves) / 10 + 1
+    }
+
+    pub(crate) fn appearance(
+        self,
+        observed: ScreenGlyph,
+        race: ScreenGlyph,
+        known: bool,
+        mut hallucinating: impl FnMut() -> bool,
+        multicolor: impl FnOnce() -> bool,
+        clear: impl FnOnce() -> bool,
+    ) -> MonsterAppearance {
+        if !hallucinating() && observed.ch != race.ch {
+            return MonsterAppearance::Reject;
+        }
+        if (observed.attr != race.attr || hallucinating()) && !multicolor() && !clear() {
+            if self.allow_form_change && !known {
+                MonsterAppearance::Reidentify
+            } else {
+                MonsterAppearance::Reject
+            }
+        } else {
+            MonsterAppearance::Match
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MonsterAppearance {
+    Reject,
+    Match,
+    Reidentify,
+}
+
+pub(crate) fn can_observe_new_monster(race: u32, hallucinating: impl FnOnce() -> bool) -> bool {
+    race != 0 && !hallucinating()
+}
+
+pub(crate) fn clear_regional_fear_after_new_monster(turns_since_need_see_invis: i32) -> bool {
+    turns_since_need_see_invis > 45
+}
+
+#[cfg(test)]
+#[test]
+fn monster_match_pass_keeps_the_expanded_radius_and_motion_boundary() {
+    let mut pass = MonsterMatchPass::new(2, false);
+    assert!(!pass.within_radius(5, true));
+    assert!(pass.within_radius(4, false));
+    assert!(!pass.within_radius(5, false));
+    assert!(pass.within_radius(8, true));
+    assert!(pass.motion_matches(3, 29));
+    assert!(!pass.motion_matches(4, 29));
+    assert!(MonsterMatchPass::new(7, true).motion_matches(7, 0));
+}
+
+#[cfg(test)]
+#[test]
+fn monster_appearance_keeps_the_donor_query_order() {
+    use std::cell::RefCell;
+
+    let race = ScreenGlyph {
+        attr: 3,
+        ch: b'o'.into(),
+    };
+    let other_color = ScreenGlyph { attr: 4, ..race };
+    let other_char = ScreenGlyph {
+        ch: b'D'.into(),
+        ..race
+    };
+    let strict = MonsterMatchPass::new(3, false);
+    let relaxed = MonsterMatchPass::new(7, true);
+    let reads = RefCell::new(Vec::new());
+    let observe = |pass: MonsterMatchPass, glyph, known, image, multi, clear| {
+        reads.borrow_mut().clear();
+        let result = pass.appearance(
+            glyph,
+            race,
+            known,
+            || {
+                reads.borrow_mut().push("image");
+                image
+            },
+            || {
+                reads.borrow_mut().push("multi");
+                multi
+            },
+            || {
+                reads.borrow_mut().push("clear");
+                clear
+            },
+        );
+        (result, reads.borrow().clone())
+    };
+    use MonsterAppearance::*;
+    assert_eq!(
+        observe(strict, other_char, false, false, false, false),
+        (Reject, vec!["image"])
+    );
+    assert_eq!(
+        observe(strict, race, false, false, false, false),
+        (Match, vec!["image", "image"])
+    );
+    assert_eq!(
+        observe(strict, other_color, false, false, true, false),
+        (Match, vec!["image", "multi"])
+    );
+    assert_eq!(
+        observe(strict, other_color, false, false, false, true),
+        (Match, vec!["image", "multi", "clear"])
+    );
+    assert_eq!(
+        observe(strict, other_color, false, false, false, false),
+        (Reject, vec!["image", "multi", "clear"])
+    );
+    assert_eq!(
+        observe(relaxed, other_color, true, false, false, false),
+        (Reject, vec!["image", "multi", "clear"])
+    );
+    assert_eq!(
+        observe(relaxed, other_color, false, false, false, false),
+        (Reidentify, vec!["image", "multi", "clear"])
+    );
+    assert_eq!(
+        observe(relaxed, other_char, false, true, false, false),
+        (Reidentify, vec!["image", "image", "multi", "clear"])
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn new_monster_observations_keep_the_hallucination_and_fear_boundaries() {
+    assert!(!can_observe_new_monster(0, || panic!("hallucination read")));
+    assert!(!can_observe_new_monster(1, || true));
+    assert!(can_observe_new_monster(1, || false));
+    assert!(!clear_regional_fear_after_new_monster(45));
+    assert!(clear_regional_fear_after_new_monster(46));
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ScreenGlyph {
     pub attr: u8,
     pub ch: wchar_t,
 }
 
-impl ObjectGlyph {
+impl ScreenGlyph {
     pub(crate) fn matches_kind(self, kind: Self, flavored: bool, hallucinating: bool) -> bool {
         // Only an unflavored potion with a non-default color needs an attribute match.
         hallucinating
@@ -193,17 +336,17 @@ fn floor_item_value_uses_each_known_penalty_and_the_ignore_inscription() {
 #[cfg(test)]
 #[test]
 fn floor_item_glyph_checks_preserve_the_potion_exceptions() {
-    let kind = ObjectGlyph { ch: b'!' as wchar_t, attr: 3 };
-    let potion = ObjectGlyph { attr: 7, ..kind };
-    let other = ObjectGlyph { ch: b'?' as wchar_t, attr: 7 };
+    let kind = ScreenGlyph { ch: b'!' as wchar_t, attr: 3 };
+    let potion = ScreenGlyph { attr: 7, ..kind };
+    let other = ScreenGlyph { ch: b'?' as wchar_t, attr: 7 };
     assert!(!potion.matches_kind(kind, false, false));
     assert!(other.matches_kind(kind, false, true));
 
-    let default_potion = ObjectGlyph { attr: 11, ..kind };
+    let default_potion = ScreenGlyph { attr: 11, ..kind };
     assert!(potion.matches_kind(default_potion, false, false));
     assert!(!other.matches_kind(default_potion, false, false));
     assert!(potion.matches_kind(kind, true, false));
-    assert!(other.matches_kind(ObjectGlyph { attr: 3, ..other }, false, false));
+    assert!(other.matches_kind(ScreenGlyph { attr: 3, ..other }, false, false));
 }
 
 const MEMORY_AGE_LIMIT: i32 = 2000;
