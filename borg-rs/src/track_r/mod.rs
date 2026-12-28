@@ -568,6 +568,10 @@ enum Entry {
     NearMonsterThreat,
     LocateExistingMonster,
     LocateConversionCandidate,
+    TrackedMonsterAppearance,
+    NewMonsterFear,
+    TrackedFloorItemGlyph,
+    NewFloorItemValue,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -979,6 +983,10 @@ const ENTRIES: &[Entry] = &[
     Entry::NearMonsterThreat,
     Entry::LocateExistingMonster,
     Entry::LocateConversionCandidate,
+    Entry::TrackedMonsterAppearance,
+    Entry::NewMonsterFear,
+    Entry::TrackedFloorItemGlyph,
+    Entry::NewFloorItemValue,
 ];
 
 impl Entry {
@@ -1392,6 +1400,10 @@ impl Entry {
             Self::NearMonsterThreat => "near_monster_threat",
             Self::LocateExistingMonster => "locate_existing_monster",
             Self::LocateConversionCandidate => "locate_conversion_candidate",
+            Self::TrackedMonsterAppearance => "tracked_monster_appearance",
+            Self::NewMonsterFear => "new_monster_fear",
+            Self::TrackedFloorItemGlyph => "tracked_floor_item_glyph",
+            Self::NewFloorItemValue => "new_floor_item_value",
         }
     }
 }

@@ -2939,6 +2939,46 @@ pub(crate) fn test_monster_tracking(st: &mut BorgState) {
 }
 
 #[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_kill_eviction(st: &mut BorgState) {
+    let (x, y) = (27, 12);
+    let native = engine::square_monster(x, y).expect("native kobold");
+    let race_id = native.ridx.expect("native monster race");
+    st.kills.nxt = 255;
+    st.kills.cnt = st.kills.nxt - 1;
+    for slot in 1..st.kills.nxt {
+        let pos = loc {
+            x: i32::from(2 + slot % 20),
+            y: i32::from(2 + slot / 20),
+        };
+        st.kills.kills[slot as usize] = BorgKill {
+            r_idx: race_id as u16,
+            pos,
+            ..BorgKill::BLANK
+        };
+        st.cave.grid_mut(pos.x, pos.y).kill = slot as u8;
+    }
+
+    let saved_rng = engine::rand_state();
+    let seed = 655;
+    engine::set_rand_state(true, seed);
+    let victim = engine::randint0((st.kills.nxt - 1) as u32) + 1;
+    let after_one_draw = engine::rand_state();
+    engine::set_rand_state(true, seed);
+    let old = st.kills.kills[victim as usize].pos;
+
+    assert!(observe_kill_diff(st, y, x));
+    assert_eq!(engine::rand_state(), after_one_draw);
+    assert_eq!(st.kills.cnt, 254);
+    assert_eq!(st.cave.grid(old.x, old.y).kill, 0);
+    assert_eq!(st.cave.grid(x, y).kill, victim as u8);
+    assert_eq!(
+        i32::from(st.kills.kills[victim as usize].m_idx),
+        native.midx
+    );
+    engine::set_rand_state(saved_rng.0, saved_rng.1);
+}
+
+#[cfg(feature = "test-monster-follow")]
 pub(crate) fn test_locate_conversion(st: &mut BorgState) {
     use crate::borg_flow_take::BorgTake;
 

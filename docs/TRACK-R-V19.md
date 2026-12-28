@@ -108,3 +108,14 @@ handle before allocation, and eviction edits only Borg memory. Rust
 requires the handle to exist at the lookup, corresponding to the
 donor's unconditional dereference. The native fixture checks potion
 color, flavor, hallucination and the resulting grid and goal updates.
+
+The historical patched full suite requires four world-observation
+receipts in aggregate. The monster receipts count candidates that reach
+the appearance check and new records that reach the regional-fear
+check. The floor-item receipts count candidates that reach the glyph
+check and new records whose value is assessed. Individual runs can
+finish before reaching these paths.
+The native fixture fills both tracking tables and checks the selected
+eviction slot, the original and new grid links, and the RNG state after
+one draw per replacement. It also checks the value read from an
+inscribed floor object.
