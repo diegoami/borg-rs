@@ -453,6 +453,51 @@ pub(crate) fn test_object_tracking(
     }
 }
 
+#[cfg(feature = "test-monster-follow")]
+pub(crate) fn test_take_eviction(st: &mut BorgState) {
+    let (x, y) = (25, 12);
+    let kind = engine::top_floor_object(&st.access, x, y)
+        .expect("native potion")
+        .kind();
+    st.takes.nxt = MAX_TAKES as i16;
+    st.takes.cnt = st.takes.nxt - 1;
+    for slot in 1..st.takes.nxt {
+        let (old_x, old_y) = (2 + slot % 20, 2 + slot / 20);
+        st.takes.takes[slot as usize] = BorgTake {
+            kidx: kind.kidx,
+            x: old_x as u8,
+            y: old_y as u8,
+            ..BorgTake::default()
+        };
+        st.cave.grid_mut(i32::from(old_x), i32::from(old_y)).take = slot as u8;
+    }
+
+    let saved_rng = engine::rand_state();
+    let seed = 655;
+    engine::set_rand_state(true, seed);
+    let victim = engine::randint0((st.takes.nxt - 1) as u32) + 1;
+    let after_one_draw = engine::rand_state();
+    engine::set_rand_state(true, seed);
+    let previous = st.takes.takes[victim as usize];
+
+    assert!(observe_take_diff(st, y, x));
+    assert_eq!(engine::rand_state(), after_one_draw);
+    assert_eq!(st.takes.cnt, MAX_TAKES as i16 - 1);
+    assert_eq!(
+        st.cave
+            .grid(i32::from(previous.x), i32::from(previous.y))
+            .take,
+        0
+    );
+    assert_eq!(st.cave.grid(x, y).take, victim as u8);
+    let take = st.takes.takes[victim as usize];
+    assert_eq!(
+        (take.kidx, take.x, take.y, take.value),
+        (kind.kidx, x as u8, y as u8, -10)
+    );
+    engine::set_rand_state(saved_rng.0, saved_rng.1);
+}
+
 /// The up-stair scan shared by the object and vein flows. Upstream picks the
 /// farthest stair and the patched Borg picks the nearest. Ties keep the first.
 /// `(-1, -1)` when there is none.

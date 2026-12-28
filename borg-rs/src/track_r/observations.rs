@@ -1,5 +1,6 @@
 //! Engine observations consumed by a Borg world update.
 
+use super::{decide, Entry};
 use crate::headers::__stddef_wchar_t_h::wchar_t;
 use crate::headers::list_tvals_h::TV_GOLD;
 
@@ -136,18 +137,20 @@ impl MonsterMatchPass {
         multicolor: impl FnOnce() -> bool,
         clear: impl FnOnce() -> bool,
     ) -> MonsterAppearance {
-        if !hallucinating() && observed.ch != race.ch {
-            return MonsterAppearance::Reject;
-        }
-        if (observed.attr != race.attr || hallucinating()) && !multicolor() && !clear() {
-            if self.allow_form_change && !known {
-                MonsterAppearance::Reidentify
-            } else {
-                MonsterAppearance::Reject
+        decide(Entry::TrackedMonsterAppearance, || {
+            if !hallucinating() && observed.ch != race.ch {
+                return MonsterAppearance::Reject;
             }
-        } else {
-            MonsterAppearance::Match
-        }
+            if (observed.attr != race.attr || hallucinating()) && !multicolor() && !clear() {
+                if self.allow_form_change && !known {
+                    MonsterAppearance::Reidentify
+                } else {
+                    MonsterAppearance::Reject
+                }
+            } else {
+                MonsterAppearance::Match
+            }
+        })
     }
 }
 
@@ -163,7 +166,7 @@ pub(crate) fn can_observe_new_monster(race: u32, hallucinating: impl FnOnce() ->
 }
 
 pub(crate) fn clear_regional_fear_after_new_monster(turns_since_need_see_invis: i32) -> bool {
-    turns_since_need_see_invis > 45
+    decide(Entry::NewMonsterFear, || turns_since_need_see_invis > 45)
 }
 
 #[cfg(test)]
@@ -270,13 +273,15 @@ pub(crate) struct ScreenGlyph {
 
 impl ScreenGlyph {
     pub(crate) fn matches_kind(self, kind: Self, flavored: bool, hallucinating: bool) -> bool {
-        // Only an unflavored potion with a non-default color needs an attribute match.
-        hallucinating
-            || (self.ch == kind.ch
-                && (self.attr == kind.attr
-                    || kind.attr == 11
-                    || kind.ch != b'!' as wchar_t
-                    || flavored))
+        decide(Entry::TrackedFloorItemGlyph, || {
+            // Only an unflavored potion with a non-default color needs an attribute match.
+            hallucinating
+                || (self.ch == kind.ch
+                    && (self.attr == kind.attr
+                        || kind.attr == 11
+                        || kind.ch != b'!' as wchar_t
+                        || flavored))
+        })
     }
 }
 
@@ -299,12 +304,14 @@ impl FloorObjectValue {
         (to_a, to_h, to_d): (i16, i16, i16),
         inscription: Option<&[u8]>,
     ) -> i32 {
-        let ignored = inscription.is_some_and(|note| note.starts_with(b"borg ignore"));
-        if (fully_known && (to_a < 0 || to_d < 0 || to_h < 0)) || ignored {
-            -10
-        } else {
-            self.0
-        }
+        decide(Entry::NewFloorItemValue, || {
+            let ignored = inscription.is_some_and(|note| note.starts_with(b"borg ignore"));
+            if (fully_known && (to_a < 0 || to_d < 0 || to_h < 0)) || ignored {
+                -10
+            } else {
+                self.0
+            }
+        })
     }
 }
 

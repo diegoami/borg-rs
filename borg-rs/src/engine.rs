@@ -3437,6 +3437,15 @@ pub extern "C" fn borg_rs_test_object_tracking(kidx: u32, flavored: bool, screen
     enter(|st| crate::borg_flow_take::test_object_tracking(st, kidx, flavored, screen_attr));
 }
 
+#[cfg(feature = "test-monster-follow")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_tracking_evictions() {
+    enter(|st| {
+        crate::borg_flow_take::test_take_eviction(st);
+        crate::borg_flow_kill::test_kill_eviction(st);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

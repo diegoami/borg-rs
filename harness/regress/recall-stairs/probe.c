@@ -7,10 +7,13 @@
 #include "main-borgh.h"
 #include "mon-make.h"
 #include "mon-util.h"
+#include "obj-make.h"
+#include "obj-pile.h"
 #include "obj-tval.h"
 #include "obj-util.h"
 #include "object.h"
 #include "z-color.h"
+#include "z-quark.h"
 #include "player.h"
 #include "player-birth.h"
 #include "player-calcs.h"
@@ -27,6 +30,7 @@ extern void borg_rs_test_locate_existing_monster(void);
 extern void borg_rs_test_locate_conversion(void);
 extern void borg_rs_test_monster_tracking(void);
 extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t screen_attr);
+extern void borg_rs_test_tracking_evictions(void);
 static term screen;
 
 int setup_tests(void **state)
@@ -127,6 +131,25 @@ static int object_tracking(void *state)
     ok;
 }
 
+static int tracking_evictions(void *state)
+{
+    struct object_kind *potion = lookup_kind(TV_POTION, lookup_sval(TV_POTION, "Healing"));
+    require(potion);
+    struct object *item = object_new();
+    object_prep(item, potion, 5, AVERAGE);
+    item->note = quark_add("borg ignore fixture");
+    bool note = true;
+    require(floor_carry(cave, loc(25, 12), item, &note));
+
+    struct monster_race *kobold = lookup_monster("kobold");
+    require(kobold);
+    require(place_new_monster(cave, loc(27, 12), kobold, false, false,
+        (struct monster_group_info){0}, ORIGIN_NONE));
+
+    borg_rs_test_tracking_evictions();
+    ok;
+}
+
 int teardown_tests(void *state)
 {
     textui_prefs_free();
@@ -146,5 +169,6 @@ struct test tests[] = {
     { "locate conversion", locate_conversion },
     { "floor item tracking", object_tracking },
     { "monster tracking", monster_tracking },
+    { "tracking evictions", tracking_evictions },
     { NULL, NULL },
 };

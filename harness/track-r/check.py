@@ -108,6 +108,7 @@ ENTRIES = (
     "follow_kill_destination", "follow_kill_relocation",
     "near_monster_distance", "near_monster_unique", "near_monster_summoner", "near_monster_threat",
     "locate_existing_monster", "locate_conversion_candidate",
+    "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -134,6 +135,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "follow_kill_destination", "follow_kill_relocation",
     "near_monster_distance", "near_monster_unique", "near_monster_summoner", "near_monster_threat",
     "locate_existing_monster", "locate_conversion_candidate",
+    "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -188,6 +190,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     *PATCHED_FULL_NEAR_MONSTER_COVERAGE,
     # Some captured routes never match a message to an existing monster.
     "locate_existing_monster", "locate_conversion_candidate",
+    "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
