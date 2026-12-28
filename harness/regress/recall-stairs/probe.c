@@ -17,6 +17,7 @@ extern void borg_rs_test_recall_stair_flow(void);
 extern void borg_rs_test_recall_caution(void);
 extern void borg_rs_test_monster_follow(void);
 extern void borg_rs_test_near_monster_type(void);
+extern void borg_rs_test_locate_existing_monster(void);
 static term screen;
 
 int setup_tests(void **state)
@@ -75,6 +76,12 @@ static int nearby_monsters(void *state)
     ok;
 }
 
+static int locate_existing_monster(void *state)
+{
+    borg_rs_test_locate_existing_monster();
+    ok;
+}
+
 int teardown_tests(void *state)
 {
     textui_prefs_free();
@@ -90,5 +97,6 @@ struct test tests[] = {
     { "caution", recall_caution },
     { "monster follow", monster_follow },
     { "nearby monsters", nearby_monsters },
+    { "locate existing monster", locate_existing_monster },
     { NULL, NULL },
 };

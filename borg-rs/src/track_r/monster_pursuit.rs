@@ -1,6 +1,7 @@
 //! Policy for approaching known monsters.
 
 pub(crate) mod follow;
+pub(crate) mod locate;
 pub(crate) mod near;
 pub(crate) mod threat;
 
