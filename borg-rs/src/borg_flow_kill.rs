@@ -2940,6 +2940,8 @@ pub(crate) fn test_locate_existing_monster(st: &mut BorgState) {
         r_idx: race as u16,
         ..BorgKill::BLANK
     };
+    assert_eq!(borg_locate_kill(st, name, origin, 1), 2, "radius one still matches");
+    assert!(!st.kills.kills[2].known, "radius one leaves the identity unknown");
     assert_eq!(borg_locate_kill(st, name, origin, 0), 2, "later slot wins the tie");
     assert!(st.kills.kills[2].known);
     assert!(!st.kills.kills[1].known);
