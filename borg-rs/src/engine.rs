@@ -3452,6 +3452,12 @@ pub extern "C" fn borg_rs_test_spell_casting(learned: bool) {
     enter(|st| crate::borg_magic::test_spell_casting(st, learned));
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_spread_admission() {
+    enter(crate::borg_flow::test_spread_admission);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

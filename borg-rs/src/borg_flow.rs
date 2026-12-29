@@ -33,14 +33,14 @@ use crate::borg_headers::borg_magic_h::{
     DISABLE_TRAPS_DESTROY_DOORS, ORB_OF_DRAINING, SHATTER_STONE, TURN_STONE_TO_MUD,
 };
 use crate::borg_headers::borg_trait_h::{
-    BI_CDEPTH, BI_CLEVEL, BI_CRSFEAR, BI_CURHP, BI_CURSP, BI_DEV, BI_DIG, BI_DISM, BI_DISP,
+    BI_CDEPTH, BI_CLEVEL, BI_CRSFEAR, BI_CURHP, BI_CURSP, BI_DEV, BI_DIG,
     BI_FOOD, BI_IFIRE, BI_ISAFRAID, BI_ISBLIND, BI_ISCONFUSED, BI_ISHUNGRY, BI_ISWEAK, BI_LIGHT,
     BI_MAXCLEVEL, BI_MAXSP,
 };
 use crate::headers::list_mon_race_flags_h::RF_UNIQUE;
 use crate::headers::list_options_h::OPT_birth_force_descend;
 use crate::headers::list_terrain_h::{
-    FEAT_CLOSED, FEAT_GRANITE, FEAT_LAVA, FEAT_LESS, FEAT_NONE, FEAT_OPEN, FEAT_PASS_RUBBLE,
+    FEAT_CLOSED, FEAT_GRANITE, FEAT_LAVA, FEAT_LESS, FEAT_OPEN, FEAT_PASS_RUBBLE,
     FEAT_PERM, FEAT_RUBBLE, FEAT_SECRET,
 };
 use crate::headers::list_tvals_h::{TV_DIGGING, TV_SHOT, TV_STAFF};
@@ -50,6 +50,7 @@ use crate::state::BorgState;
 use crate::track_r;
 use crate::track_r::effects::Effect;
 use crate::track_r::flow_terrain::{Check as TerrainCheck, Melt, Roll};
+use crate::track_r::flow_spread::{self, SpreadCell};
 use crate::track_r::flow_contact::{Check as ContactCheck, Contact};
 use crate::track_r::navigation::{FlowBudget, FlowCell, FlowCellPlan, FlowRisk, FlowTie};
 use crate::{borg_flow_glyph, borg_flow_kill, borg_flow_misc, borg_flow_stairs, borg_flow_take, engine};
@@ -355,93 +356,44 @@ fn spread_blocked(
     twitchy: bool,
 ) -> bool {
     let b = &st.borg;
-    let feat = u32::from(ag.feat);
-
-    /* Avoid "wall" grids (not doors) unless tunneling*/
-    /* HACK depends on FEAT order, kinda evil */
-    if !tunneling && (feat >= FEAT_SECRET && feat != FEAT_PASS_RUBBLE && feat != FEAT_LAVA) {
-        return true;
+    SpreadCell {
+        feature: ag.feat,
+        occupied: ag.kill != 0,
+        trap: ag.trap,
+        glyph: ag.glyph,
+        shop: i16::from(ag.store),
+        goal_shop: b.goal.shop,
+        same_row: y == b.c.y,
+        same_column: x == b.c.x,
+        desperate: b.status.desperate,
+        avoid_unknown: avoid,
+        tunneling,
+        twitchy,
+        vanilla: cfg!(feature = "vanilla-angband"),
     }
+    .blocked(|trait_id| b.tr(trait_id), engine::feat_is_shop)
+}
 
-    /* Avoid "perma-wall" grids */
-    if feat == FEAT_PERM {
-        return true;
-    }
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_spread_admission(st: &mut BorgState) {
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_STORE_GENERAL};
 
-    /* Avoid "Lava" grids (for now) */
-    if feat == FEAT_LAVA && b.tr(BI_IFIRE) == 0 {
-        return true;
-    }
-
-    /* Avoid unknown grids (if requested or retreating)
-     * unless twitchy.  In which case, explore it
-     */
-    if (avoid || b.status.desperate) && feat == FEAT_NONE && !twitchy {
-        return true;
-    }
-
-    /* flowing into monsters */
-    if ag.kill != 0 {
-        /* Avoid if Desperate */
-        if b.status.desperate {
-            return true;
-        }
-
-        /* Avoid if afraid */
-        if b.tr(BI_ISAFRAID) != 0 {
-            return true;
-        }
-
-        /* Avoid if low level, unless twitchy */
-        if !twitchy && b.tr(BI_FOOD) >= 2 && b.tr(BI_MAXCLEVEL) < 5 {
-            return true;
-        }
-    }
-
-    /* Avoid shop entry points if I am not heading to that shop */
-    let avoid_shop = if cfg!(feature = "vanilla-angband") {
-        y != b.c.y && x != b.c.x
-    } else {
-        y != b.c.y || x != b.c.x
+    let saved_goal = st.borg.goal.shop;
+    st.borg.goal.shop = 1;
+    let here = st.borg.c;
+    let mut tile = BorgGrid {
+        feat: FEAT_STORE_GENERAL as u8,
+        store: 0,
+        ..BorgGrid::default()
     };
-    if b.goal.shop >= 0
-        && engine::feat_is_shop(i32::from(ag.feat))
-        && i32::from(ag.store) != i32::from(b.goal.shop)
-        && avoid_shop
-    {
-        return true;
-    }
-
-    /* Avoid Traps if low level-- unless brave */
-    if ag.trap && !ag.glyph && !twitchy {
-        /* Do not disarm when you could end up dead */
-        if b.tr(BI_CURHP) < 60 {
-            return true;
-        }
-
-        /* Do not disarm when clumsy */
-        /* since traps can be physical or magical, gotta check both */
-        if b.tr(BI_DISP) < 30 && b.tr(BI_CLEVEL) < 20 {
-            return true;
-        }
-        if b.tr(BI_DISP) < 45 && b.tr(BI_CLEVEL) < 10 {
-            return true;
-        }
-        if b.tr(BI_DISM) < 30 && b.tr(BI_CLEVEL) < 20 {
-            return true;
-        }
-        if b.tr(BI_DISM) < 45 && b.tr(BI_CLEVEL) < 10 {
-            return true;
-        }
-
-        /* NOTE:  Traps are tough to deal with as a low
-         * level character.  If any modifications are made above,
-         * then the same changes must be made to borg_flow_direct()
-         * and borg_flow_interesting()
-         */
-    }
-
-    false
+    assert!(spread_blocked(st, &tile, here.x + 1, here.y, false, false, false));
+    assert!(!spread_blocked(st, &tile, here.x, here.y, false, false, false));
+    tile.store = 1;
+    assert!(!spread_blocked(st, &tile, here.x + 1, here.y, false, false, false));
+    tile.feat = FEAT_FLOOR as u8;
+    tile.store = 0;
+    assert!(!spread_blocked(st, &tile, here.x + 1, here.y, false, false, false));
+    st.borg.goal.shop = saved_goal;
 }
 
 /// Spread a "flow" from the "destination" grids outwards
@@ -517,6 +469,7 @@ pub fn borg_flow_spread(
     sneak: bool,
 ) {
     let mut o = 0;
+    let mut checked_admission = false;
 
     /* Default starting points */
     let mut origin_y = st.borg.c.y;
@@ -587,6 +540,7 @@ pub fn borg_flow_spread(
                 continue;
             }
 
+            checked_admission = true;
             if spread_blocked(st, &ag, x, y, avoid, tunneling, twitchy) {
                 continue;
             }
@@ -601,6 +555,10 @@ pub fn borg_flow_spread(
             /* Enqueue that entry */
             st.flow.enqueue(y, x);
         }
+    }
+
+    if checked_admission {
+        flow_spread::record_coverage();
     }
 
     /* Forget the flow info */

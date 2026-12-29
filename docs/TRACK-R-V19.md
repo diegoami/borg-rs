@@ -133,3 +133,13 @@ The class-book adapter still reads each spell and its flags in book
 order. `observations.rs` classifies its status, prioritizing forgotten
 spells and the level requirement before learning and use. The historical
 patched full suite checks aggregate coverage of all three paths.
+
+## R10.4 flow spread
+
+`flow_spread.rs` checks whether a flow can enter a grid before the
+adapter consults the cached danger. The rule considers terrain,
+monsters, shop entrances and traps in donor order. The shop check
+preserves the coordinate difference between the patched and vanilla
+profiles. The historical patched full suite requires aggregate
+coverage of the grid admission check. The receipt counts one call per
+spread that reaches grid admission.

@@ -19,6 +19,15 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class FlowSpreadDonorTests(unittest.TestCase):
+    def test_spread_admission_donor_source_is_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "angband/src/borg/borg-flow.c").read_text()
+        block = source.split('/* Avoid "wall" grids (not doors) unless tunneling*/', 1)[1].split('/* Ignore "icky" grids */', 1)[0]
+        self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(),
+                         "946b29585cd56f856afe27de7fd31475ec047014ca0e1a5863edbbc09f8e107a")
+
+
 class SpellDonorTests(unittest.TestCase):
     def test_spell_rule_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]
@@ -144,7 +153,7 @@ class LocateMonsterDonorTests(unittest.TestCase):
             block = source.split(start, 1)[1].split(end, 1)[0]
             self.assertEqual(sha256("".join(block.split()).encode()).hexdigest(), expected)
 
-    def test_tracking_and_spell_receipts_are_required_in_aggregate(self):
+    def test_tracking_spell_and_flow_receipts_are_required_in_aggregate(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/track-r.yml").read_text()
         for name in (
@@ -152,6 +161,7 @@ class LocateMonsterDonorTests(unittest.TestCase):
             "tracked_monster_appearance", "new_monster_fear",
             "tracked_floor_item_glyph", "new_floor_item_value",
             "spell_cast_readiness", "spell_failure_rate", "spell_book_status",
+            "flow_spread_blocked",
         ):
             with self.subTest(receipt=name):
                 self.assertIn(name, POST_REFERENCE_ENTRIES)
