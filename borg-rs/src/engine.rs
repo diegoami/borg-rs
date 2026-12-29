@@ -3458,6 +3458,12 @@ pub extern "C" fn borg_rs_test_spread_admission() {
     enter(crate::borg_flow::test_spread_admission);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_backup_swap_protection() {
+    enter(crate::borg_item_wear::test_backup_swap_protection);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

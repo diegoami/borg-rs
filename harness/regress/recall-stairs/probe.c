@@ -33,6 +33,7 @@ extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t s
 extern void borg_rs_test_tracking_evictions(void);
 extern void borg_rs_test_spell_casting(bool learned);
 extern void borg_rs_test_spread_admission(void);
+extern void borg_rs_test_backup_swap_protection(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -158,6 +159,12 @@ static int tracking_evictions(void *state)
     ok;
 }
 
+static int backup_swap_protection(void *state)
+{
+    borg_rs_test_backup_swap_protection();
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -201,5 +208,6 @@ struct test tests[] = {
     { "monster tracking", monster_tracking },
     { "tracking evictions", tracking_evictions },
     { "flow spread admission", spread_admission },
+    { "backup swap protection", backup_swap_protection },
     { NULL, NULL },
 };

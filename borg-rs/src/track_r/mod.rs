@@ -578,6 +578,7 @@ enum Entry {
     SpellFailureRate,
     SpellBookStatus,
     FlowSpreadBlocked,
+    BackupSwapProtection,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -997,6 +998,7 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellFailureRate,
     Entry::SpellBookStatus,
     Entry::FlowSpreadBlocked,
+    Entry::BackupSwapProtection,
 ];
 
 impl Entry {
@@ -1418,6 +1420,7 @@ impl Entry {
             Self::SpellFailureRate => "spell_failure_rate",
             Self::SpellBookStatus => "spell_book_status",
             Self::FlowSpreadBlocked => "flow_spread_blocked",
+            Self::BackupSwapProtection => "backup_swap_protection",
         }
     }
 }

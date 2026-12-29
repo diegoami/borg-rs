@@ -86,3 +86,19 @@ change which callback is reached. Record that condition at the relevant
 caller and use the full-route gate in #193 to catch residual policy
 fallback. The fixed replay covers exercised behavior. Paths that remain
 unreached need a focused control or an explicit source classification.
+
+
+## R10.4 function dispositions
+
+| Function | Disposition |
+| --- | --- |
+| `borg_react_prompted` | R9 adapter. It recognizes the live prompt and supplies the next key in the prompt sequence. |
+| `old_level` | World-update adapter. It sequences timer changes, monster presence, fear decay and panel invalidation against the current map. |
+| `spread_blocked` | `flow_spread.rs` owns grid admission. The adapter supplies the grid, traits and engine shop query. |
+| `borg_object_fully_id` | R9 adapter. It reads the live item and inscription and queues the appropriate inventory or equipment menu sequence. |
+| `check_for_deactivate_or_death` | Input lifecycle adapter. It coordinates hook removal, log and map output, respawn and stop signals. |
+| `borg_spell_okay` | `spell_casting.rs` owns current cast readiness after spell lookup. |
+| `borg_spell_fail_rate` | `spell_casting.rs` owns the calculation and requests the live light and zero-failure observations in donor order. |
+| `user_abort` | Input lifecycle adapter. It consumes terminal events, logs the event and releases control. |
+| `borg_cheat_spell` | The adapter reads the class book and updates the spell table. `observations.rs` classifies each observed status. |
+| `lost_critical` | `equipment.rs` owns critical protection for backup swaps. The swap adapter retains the timing of protection reads relative to trial and restoration. |

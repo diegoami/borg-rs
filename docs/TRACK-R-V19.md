@@ -143,3 +143,11 @@ preserves the coordinate difference between the patched and vanilla
 profiles. The historical patched full suite requires aggregate
 coverage of the grid admission check. The receipt counts one call per
 spread that reaches grid admission.
+
+## R10.4 backup swap protection
+
+`equipment.rs` checks loss of confusion and blindness resistance and
+free action. Light or dark resistance can stand in for blindness
+resistance, and a perfect saving throw can stand in for blindness
+resistance or free action. The equipment adapter reads the trial
+traits at the donor's original points relative to restoration.

@@ -111,6 +111,7 @@ ENTRIES = (
     "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
     "spell_cast_readiness", "spell_failure_rate", "spell_book_status",
     "flow_spread_blocked",
+    "backup_swap_protection",
 )
 # Entries added after the frozen shadow reference. That build writes the check
 # and switch receipts without them, so only the full arm can carry them: the
@@ -140,6 +141,7 @@ POST_REFERENCE_ENTRIES = frozenset({
     "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
     "spell_cast_readiness", "spell_failure_rate", "spell_book_status",
     "flow_spread_blocked",
+    "backup_swap_protection",
 })
 SAVED_COVERAGE = frozenset({
     "unseen_spell_fear",
@@ -197,6 +199,7 @@ OPTIONAL_DUNGEON_COVERAGE = frozenset({"town_ware_needs", "town_ware_reduction",
     "tracked_monster_appearance", "new_monster_fear", "tracked_floor_item_glyph", "new_floor_item_value",
     "spell_cast_readiness", "spell_failure_rate", "spell_book_status",
     "flow_spread_blocked",
+    "backup_swap_protection",
     "equipment_spell_adjustments",
 })
 FORMULA_COVERAGE = frozenset({"formula_adjustments", "book_power"})
