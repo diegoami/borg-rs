@@ -19,6 +19,20 @@ from check import (ARMS, DUNGEON_PHASE_ACTIONS, EFFECTS_LOG, ENTRIES, POST_REFER
 from vault import reject_retired_policy_mode
 
 
+class SpellDonorTests(unittest.TestCase):
+    def test_spell_rule_donor_sources_are_pinned(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "angband/src/borg/borg-magic.c").read_text()
+        for signature, expected in (
+            ('bool borg_spell_okay(', "f06c2dc0a2a32c0d003e8c1938ec1890e245cb718f27c9d97850b8e0c70d5305"),
+            ('int borg_spell_fail_rate(', "06b2a77c120953e05e805e5eda8b34ecac72051256f43745e77fa64d54412226"),
+            ('static void borg_cheat_spell(', "be2b05525ff9c487d34fe5aec5a961698a495be587587752c6dc2341c5c8411b"),
+        ):
+            with self.subTest(signature=signature):
+                body = source.split(signature, 1)[1].split("\n}", 1)[0]
+                self.assertEqual(sha256("".join(body.split()).encode()).hexdigest(), expected)
+
+
 class FollowKillDonorTests(unittest.TestCase):
     def test_follow_kill_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]

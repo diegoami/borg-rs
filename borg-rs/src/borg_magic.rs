@@ -700,6 +700,53 @@ pub fn borg_prepare_book_info(st: &mut BorgState) {
     }
 }
 
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_spell_casting(st: &mut BorgState, learned: bool) {
+    use crate::borg_headers::borg_trait_h::{
+        BI_CURSP, BI_FAIL1, BI_FAIL2, BI_ISAFRAID, BI_ISBLIND, BI_ISCONFUSED,
+        BI_ISFORGET, BI_ISHEAVYSTUN, BI_ISSTUN,
+    };
+
+    if !learned {
+        crate::borg_init::borg_init(st);
+        assert!(!st.init.init_failure);
+        crate::borg_inventory::borg_inventory(st);
+    }
+    for (trait_id, value) in [
+        (BI_CLASS, CLASS_MAGE), (BI_CLEVEL, 4), (BI_MAXSP, 10), (BI_CURSP, 2),
+        (BI_FAIL1, 2), (BI_FAIL2, 0), (BI_ISAFRAID, 0), (BI_ISBLIND, 0),
+        (BI_ISCONFUSED, 0), (BI_ISFORGET, 0), (BI_ISHEAVYSTUN, 0), (BI_ISSTUN, 0),
+    ] {
+        st.borg.trait_[trait_id as usize] = value;
+    }
+    borg_cheat_spells(st);
+    assert!(st.borg.book_idx[0] >= 0);
+    assert!(!engine::no_light());
+
+    let missile = borg_get_spell_number(st, MAGIC_MISSILE) as usize;
+    let phase = borg_get_spell_number(st, PHASE_DOOR) as usize;
+    assert_eq!(st.magic.magics[missile].status, BORG_MAGIC_LOST);
+    assert_eq!(
+        st.magic.magics[phase].status,
+        if learned { BORG_MAGIC_KNOW } else { BORG_MAGIC_OKAY },
+    );
+    assert!(!borg_spell_okay(st, MAGIC_MISSILE));
+    assert_eq!(borg_spell_okay(st, PHASE_DOOR), learned);
+    if learned {
+        // Phase Door starts at 22%, gains two effective levels and a two-point stat bonus.
+        assert_eq!(borg_spell_fail_rate(st, PHASE_DOOR), 14);
+        st.borg.trait_[BI_CURSP as usize] = 1;
+        assert!(!borg_spell_okay(st, PHASE_DOOR));
+        st.borg.trait_[BI_CURSP as usize] = 2;
+        for trait_id in [BI_ISBLIND, BI_ISCONFUSED] {
+            st.borg.trait_[trait_id as usize] = 1;
+            assert!(!borg_spell_okay(st, PHASE_DOOR));
+            st.borg.trait_[trait_id as usize] = 0;
+        }
+        assert!(borg_spell_okay(st, PHASE_DOOR));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

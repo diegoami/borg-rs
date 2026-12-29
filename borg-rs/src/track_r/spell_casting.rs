@@ -190,6 +190,28 @@ mod tests {
     }
 
     #[test]
+    fn illegal_blind_and_confused_casts_stop_before_mana_checks() {
+        for (legal, blind, confused) in [(false, 0, 0), (true, 1, 0), (true, 0, 1)] {
+            assert!(!Readiness {
+                spell: PHASE_DOOR,
+                power: 2
+            }
+            .allows(
+                || false,
+                |tr| match tr {
+                    BI_CLASS => CLASS_MAGE,
+                    BI_CLEVEL => 35,
+                    BI_ISBLIND if legal => blind,
+                    BI_ISCONFUSED if legal && blind == 0 => confused,
+                    _ => panic!("unexpected trait read {tr}"),
+                },
+                || legal,
+                |_| panic!("unexpected effect probe"),
+            ));
+        }
+    }
+
+    #[test]
     fn failure_caps_and_queries_follow_the_donor_order() {
         let seen = RefCell::new(Vec::new());
         let rate = |base, class, minimum, zero, bounds, light, fear, heavy, stun, forget| {
@@ -253,5 +275,7 @@ mod tests {
         assert_eq!(&seen.borrow()[6..8], ["bounds", "light"]);
         assert_eq!(rate(200, CLASS_MAGE, 0, true, true, true, 0, 1, 1, 0), 90);
         assert_eq!(rate(40, CLASS_MAGE, 51, true, true, true, 0, 1, 0, 1), 95);
+        assert_eq!(rate(20, CLASS_MAGE, 0, true, true, true, 0, 0, 0, 1), 30);
+        assert_eq!(rate(40, CLASS_MAGE, 51, true, true, true, 0, 0, 0, 0), 50);
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the native Track R recall, stair and entity tracking fixtures."""
+"""Run the native Track R recall, stair, entity tracking, and spell fixtures."""
 
 import argparse
 import os
@@ -42,7 +42,16 @@ def main():
     )
     (output / "probe.log").write_text(result.stdout)
     print(result.stdout, end="")
-    return result.returncode != 0 or "finished: 9/9 passed" not in result.stdout
+    if result.returncode != 0 or "finished: 9/9 passed" not in result.stdout:
+        return 1
+    caster = subprocess.run(
+        [str(probe), "-v"], cwd=output,
+        env=dict(os.environ, BORG_RECALL_STAIR_PROFILE=str(profile), BORG_SPELL_FIXTURE="1"),
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
+    )
+    (output / "spell.log").write_text(caster.stdout)
+    print(caster.stdout, end="")
+    return caster.returncode != 0 or "finished: 1/1 passed" not in caster.stdout
 
 
 if __name__ == "__main__":

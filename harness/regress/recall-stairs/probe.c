@@ -31,6 +31,8 @@ extern void borg_rs_test_locate_conversion(void);
 extern void borg_rs_test_monster_tracking(void);
 extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t screen_attr);
 extern void borg_rs_test_tracking_evictions(void);
+extern void borg_rs_test_spell_casting(bool learned);
+static int spell_casting(void *state);
 static term screen;
 
 int setup_tests(void **state)
@@ -46,7 +48,12 @@ int setup_tests(void **state)
     borgh_seed = 655;
     Rand_quick = false;
     Rand_state_init(borgh_seed);
-    if (!player_make_simple("Human", "Warrior", "RecallStairs")) return 1;
+    bool caster = getenv("BORG_SPELL_FIXTURE") != NULL;
+    if (!player_make_simple("Human", caster ? "Mage" : "Warrior", "RecallStairs")) return 1;
+    if (caster) {
+        tests[0] = (struct test){ "spell casting", spell_casting };
+        tests[1].name = NULL;
+    }
     term_init(&screen, 198, 66, 256);
     Term_activate(&screen);
     angband_term[0] = &screen;
@@ -61,7 +68,7 @@ int setup_tests(void **state)
     player->upkeep->update |= PU_BONUS | PU_HP | PU_TORCH | PU_INVEN | PU_UPDATE_VIEW;
     update_stuff(player);
     player->chp = player->mhp;
-    borg_rs_init_recall_stairs_fixture();
+    if (!caster) borg_rs_init_recall_stairs_fixture();
     return 0;
 }
 
@@ -147,6 +154,22 @@ static int tracking_evictions(void *state)
         (struct monster_group_info){0}, ORIGIN_NONE));
 
     borg_rs_test_tracking_evictions();
+    ok;
+}
+
+static int spell_casting(void *state)
+{
+    const struct class_book *book = &player->class->magic.books[0];
+    require(player->spell_flags && book->num_spells >= 4);
+    sqinfo_on(square(cave, player->grid)->info, SQUARE_SEEN);
+
+    const int missile = book->spells[0].sidx;
+    const int phase = book->spells[3].sidx;
+    player->spell_flags[missile] = PY_SPELL_FORGOTTEN;
+    player->spell_flags[phase] = 0;
+    borg_rs_test_spell_casting(false);
+    player->spell_flags[phase] = PY_SPELL_LEARNED | PY_SPELL_WORKED;
+    borg_rs_test_spell_casting(true);
     ok;
 }
 

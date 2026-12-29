@@ -3446,6 +3446,12 @@ pub extern "C" fn borg_rs_test_tracking_evictions() {
     });
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_spell_casting(learned: bool) {
+    enter(|st| crate::borg_magic::test_spell_casting(st, learned));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
