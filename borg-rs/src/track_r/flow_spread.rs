@@ -1,4 +1,6 @@
 //! Admission rules for a grid considered during flow spreading.
+//! The pinned C block also checks lunal and munchkin modes, which this fork
+//! retired.
 
 use super::{decide, Entry};
 use crate::borg_headers::borg_trait_h::{
@@ -90,7 +92,7 @@ pub(crate) fn record_coverage() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE};
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_MAGMA, FEAT_RUBBLE};
 
     fn floor() -> SpreadCell {
         SpreadCell {
@@ -118,6 +120,9 @@ mod tests {
     fn terrain_and_monster_checks_precede_shop_queries() {
         let no_trait = |_| panic!("unexpected trait query");
         for (feature, tunneling, avoid_unknown, twitchy, blocked) in [
+            (FEAT_SECRET, false, false, false, true),
+            (FEAT_RUBBLE, false, false, false, true),
+            (FEAT_MAGMA, false, false, false, true),
             (FEAT_GRANITE, false, false, false, true),
             (FEAT_GRANITE, true, false, false, false),
             (FEAT_PERM, true, false, true, true),

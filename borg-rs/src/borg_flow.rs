@@ -376,7 +376,12 @@ fn spread_blocked(
 
 #[cfg(feature = "test-recall-stairs")]
 pub(crate) fn test_spread_admission(st: &mut BorgState) {
-    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_STORE_GENERAL};
+    use crate::borg_headers::borg_trait_h::BI_DISP;
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_NONE, FEAT_STORE_GENERAL};
+
+    let saved_traits = st.borg.trait_.clone();
+    let saved_desperate = st.borg.status.desperate;
+    st.borg.status.desperate = false;
 
     let saved_goal = st.borg.goal.shop;
     st.borg.goal.shop = 1;
@@ -393,7 +398,55 @@ pub(crate) fn test_spread_admission(st: &mut BorgState) {
     tile.feat = FEAT_FLOOR as u8;
     tile.store = 0;
     assert!(!spread_blocked(st, &tile, here.x + 1, here.y, false, false, false));
+    st.borg.goal.shop = -1;
+    let blocked = |st: &BorgState, tile: &BorgGrid, avoid, tunneling, twitchy| {
+        spread_blocked(st, tile, here.x + 1, here.y, avoid, tunneling, twitchy)
+    };
+    tile.feat = FEAT_SECRET as u8;
+    assert!(blocked(st, &tile, false, false, false));
+    assert!(!blocked(st, &tile, false, true, false));
+
+    tile.feat = FEAT_NONE as u8;
+    assert!(blocked(st, &tile, true, false, false));
+    assert!(!blocked(st, &tile, true, false, true));
+    st.borg.status.desperate = true;
+    assert!(blocked(st, &tile, false, false, false));
+    st.borg.status.desperate = false;
+
+    tile.feat = FEAT_LAVA as u8;
+    st.borg.trait_[BI_IFIRE as usize] = 0;
+    assert!(blocked(st, &tile, false, false, false));
+    st.borg.trait_[BI_IFIRE as usize] = 1;
+    assert!(!blocked(st, &tile, false, false, false));
+
+    tile.feat = FEAT_FLOOR as u8;
+    tile.kill = 1;
+    st.borg.trait_[BI_ISAFRAID as usize] = 1;
+    assert!(blocked(st, &tile, false, false, true));
+    st.borg.trait_[BI_ISAFRAID as usize] = 0;
+    st.borg.trait_[BI_FOOD as usize] = 2;
+    st.borg.trait_[BI_MAXCLEVEL as usize] = 4;
+    assert!(blocked(st, &tile, false, false, false));
+    assert!(!blocked(st, &tile, false, false, true));
+    tile.kill = 0;
+
+    tile.trap = true;
+    st.borg.trait_[BI_CURHP as usize] = 59;
+    assert!(blocked(st, &tile, false, false, false));
+    tile.glyph = true;
+    assert!(!blocked(st, &tile, false, false, false));
+    tile.glyph = false;
+    assert!(!blocked(st, &tile, false, false, true));
+    st.borg.trait_[BI_CURHP as usize] = 60;
+    st.borg.trait_[BI_DISP as usize] = 29;
+    st.borg.trait_[BI_CLEVEL as usize] = 19;
+    assert!(blocked(st, &tile, false, false, false));
+    st.borg.trait_[BI_CLEVEL as usize] = 20;
+    assert!(!blocked(st, &tile, false, false, false));
+
     st.borg.goal.shop = saved_goal;
+    st.borg.status.desperate = saved_desperate;
+    st.borg.trait_ = saved_traits;
 }
 
 /// Spread a "flow" from the "destination" grids outwards
