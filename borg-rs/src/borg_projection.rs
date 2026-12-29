@@ -15,7 +15,7 @@
 //!    are included in all such copies.  Other copyrights may also apply.
 
 pub use crate::track_r::projection_geometry::borg_inc_motion;
-use crate::track_r::projection_geometry::los_with;
+use crate::track_r::projection_geometry::{los_with, projectable_with, ProjectionMode, ProjectionTile};
 
 use crate::borg_cave::BorgGrid;
 use crate::borg_cave_util::{borg_cave_sight_bold, borg_cave_floor_grid};
@@ -222,47 +222,14 @@ pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i3
 /// In fact, we assume they are walls.
 /// Adapted from "projectable()" in "spells1.c".
 pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    /* Start at the initial location */
-    let mut y = y1;
-    let mut x = x1;
-
-    /* Simulate the spell/missile path */
-    let mut dist = 0;
-    while dist <= max_range() {
-        /* Get the grid */
-        let ag = st.cave.grid(x, y);
-
-        /* Assume unknown grids are walls */
-        if dist != 0 && feat_is(ag, FEAT_NONE) {
-            break;
-        }
-
-        /* Never pass through walls/doors */
-        if dist != 0 && !borg_cave_floor_grid(ag) {
-            break;
-        }
-
-        /* Check for arrival at "final target" */
-        if x == x2 && y == y2 {
-            return true;
-        }
-
-        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
-            break;
-        }
-
-        /* Stop at monsters (not the caster's own grid) */
-        if (cfg!(feature = "vanilla-angband") || dist != 0) && ag.kill != 0 {
-            break;
-        }
-
-        /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
-        dist += 1;
-    }
-
-    /* Assume obstruction */
-    false
+    projectable_with(
+        (y1, x1),
+        (y2, x2),
+        max_range,
+        ProjectionMode::Pure { block_origin_monster: cfg!(feature = "vanilla-angband") },
+        crate::track_r::PATCHED_V19,
+        |y, x| projection_tile(st.cave.grid(x, y)),
+    )
 }
 
 /// Check the projection from (x1,y1) to (x2,y2) (`borg_projectable_dark`).
@@ -273,49 +240,23 @@ pub fn borg_projectable_pure(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32)
 /// This routine is used mainly aiming beams of light and
 /// shooting into darkness, testing the projection path.
 pub fn borg_projectable_dark(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    let mut unknown = 0;
+    projectable_with(
+        (y1, x1),
+        (y2, x2),
+        max_range,
+        ProjectionMode::Dark,
+        crate::track_r::PATCHED_V19,
+        |y, x| projection_tile(st.cave.grid(x, y)),
+    )
+}
 
-    /* Start at the initial location */
-    let mut y = y1;
-    let mut x = x1;
-
-    /* Simulate the spell/missile path */
-    let mut dist = 0;
-    while dist <= max_range() {
-        /* Get the grid */
-        let ag = st.cave.grid(x, y);
-
-        /* We want at least 1 unknown grid */
-        if dist != 0 && feat_is(ag, FEAT_NONE) {
-            unknown += 1;
-        }
-
-        /* Never pass through walls/doors */
-        if dist != 0 && !borg_cave_floor_grid(ag) {
-            break;
-        }
-
-        /* Check for arrival at "final target" */
-        if x == x2 && y == y2 && unknown >= 1 {
-            return true;
-        }
-
-        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(ag, FEAT_PASS_RUBBLE) {
-            break;
-        }
-
-        /* Stop at monsters */
-        if ag.kill != 0 {
-            break;
-        }
-
-        /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
-        dist += 1;
+fn projection_tile(grid: &BorgGrid) -> ProjectionTile {
+    ProjectionTile {
+        unknown: feat_is(grid, FEAT_NONE),
+        floor: borg_cave_floor_grid(grid),
+        rubble: feat_is(grid, FEAT_PASS_RUBBLE),
+        monster: grid.kill != 0,
     }
-
-    /* Assume obstruction */
-    false
 }
 
 /// Helper to change the old y/x/y2/x2 to loc/loc (`borg_distance`).

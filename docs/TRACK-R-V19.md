@@ -171,3 +171,18 @@ with `PATCHED_V19`.
 
 The geometry tests, native fixture and replay comparisons cover these
 helpers. Moving them adds zero typed-policy entries or receipts.
+
+## R10.5 pure and dark projection paths
+
+`projection_geometry.rs` traverses the ray for `borg_projectable_pure`
+and `borg_projectable_dark`. These functions start at lines 373 and 421
+in `angband/src/borg/borg-projection.c` (377 and 429 in the patched-v19
+C donor). The adapters supply the range check at each step, the profile
+settings, and the terrain and monster observations.
+
+Pure projection blocks unknown terrain. Dark projection requires at
+least one unknown tile after the origin. Both check terrain before
+accepting the target, then check whether monsters or patched-v19 rubble
+block further travel. Dark projection checks for an origin monster in
+every profile. Pure projection checks for one in vanilla. Geometry
+tests and replay comparisons cover the paths.
