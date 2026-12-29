@@ -34,6 +34,7 @@ extern void borg_rs_test_tracking_evictions(void);
 extern void borg_rs_test_spell_casting(bool learned);
 extern void borg_rs_test_spread_admission(void);
 extern void borg_rs_test_backup_swap_protection(void);
+extern void borg_rs_test_los(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -168,6 +169,12 @@ static int backup_swap_protection(void *state)
     ok;
 }
 
+static int line_of_sight(void *state)
+{
+    borg_rs_test_los();
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -212,5 +219,6 @@ struct test tests[] = {
     { "tracking evictions", tracking_evictions },
     { "flow spread admission", spread_admission },
     { "backup swap protection", backup_swap_protection },
+    { "line of sight", line_of_sight },
     { NULL, NULL },
 };

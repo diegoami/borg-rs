@@ -3464,6 +3464,12 @@ pub extern "C" fn borg_rs_test_backup_swap_protection() {
     enter(crate::borg_item_wear::test_backup_swap_protection);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_los() {
+    enter(crate::borg_projection::test_los);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

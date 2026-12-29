@@ -42,7 +42,7 @@ def main():
     )
     (output / "probe.log").write_text(result.stdout)
     print(result.stdout, end="")
-    if result.returncode != 0 or "finished: 11/11 passed" not in result.stdout:
+    if result.returncode != 0 or "finished: 12/12 passed" not in result.stdout:
         return 1
     caster = subprocess.run(
         [str(probe), "-v"], cwd=output,
