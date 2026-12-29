@@ -39,7 +39,7 @@ use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::IDENTIFY_RUNE;
 use crate::borg_headers::borg_trait_h::{
     BI_CDEPTH, BI_CURSP, BI_FRACT, BI_ISENCUMB, BI_ISHUNGRY, BI_ISWEAK, BI_MAXDEPTH,
-    BI_QUIVER_SLOTS, BI_RBLIND, BI_RCONF, BI_RDARK, BI_RLITE, BI_SAV,
+    BI_QUIVER_SLOTS, BI_RBLIND, BI_RCONF,
 };
 use crate::headers::list_options_h::OPT_birth_randarts;
 use crate::headers::list_stats_h::OBJ_MOD_STR;
@@ -50,7 +50,7 @@ use crate::track_r;
 use crate::track_r::item_maintenance::{Action, Check, IdentifyScore, Selection, Stage, UnknownKind};
 use crate::track_r::effects::{Effect, RingChange};
 use crate::track_r::best_equipment::{Check as BestEquipmentCheck, Movement, Step as BestStep, NO_SLOT};
-use crate::track_r::equipment::{BackupSwap, WearPreference, WearTarget};
+use crate::track_r::equipment::{BackupSwap, CriticalProtection, WearPreference, WearTarget};
 use crate::track_r::rings::{Check as RingCheck, Fingers, Swap as RingSwap};
 use crate::track_r::wear_selection::Check as WearCheck;
 use crate::track_r::wear_selection_check as check_wear;
@@ -567,18 +567,6 @@ fn backup_try(st: &mut BorgState, i: i32) -> Option<(i32, Option<i32>, i32)> {
     Some((slot, hole, danger_here(st)))
 }
 
-/// The resists that must not be swapped out
-/// (`borg_backup_swap`'s "critical skills" tests).
-fn lost_critical(st: &BorgState, save_rconf: i32, save_rblind: i32, save_fract: i32) -> [bool; 3] {
-    let t = |i| st.borg.tr(i);
-    [
-        save_rconf != 0 && t(BI_RCONF) == 0,
-        save_rblind != 0
-            && (t(BI_RBLIND) == 0 && t(BI_RLITE) == 0 && t(BI_RDARK) == 0 && t(BI_SAV) < 100),
-        save_fract != 0 && (t(BI_FRACT) == 0 && t(BI_SAV) < 100),
-    ]
-}
-
 /// The swap item may not be used: an un-*ID*'d random artifact or a
 /// curse that cannot be removed.
 fn backup_forbidden(st: &BorgState, i: i32) -> [bool; 2] {
@@ -609,9 +597,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
     let mut b_p1: i32 = 9999;
     let mut b_p2: i32 = 9999;
 
-    let mut save_rconf: i32 = 0;
-    let mut save_rblind: i32 = 0;
-    let mut save_fract: i32 = 0;
+    let mut saved = CriticalProtection { confusion: 0, blindness: 0, free_action: 0 };
 
     let mut fix = false;
 
@@ -631,9 +617,11 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
     if st.trait_swap.armour_swap != 0 {
         /* Save our normal condition */
-        save_rconf = st.borg.tr(BI_RCONF);
-        save_rblind = st.borg.tr(BI_RBLIND);
-        save_fract = st.borg.tr(BI_FRACT);
+        saved = CriticalProtection {
+            confusion: st.borg.tr(BI_RCONF),
+            blindness: st.borg.tr(BI_RBLIND),
+            free_action: st.borg.tr(BI_FRACT),
+        };
 
         /* Check the items, first armour then weapon */
         let mut i = st.trait_swap.armour_swap - 1;
@@ -659,7 +647,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
         }
 
         /* Examine the critical skills */
-        let lost = lost_critical(st, save_rconf, save_rblind, save_fract);
+        let lost = saved.lost(|trait_id| st.borg.tr(trait_id));
         for l in lost {
             if l {
                 b_p1 = 9999;
@@ -697,7 +685,7 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
         b_p2 = d;
 
         /* Examine the critical skills */
-        let lost = lost_critical(st, save_rconf, save_rblind, save_fract);
+        let lost = saved.lost(|trait_id| st.borg.tr(trait_id));
         for l in lost {
             if l {
                 b_p2 = 9999;
@@ -763,6 +751,73 @@ pub fn borg_backup_swap(st: &mut BorgState, p: i32) -> bool {
 
     /* Nope */
     false
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_backup_swap_protection(st: &mut BorgState) {
+    use crate::borg_headers::borg_h::BORG_USES_SWAPS;
+    use crate::borg_io::borg_flush;
+    use crate::headers::list_object_flags_h::{OF_FREE_ACT, OF_PROT_BLIND, OF_PROT_CONF};
+
+    st.core.cfg[BORG_USES_SWAPS as usize] = 1;
+    let weapon = inven_wield() as usize;
+    let armour = weapon + 6;
+    let pack = borg_first_empty_inventory_slot(st);
+    assert!(pack >= 0);
+    let mut baseline = st.items.items.clone();
+    for slot in [armour, weapon] {
+        assert!(baseline[slot].iqty > 0);
+        assert_eq!(borg_wield_slot(&baseline[slot]), slot as i32);
+    }
+
+    // Reserve a second pack slot for a forbidden armour swap. Its trial saves
+    // the initial protections before the weapon trial, as in the donor.
+    st.items.items[pack as usize] = baseline[armour];
+    let armour_pack = borg_first_empty_inventory_slot(st);
+    assert!(armour_pack >= 0);
+    let mut rejected_armour = baseline[armour];
+    rejected_armour.cursed = true;
+    rejected_armour.uncursable = false;
+    baseline[armour_pack as usize] = rejected_armour;
+
+    for (slot, flag, trait_id, retain) in [
+        (armour, OF_PROT_CONF, BI_RCONF, false),
+        (armour, OF_PROT_BLIND, BI_RBLIND, false),
+        (armour, OF_FREE_ACT, BI_FRACT, false),
+        (armour, OF_FREE_ACT, BI_FRACT, true),
+        (weapon, OF_FREE_ACT, BI_FRACT, false),
+        (weapon, OF_FREE_ACT, BI_FRACT, true),
+    ] {
+        st.items.items.clone_from(&baseline);
+        if slot == armour {
+            st.items.items[armour_pack as usize].iqty = 0;
+        }
+        let bit = flag as usize - 1;
+        let mask = 1 << (bit % 8);
+        let mut candidate = st.items.items[slot];
+        candidate.flags[bit / 8] &= !mask;
+        if slot == weapon {
+            // The armour trial refreshes the swap choices before the weapon trial.
+            candidate.to_d += 20;
+        }
+        if retain {
+            candidate.flags[bit / 8] |= mask;
+        }
+        st.items.items[slot].flags[bit / 8] |= mask;
+        st.items.items[pack as usize] = candidate;
+        st.items.safe_items.clone_from(&st.items.items);
+        crate::borg_trait::borg_notice(st, false);
+        assert_ne!(st.borg.tr(trait_id), 0);
+        st.borg.trait_[BI_ISHUNGRY as usize] = 0;
+        st.borg.trait_[BI_ISWEAK as usize] = 0;
+        st.borg.antibounce_count = 0;
+        st.borg.avoidance = 20_000;
+        st.trait_swap.armour_swap = if slot == armour { pack + 1 } else { armour_pack + 1 };
+        st.trait_swap.weapon_swap = if slot == weapon { pack + 1 } else { 0 };
+        assert_eq!(borg_backup_swap(st, 9999), retain, "slot {slot}, flag {flag}");
+        assert!(st.items.items == st.items.safe_items);
+        borg_flush(st);
+    }
 }
 
 /// Wear `safe_items[i]` in `slot` (the old item goes to `hole`), evaluate
