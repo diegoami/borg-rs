@@ -77,6 +77,7 @@ pub(crate) mod consumable_attempts;
 pub(crate) mod item_maintenance;
 pub(crate) mod magic_play;
 pub(crate) mod spell_casting;
+pub(crate) mod flow_spread;
 pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;
@@ -576,6 +577,7 @@ enum Entry {
     SpellCastReadiness,
     SpellFailureRate,
     SpellBookStatus,
+    FlowSpreadBlocked,
 }
 
 const ENTRIES: &[Entry] = &[
@@ -994,6 +996,7 @@ const ENTRIES: &[Entry] = &[
     Entry::SpellCastReadiness,
     Entry::SpellFailureRate,
     Entry::SpellBookStatus,
+    Entry::FlowSpreadBlocked,
 ];
 
 impl Entry {
@@ -1414,6 +1417,7 @@ impl Entry {
             Self::SpellCastReadiness => "spell_cast_readiness",
             Self::SpellFailureRate => "spell_failure_rate",
             Self::SpellBookStatus => "spell_book_status",
+            Self::FlowSpreadBlocked => "flow_spread_blocked",
         }
     }
 }

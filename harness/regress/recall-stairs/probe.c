@@ -32,6 +32,7 @@ extern void borg_rs_test_monster_tracking(void);
 extern void borg_rs_test_object_tracking(uint32_t kidx, bool flavored, uint8_t screen_attr);
 extern void borg_rs_test_tracking_evictions(void);
 extern void borg_rs_test_spell_casting(bool learned);
+extern void borg_rs_test_spread_admission(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -157,6 +158,12 @@ static int tracking_evictions(void *state)
     ok;
 }
 
+static int spread_admission(void *state)
+{
+    borg_rs_test_spread_admission();
+    ok;
+}
+
 static int spell_casting(void *state)
 {
     const struct class_book *book = &player->class->magic.books[0];
@@ -193,5 +200,6 @@ struct test tests[] = {
     { "floor item tracking", object_tracking },
     { "monster tracking", monster_tracking },
     { "tracking evictions", tracking_evictions },
+    { "flow spread admission", spread_admission },
     { NULL, NULL },
 };
