@@ -155,3 +155,19 @@ traits at the donor's original points relative to restoration.
 The receipt counts each protection evaluation, so a swap can contribute
 one for armour and one for the weapon. The full route does not require
 this receipt in aggregate. The native fixture drives both trial paths.
+
+## R10.5 line of sight and projection stepping
+
+`projection_geometry.rs` contains the integer line-of-sight and stepping
+algorithms from `angband/src/borg/borg-projection.c`. The donor defines
+`borg_los` at line 45 and `borg_inc_motion` at line 466 (line 478 in the
+patched-v19 C donor).
+
+The adapter supplies the origin bounds check and the tile predicate.
+The older donor uses `borg_cave_floor_bold`, which admits passable rubble.
+The patched-v19 donor uses `borg_cave_sight_bold`, which blocks passable
+rubble on intermediate tiles. The Rust adapter preserves that distinction
+with `PATCHED_V19`.
+
+The geometry tests, native fixture and replay comparisons cover these
+helpers. Moving them adds zero typed-policy entries or receipts.

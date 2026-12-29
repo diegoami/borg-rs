@@ -52,6 +52,26 @@ pub fn borg_los(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
     )
 }
 
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_los(st: &mut BorgState) {
+    let terrain = [(18, 12), (19, 12), (20, 12), (21, 12), (18, 0), (19, 0), (20, 0), (21, 0)];
+    let original = terrain.map(|(x, y)| st.cave.grid(x, y).feat);
+    for (x, y) in terrain {
+        st.cave.grid_mut(x, y).feat = FEAT_FLOOR as u8;
+    }
+
+    assert!(borg_los(st, 12, 18, 12, 22));
+    st.cave.grid_mut(20, 12).feat = FEAT_GRANITE as u8;
+    assert!(!borg_los(st, 12, 18, 12, 22));
+    st.cave.grid_mut(20, 12).feat = FEAT_PASS_RUBBLE as u8;
+    assert!(!borg_los(st, 12, 18, 12, 22));
+    assert!(!borg_los(st, 0, 18, 0, 22));
+
+    for ((x, y), feat) in terrain.into_iter().zip(original) {
+        st.cave.grid_mut(x, y).feat = feat;
+    }
+}
+
 /// `z_info->max_range`
 fn max_range() -> i32 {
     i32::from(engine::z_info().max_range)

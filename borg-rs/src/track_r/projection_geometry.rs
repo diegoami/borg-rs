@@ -1,5 +1,9 @@
 //! Integer line of sight and projection stepping.
 //!
+//! The LOS adapter supplies `borg_cave_sight_bold`. The patched-v19 profile
+//! blocks passable rubble on intermediate tiles, and the other profiles use
+//! the floor predicate directly.
+//!
 //! Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
 //! Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
 //!
@@ -442,8 +446,12 @@ mod tests {
         assert!(!los(2, 1, 2, 8));
         assert!(los(1, 3, 3, 3) == f(2, 3));
         assert!(!los(1, 3, 4, 3));
-        /* Knight moves: open via the straight neighbour */
+        assert!(!los(2, 8, 2, 1));
+        assert!(!los(4, 3, 1, 3));
+        /* Knight moves: open via the straight neighbour or blocked by it */
         assert!(los(1, 2, 3, 3));
+        assert!(!los(1, 3, 3, 2));
+        assert!(!los(4, 5, 3, 7));
         /* Shallow: open, blocked by (2,3), blocked by (4,6) after the
          * exact-corner case qy == f2 */
         assert!(los(1, 4, 3, 9));
