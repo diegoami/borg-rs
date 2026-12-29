@@ -101,4 +101,4 @@ unreached need a focused control or an explicit source classification.
 | `borg_spell_fail_rate` | `spell_casting.rs` owns the calculation and requests the live light and zero-failure observations in donor order. |
 | `user_abort` | Input lifecycle adapter. It consumes terminal events, logs the event and releases control. |
 | `borg_cheat_spell` | The adapter reads the class book and updates the spell table. `observations.rs` classifies each observed status. |
-| `lost_critical` | `equipment.rs` owns critical protection for backup swaps. The swap adapter retains the timing of protection reads relative to trial and restoration. |
+| `borg_backup_swap` (former `lost_critical` helper) | `equipment.rs` owns critical protection for backup swaps. The swap adapter retains the timing of protection reads relative to trial and restoration. |

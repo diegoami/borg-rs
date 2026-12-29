@@ -23,6 +23,10 @@ class BackupSwapDonorTests(unittest.TestCase):
     def test_backup_swap_protection_donor_sources_are_pinned(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / "angband/src/borg/borg-item-wear.c").read_text()
+        swap = source.split("bool borg_backup_swap", 1)[1]
+        capture = swap.split("if (armour_swap) {", 1)[1].split("/* Check the items", 1)[0]
+        self.assertEqual(sha256("".join(capture.split()).encode()).hexdigest(),
+                         "c59231511e6fab808e1155306e54de502986ca16e49c577b4daf5ae6ed3d8ae9")
         _, armour, weapon = source.split('if ((save_rconf) && borg.trait[BI_RCONF] == 0)')
         for body, stop, expected in (
             (armour, "/* Restore bonuses */", "8c8de35abb90b2f309e5bd1157bfec677ba6bdfad16f54beb5bc50f942e46949"),

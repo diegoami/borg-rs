@@ -161,7 +161,10 @@ static int tracking_evictions(void *state)
 
 static int backup_swap_protection(void *state)
 {
+    int16_t max_depth = player->max_depth;
+    player->max_depth = 50;
     borg_rs_test_backup_swap_protection();
+    player->max_depth = max_depth;
     ok;
 }
 

@@ -151,3 +151,7 @@ free action. Light or dark resistance can stand in for blindness
 resistance, and a perfect saving throw can stand in for blindness
 resistance or free action. The equipment adapter reads the trial
 traits at the donor's original points relative to restoration.
+
+The receipt counts each protection evaluation, so a swap can contribute
+one for armour and one for the weapon. The full route does not require
+this receipt in aggregate. The native fixture drives both trial paths.
