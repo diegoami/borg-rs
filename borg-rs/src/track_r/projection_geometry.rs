@@ -373,6 +373,63 @@ pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2
     }
 }
 
+pub(crate) enum ProjectionMode {
+    Pure { block_origin_monster: bool },
+    Dark,
+}
+
+pub(crate) struct ProjectionTile {
+    pub unknown: bool,
+    pub floor: bool,
+    pub rubble: bool,
+    pub monster: bool,
+}
+
+/// The donor's pure and dark projection checks share the same ray and
+/// differ in how they treat unknown tiles and monsters at the origin.
+pub(crate) fn projectable_with(
+    (y1, x1): (i32, i32),
+    (y2, x2): (i32, i32),
+    max_range: impl Fn() -> i32,
+    mode: ProjectionMode,
+    rubble_blocks: bool,
+    tile_at: impl Fn(i32, i32) -> ProjectionTile,
+) -> bool {
+    let (needs_unknown, block_origin_monster) = match mode {
+        ProjectionMode::Pure { block_origin_monster } => (false, block_origin_monster),
+        ProjectionMode::Dark => (true, true),
+    };
+    let (mut y, mut x) = (y1, x1);
+    let mut saw_unknown = false;
+
+    let mut distance = 0;
+    while distance <= max_range() {
+        let tile = tile_at(y, x);
+        if distance != 0 {
+            if !tile.floor || (tile.unknown && !needs_unknown) {
+                break;
+            }
+            saw_unknown |= tile.unknown;
+        }
+
+        // The target can contain a monster or walkable rubble.
+        if (y, x) == (y2, x2) && (!needs_unknown || saw_unknown) {
+            return true;
+        }
+
+        if (distance != 0 && rubble_blocks && tile.rubble)
+            || ((distance != 0 || block_origin_monster) && tile.monster)
+        {
+            break;
+        }
+
+        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
+        distance += 1;
+    }
+
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,6 +524,60 @@ mod tests {
         /* Bad origin (adjacent grids never ask) */
         assert!(!los_with(1, 4, 3, 9, || false, &f));
         assert!(los_with(1, 1, 2, 2, || false, &f));
+    }
+
+    fn project_row(row: &str, target: i32, range: i32, mode: ProjectionMode, rubble_blocks: bool) -> bool {
+        projectable_with((7, 0), (7, target), || range, mode, rubble_blocks, |y, x| {
+            assert_eq!(y, 7);
+            let tile = row.as_bytes()[x as usize];
+            ProjectionTile {
+                unknown: tile == b'?',
+                floor: tile != b'#',
+                rubble: tile == b':',
+                monster: tile == b'M',
+            }
+        })
+    }
+
+    #[test]
+    fn pure_projection_checks_terrain_before_arrival_and_obstructions_afterward() {
+        let pure = |row, target, range, rubble_blocks| {
+            project_row(row, target, range, ProjectionMode::Pure { block_origin_monster: false }, rubble_blocks)
+        };
+        assert!(pure("#..M", 3, 3, true));
+        assert!(pure("...:", 3, 3, true));
+        assert!(!pure("...#", 3, 3, false));
+        assert!(!pure("...?", 3, 3, false));
+        assert!(!pure(".M", 3, 3, false));
+        assert!(!pure(".?", 3, 3, false));
+        assert!(!pure(".:", 3, 3, true));
+        assert!(pure(".:..", 3, 3, false));
+        assert!(!pure("...", 3, 2, false));
+    }
+
+    #[test]
+    fn dark_projection_requires_unknown_terrain_beyond_the_origin() {
+        let dark = |row, target, rubble_blocks| {
+            project_row(row, target, target, ProjectionMode::Dark, rubble_blocks)
+        };
+        assert!(!dark("?...", 3, false));
+        assert!(dark("...?", 3, true));
+        assert!(dark(".?.M", 3, true));
+        assert!(dark(".?.:", 3, true));
+        assert!(!dark(".?.#", 3, false));
+        assert!(!dark(".?M", 3, false));
+        assert!(!dark(".?:", 3, true));
+        assert!(dark(".?:.", 3, false));
+    }
+
+    #[test]
+    fn projection_preserves_the_origin_monster_rule() {
+        let patched = ProjectionMode::Pure { block_origin_monster: false };
+        let vanilla = ProjectionMode::Pure { block_origin_monster: true };
+        assert!(project_row("M...", 3, 3, patched, true));
+        assert!(!project_row("M", 3, 3, vanilla, false));
+        assert!(!project_row("M", 3, 3, ProjectionMode::Dark, false));
+        assert!(project_row("M", 0, 0, ProjectionMode::Pure { block_origin_monster: true }, false));
     }
 
     #[test]
