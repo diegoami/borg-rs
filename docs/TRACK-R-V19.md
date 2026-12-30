@@ -186,3 +186,18 @@ accepting the target, then check whether monsters or patched-v19 rubble
 block further travel. Dark projection checks for an origin monster in
 every profile. Pure projection checks for one in vanilla. Geometry
 tests and replay comparisons cover the paths.
+
+## R10.5 ordinary and offset projection paths
+
+`projection_geometry.rs` traverses the ray for `borg_projectable`
+and `borg_offset_projectable`. These functions start at lines 244 and
+327 in `angband/src/borg/borg-projection.c` (244 and 331 in the
+patched-v19 C donor). Ordinary projection asks the adapter for its
+unknown-terrain limit on each step. The adapter computes that limit
+from current HP, defensive position, monster danger and regional fear.
+
+Ordinary projection accepts walkable rubble at the target. Patched-v19
+blocks further travel through it. Offset projection rejects walkable
+rubble at the origin, at the target and along the ray in all profiles.
+Both variants ignore monsters along these paths. Geometry tests and
+replay comparisons cover the paths.

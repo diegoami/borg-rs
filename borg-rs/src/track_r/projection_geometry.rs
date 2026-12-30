@@ -373,7 +373,9 @@ pub fn borg_inc_motion(py: &mut i32, px: &mut i32, y1: i32, x1: i32, y2: i32, x2
     }
 }
 
-pub(crate) enum ProjectionMode {
+pub(crate) enum ProjectionMode<'a> {
+    Ordinary { unknown_limit: &'a dyn Fn() -> i32 },
+    Offset,
     Pure { block_origin_monster: bool },
     Dark,
 }
@@ -385,41 +387,47 @@ pub(crate) struct ProjectionTile {
     pub monster: bool,
 }
 
-/// The donor's pure and dark projection checks share the same ray and
-/// differ in how they treat unknown tiles and monsters at the origin.
+/// Traverse the donor ray using the terrain and obstruction rules for the shot.
 pub(crate) fn projectable_with(
     (y1, x1): (i32, i32),
     (y2, x2): (i32, i32),
     max_range: impl Fn() -> i32,
-    mode: ProjectionMode,
+    mode: ProjectionMode<'_>,
     rubble_blocks: bool,
     tile_at: impl Fn(i32, i32) -> ProjectionTile,
 ) -> bool {
-    let (needs_unknown, block_origin_monster) = match mode {
-        ProjectionMode::Pure { block_origin_monster } => (false, block_origin_monster),
-        ProjectionMode::Dark => (true, true),
-    };
+    let needs_unknown = matches!(mode, ProjectionMode::Dark);
+    let offset = matches!(mode, ProjectionMode::Offset);
     let (mut y, mut x) = (y1, x1);
     let mut saw_unknown = false;
 
     let mut distance = 0;
     while distance <= max_range() {
         let tile = tile_at(y, x);
-        if distance != 0 {
-            if !tile.floor || (tile.unknown && !needs_unknown) {
-                break;
-            }
-            saw_unknown |= tile.unknown;
+        let unknown_limit = match mode {
+            ProjectionMode::Ordinary { unknown_limit } => unknown_limit(),
+            _ => 0,
+        };
+        if (tile.unknown && !needs_unknown && distance > unknown_limit)
+            || (offset && tile.rubble)
+            || (distance != 0 && !tile.floor)
+        {
+            break;
         }
+        saw_unknown |= distance != 0 && tile.unknown;
 
-        // The target can contain a monster or walkable rubble.
+        // A valid target can contain a monster. Offset shots also check
+        // rubble before arrival, while the other shots check it afterward.
         if (y, x) == (y2, x2) && (!needs_unknown || saw_unknown) {
             return true;
         }
 
-        if (distance != 0 && rubble_blocks && tile.rubble)
-            || ((distance != 0 || block_origin_monster) && tile.monster)
-        {
+        let monster_blocks = match mode {
+            ProjectionMode::Pure { block_origin_monster } => distance != 0 || block_origin_monster,
+            ProjectionMode::Dark => true,
+            ProjectionMode::Ordinary { .. } | ProjectionMode::Offset => false,
+        };
+        if (distance != 0 && rubble_blocks && tile.rubble) || (monster_blocks && tile.monster) {
             break;
         }
 
@@ -526,7 +534,7 @@ mod tests {
         assert!(los_with(1, 1, 2, 2, || false, &f));
     }
 
-    fn project_row(row: &str, target: i32, range: i32, mode: ProjectionMode, rubble_blocks: bool) -> bool {
+    fn project_row(row: &str, target: i32, range: i32, mode: ProjectionMode<'_>, rubble_blocks: bool) -> bool {
         projectable_with((7, 0), (7, target), || range, mode, rubble_blocks, |y, x| {
             assert_eq!(y, 7);
             let tile = row.as_bytes()[x as usize];
@@ -537,6 +545,39 @@ mod tests {
                 monster: tile == b'M',
             }
         })
+    }
+
+    #[test]
+    fn ordinary_projection_uses_the_supplied_unknown_limit() {
+        let ordinary = |row, target, unknown_limit, rubble_blocks| {
+            project_row(
+                row, target, target, ProjectionMode::Ordinary { unknown_limit: &|| unknown_limit },
+                rubble_blocks,
+            )
+        };
+        assert!(ordinary("?M?", 2, 2, true));
+        assert!(!ordinary("...?", 3, 2, false));
+        assert!(ordinary("...?", 3, 3, false));
+        assert!(!ordinary("...#", 3, 3, false));
+        assert!(ordinary("...:", 3, 3, true));
+        assert!(!ordinary(".:", 3, 3, true));
+        assert!(ordinary(".:..", 3, 3, false));
+    }
+
+    #[test]
+    fn offset_projection_rejects_rubble_at_the_origin_and_target() {
+        let offset = |row, target, rubble_blocks| {
+            project_row(row, target, target, ProjectionMode::Offset, rubble_blocks)
+        };
+        assert!(offset("?MM", 2, false));
+        assert!(offset("?", 0, false));
+        assert!(!offset(":", 0, false));
+        assert!(!offset(":..", 2, false));
+        assert!(!offset(".:", 2, false));
+        assert!(!offset("..:", 2, false));
+        assert!(!offset("..:", 2, true));
+        assert!(!offset("..?", 2, false));
+        assert!(!offset("..#", 2, false));
     }
 
     #[test]
