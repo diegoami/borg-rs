@@ -3488,6 +3488,12 @@ pub extern "C" fn borg_rs_test_cave_view() {
     enter(crate::borg_cave_view::test_cave_view);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_item_price(sword: u32, artifact: u8, ego: u8, dog: u32) {
+    enter(|st| crate::borg_item_analyze::test_item_price(&st.item_val, sword, artifact, ego, dog));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

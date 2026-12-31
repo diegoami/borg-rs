@@ -38,6 +38,7 @@ extern void borg_rs_test_los(void);
 extern void borg_rs_test_projection_unknown_limit(void);
 extern void borg_rs_test_cave_light(void);
 extern void borg_rs_test_cave_view(void);
+extern void borg_rs_test_item_price(uint32_t sword, uint8_t artifact, uint8_t ego, uint32_t dog);
 static int spell_casting(void *state);
 static term screen;
 
@@ -196,6 +197,22 @@ static int cave_view(void *state)
     ok;
 }
 
+static int item_price(void *state)
+{
+    int sword_sval = lookup_sval(TV_SWORD, "Long Sword");
+    const struct object_kind *sword = lookup_kind(TV_SWORD, sword_sval);
+    const struct object_kind *dog = lookup_kind(TV_RING, lookup_sval(TV_RING, "the Dog"));
+    const struct artifact *artifact = lookup_artifact_name("Narthanc");
+    const struct ego_item *ego = lookup_ego_item("of Slay Orc", TV_SWORD, sword_sval);
+    require(sword && dog && artifact && ego);
+    require(artifact->aidx > 0 && artifact->aidx <= UINT8_MAX);
+    require(ego->eidx > 0 && ego->eidx <= UINT8_MAX && ego->eidx != artifact->aidx);
+    require(sword->cost > 0 && artifact->cost > 0 && ego->cost > 0);
+    require(artifact->cost != ego->cost);
+    borg_rs_test_item_price(sword->kidx, artifact->aidx, ego->eidx, dog->kidx);
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -244,5 +261,6 @@ struct test tests[] = {
     { "projection unknown limit", projection_unknown_limit },
     { "cave light", cave_light },
     { "cave view", cave_view },
+    { "item price", item_price },
     { NULL, NULL },
 };

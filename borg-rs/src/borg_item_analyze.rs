@@ -22,14 +22,10 @@ use crate::borg_headers::borg_item_h::*;
 use crate::headers::list_kind_flags_h::{
     KF_RAND_BASE_RES, KF_RAND_HI_RES, KF_RAND_POWER, KF_RAND_RES_POWER, KF_RAND_SUSTAIN,
 };
-use crate::headers::list_object_modifiers_h::*;
-use crate::headers::list_stats_h::{OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MOD_STR, OBJ_MOD_WIS};
 use crate::headers::list_tvals_h::*;
 use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::ELEM_MAX;
-
-/// `MAX_BLOWS` (player-calcs.h)
-const MAX_BLOWS: i32 = 5;
+use crate::track_r::item_price::{guessed_value, known_value, KindPrice};
 
 /// `FLAG_START` / `FLAG_END` (z-bitflag.h)
 const FLAG_START: i32 = 1;
@@ -38,249 +34,46 @@ const FLAG_END: i32 = 0;
 /// `sizeof(item->desc)`
 const DESC_SIZE: usize = 80;
 
-/// Determine the "base price" of a known item (`borg_object_value_known`,
-/// adapted from `object_value_known()`): a guess at the value of an item
-/// if it was sold to a store, with perfect "charisma" modifiers.
-///
-/// The `long` sums are done in `i64` and truncated to `int32_t` as in C;
-/// the stat bonus test reads the positive `OBJ_MOD_*` modifiers
-/// (better-borg-c milestone8 patch 0082).
 fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
-    let k_ptr = engine::kind(item.kind as usize);
-
-    /* Worthless items */
-    if k_ptr.cost == 0 {
-        return 0;
-    }
-
-    /* Extract the base value */
-    let mut value: i32 = k_ptr.cost;
-
-    /* Use artifact base costs Cheat */
-    if item.art_idx != 0 {
-        let a_ptr = engine::artifact(usize::from(item.art_idx));
-
-        /* Worthless artifacts */
-        if a_ptr.cost == 0 {
-            return 0;
-        }
-
-        /* Use the artifact cost Cheat */
-        value = a_ptr.cost;
-    }
-
-    /* Add in ego-item bonus cost Cheat */
-    if item.ego_idx != 0 {
-        let e_ptr = engine::ego(usize::from(item.ego_idx));
-
-        /* Worthless ego-items */
-        if e_ptr.cost == 0 {
-            return 0;
-        }
-
-        /* Reward the ego-item cost Cheat */
-        value = value.wrapping_add(e_ptr.cost);
-    }
-
-    /* `value += x * nL` (computed as long, stored as int32_t) */
-    let add_long = |value: i32, x: i64| (i64::from(value) + x) as i32;
-    let m = |i: u32| i64::from(item.modifiers[i as usize]);
-
-    /* Analyze pval bonus */
-    match u32::from(item.tval) {
-        /* Wands/Staffs */
-        TV_WAND | TV_STAFF => {
-            /* Pay extra for charges */
-            value = value.wrapping_add((value / 20).wrapping_mul(i32::from(item.pval)));
-        }
-
-        /* Wearable items */
-        TV_SHOT | TV_ARROW | TV_BOLT | TV_BOW | TV_DIGGING | TV_HAFTED | TV_POLEARM
-        | TV_SWORD | TV_BOOTS | TV_GLOVES | TV_HELM | TV_CROWN | TV_SHIELD | TV_CLOAK
-        | TV_SOFT_ARMOR | TV_HARD_ARMOR | TV_DRAG_ARMOR | TV_LIGHT | TV_AMULET | TV_RING => {
-            /* Negative "pval" is always bad */
-            if item.pval < 0 {
-                return 0;
-            }
-
-            /* Give credit for stat bonuses (the stat modifiers themselves:
-             * better-borg-c milestone8 patch 0082) */
-            for stat in [OBJ_MOD_STR, OBJ_MOD_INT, OBJ_MOD_WIS, OBJ_MOD_DEX, OBJ_MOD_CON] {
-                if m(stat) > 0 {
-                    value = add_long(value, m(stat) * 200);
-                }
-            }
-
-            /* Give credit for stealth and searching */
-            value = add_long(value, m(OBJ_MOD_STEALTH) * 100);
-            value = add_long(value, m(OBJ_MOD_SEARCH) * 100);
-
-            /* Give credit for infra-vision and tunneling */
-            value = add_long(value, m(OBJ_MOD_INFRA) * 50);
-            value = add_long(value, m(OBJ_MOD_TUNNEL) * 50);
-
-            /* Give credit for extra attacks */
-            if m(OBJ_MOD_BLOWS) != 0 {
-                if m(OBJ_MOD_BLOWS) > i64::from(MAX_BLOWS) {
-                    value = add_long(value, i64::from(MAX_BLOWS) * 2000);
-                } else {
-                    value = add_long(value, m(OBJ_MOD_BLOWS) * 2000);
-                }
-            }
-            value = add_long(value, m(OBJ_MOD_SHOTS) * 2000);
-
-            /* Give credit for speed bonus */
-            value = add_long(value, m(OBJ_MOD_SPEED) * 30000);
-
-            /* Give credit for glowing bonus */
-            value = add_long(value, m(OBJ_MOD_LIGHT) * 100);
-
-            /* Give credit for might */
-            value = add_long(value, m(OBJ_MOD_MIGHT) * 100);
-
-            /* Give credit for moves */
-            value = add_long(value, m(OBJ_MOD_MOVES) * 100);
-
-            /* Give credit for damage reduction */
-            value = add_long(value, m(OBJ_MOD_DAM_RED) * 200);
-        }
-        _ => {}
-    }
-
-    let (to_h, to_d, to_a) = (i32::from(item.to_h), i32::from(item.to_d), i32::from(item.to_a));
-    let (dd, ds) = (i32::from(item.dd), i32::from(item.ds));
-
-    /* Analyze the item */
-    match u32::from(item.tval) {
-        /* Rings/Amulets */
-        TV_RING | TV_AMULET => {
-            /* HACK special case (rings only, then fall through) */
-            if u32::from(item.tval) == TV_RING && i32::from(item.sval) == iv.sv_ring_dog {
-                return 0;
-            }
-
-            /* Negative bonuses are bad */
-            if to_a < 0 {
-                return 0;
-            }
-            if to_h < 0 {
-                return 0;
-            }
-            if to_d < 0 {
-                return 0;
-            }
-
-            /* Give credit for bonuses */
-            value = add_long(value, i64::from(to_h + to_d + to_a) * 100);
-        }
-
-        /* Armor */
-        TV_BOOTS | TV_GLOVES | TV_CLOAK | TV_CROWN | TV_HELM | TV_SHIELD | TV_SOFT_ARMOR
-        | TV_HARD_ARMOR | TV_DRAG_ARMOR => {
-            /* Negative armor bonus */
-            if to_a < 0 {
-                return 0;
-            }
-
-            /* Give credit for bonuses */
-            /* ignore low to_hit on armor for now since the base armor is marked */
-            /* and that should be built into the value */
-            if to_h < 0 && to_h > -5 {
-                value = add_long(value, i64::from(to_d + to_a) * 100);
-            } else {
-                value = add_long(value, i64::from(to_h + to_d + to_a) * 100);
-            }
-        }
-
-        /* Bows/Weapons */
-        TV_BOW | TV_DIGGING | TV_HAFTED | TV_SWORD | TV_POLEARM => {
-            /* Negative hit/damage bonuses */
-            if to_h + to_d < 0 {
-                return 0;
-            }
-
-            /* Factor in the bonuses */
-            value = add_long(value, i64::from(to_h + to_d + to_a) * 100);
-
-            /* Factor in extra damage dice */
-            if dd > k_ptr.dd && ds == k_ptr.ds {
-                value = add_long(value, i64::from((dd - k_ptr.dd).wrapping_mul(ds)) * 200);
-            }
-        }
-
-        /* Ammo */
-        TV_SHOT | TV_ARROW | TV_BOLT => {
-            /* Negative hit/damage bonuses */
-            if to_h + to_d < 0 {
-                return 0;
-            }
-
-            /* Factor in the bonuses */
-            value = add_long(value, i64::from(to_h + to_d) * 5);
-
-            /* Factor in extra damage dice */
-            if dd > k_ptr.dd && ds == k_ptr.ds {
-                value = add_long(value, i64::from((dd - k_ptr.dd).wrapping_mul(ds)) * 5);
-            }
-        }
-        _ => {}
-    }
-
-    /* Return the value */
-    value
+    let kind = engine::kind(item.kind as usize);
+    known_value(
+        item,
+        KindPrice { cost: kind.cost, dd: kind.dd, ds: kind.ds },
+        iv.sv_ring_dog,
+        |idx| engine::artifact(idx).cost,
+        |idx| engine::ego(idx).cost,
+    )
 }
 
-/// Guess the value of un-id'd items (`borg_object_value_guess`).
-fn borg_object_value_guess(item: &borg_item) -> i32 {
-    let mut value: i32;
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_item_price(iv: &ItemValState, sword: u32, artifact: u8, ego: u8, dog: u32) {
+    let kind = engine::kind(sword as usize);
+    let artifact_cost = engine::artifact(usize::from(artifact)).cost;
+    let ego_cost = engine::ego(usize::from(ego)).cost;
 
-    /* Guess at value */
-    match u32::from(item.tval) {
-        TV_FOOD => value = 5,
-        TV_POTION => value = 20,
-        TV_SCROLL => value = 20,
-        TV_STAFF => value = 70,
-        TV_WAND => value = 50,
-        TV_ROD => value = 90,
-        TV_RING | TV_AMULET => {
-            value = 45;
+    let mut item = crate::borg_item::blank_item();
+    item.kind = sword;
+    item.tval = TV_SWORD as u8;
+    item.dd = (kind.dd + 1) as u8;
+    item.ds = kind.ds as u8;
+    let dice_bonus = kind.ds * 200;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost + dice_bonus);
 
-            /* Negative bonuses are bad */
-            if item.to_a < 0 {
-                value = 0;
-            }
-            if item.to_h < 0 {
-                value = 0;
-            }
-            if item.to_d < 0 {
-                value = 0;
-            }
+    item.ego_idx = ego;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost + ego_cost + dice_bonus);
+    item.ego_idx = 0;
+    item.art_idx = artifact;
+    assert_eq!(borg_object_value_known(iv, &item), artifact_cost + dice_bonus);
 
-            let mut i = 0;
-            while i < OBJ_MOD_MAX as usize && value != 0 {
-                if item.modifiers[i] < 0 {
-                    value = 0;
-                }
-                i += 1;
-            }
-        }
-        _ => {
-            value = 20;
-
-            /* Negative bonuses are bad */
-            if item.to_a < 0 {
-                value = 0;
-            }
-            if item.to_h < 0 {
-                value = 0;
-            }
-            if item.to_d < 0 {
-                value = 0;
-            }
-        }
-    }
-
-    value
+    let kind = engine::kind(dog as usize);
+    item = crate::borg_item::blank_item();
+    item.kind = dog;
+    item.tval = TV_RING as u8;
+    item.sval = u8::try_from(kind.sval).expect("dog ring subtype fits");
+    assert!(kind.cost > 0);
+    assert_eq!(borg_object_value_known(iv, &item), 0);
+    item.sval += 1;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost);
 }
 
 /// Convert from the object slays structure to a basic multiplier per race
@@ -582,7 +375,7 @@ pub fn borg_item_analyze(
     } else if item.aware {
         item.value = o.kind_cost();
     } else {
-        item.value = borg_object_value_guess(item);
+        item.value = guessed_value(item);
     }
 
     /* If it's not The One Ring, then it's worthless if cursed */
@@ -628,20 +421,5 @@ mod tests {
         );
         assert_eq!(borg_curse_index(b"Vulnerability"), BORG_CURSE_UNKNOWN);
         assert_eq!(borg_curse_index(b""), BORG_CURSE_UNKNOWN);
-    }
-
-    #[test]
-    fn value_guess() {
-        let mut it = crate::borg_item::blank_item();
-        it.tval = TV_ROD as u8;
-        assert_eq!(borg_object_value_guess(&it), 90);
-        it.tval = TV_RING as u8;
-        assert_eq!(borg_object_value_guess(&it), 45);
-        it.modifiers[OBJ_MOD_SPEED as usize] = -1;
-        assert_eq!(borg_object_value_guess(&it), 0);
-        it.tval = TV_SWORD as u8;
-        assert_eq!(borg_object_value_guess(&it), 20);
-        it.to_d = -1;
-        assert_eq!(borg_object_value_guess(&it), 0);
     }
 }

@@ -63,6 +63,7 @@ pub(crate) mod equipment_details;
 pub(crate) mod home_power;
 pub(crate) mod inventory_power;
 pub(crate) mod inventory_valuation;
+pub(crate) mod item_price;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recall;
