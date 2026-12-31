@@ -47,6 +47,9 @@ fn update_view_aux(
     }
 
     let wall = !map.tile(y, x).transparent;
+    // The donor's vis1/vis2 denote the easy primary/secondary neighbours.
+    // Two easy neighbours set the easy mark. An easy primary, two visible
+    // neighbours, or a wall can mark the target without a LOS check.
     let primary_easy = primary_visible && primary.easy;
     let secondary_easy = secondary_visible && secondary.easy;
     if primary_easy || (primary_visible && secondary_visible) || wall || map.line_of_sight(y, x) {
@@ -347,6 +350,18 @@ mod tests {
         assert_eq!(map.marked, [(4, 5, true)]);
         assert_eq!(scan_ray(&mut map, 4, 4, 0, -1, 5), 6);
         assert_eq!(&map.marked[1..], [(4, 3, true), (4, 2, true), (4, 1, true)]);
+    }
+
+    #[test]
+    fn strip_requires_two_easy_neighbours_for_an_easy_mark() {
+        let mut map = TestMap::open();
+        map.tiles[3][3].viewed = true;
+        map.tiles[3][3].easy = true;
+        map.tiles[3][4].viewed = true;
+
+        assert!(!update_view_aux(&mut map, 4, 4, 3, 3, 3, 4));
+        assert_eq!(map.marked, [(4, 4, false)]);
+        assert_eq!(map.los_calls.get(), 0);
     }
 
     #[test]

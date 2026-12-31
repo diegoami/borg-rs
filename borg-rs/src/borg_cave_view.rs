@@ -117,3 +117,53 @@ pub fn borg_update_view(st: &mut BorgState) {
         st.cave.grid_mut(x, y).info &= !BORG_XTRA;
     }
 }
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_cave_view(st: &mut BorgState) {
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE, FEAT_PASS_RUBBLE};
+
+    assert!(crate::track_r::PATCHED_V19);
+    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+    let original_view = std::mem::take(&mut st.view);
+    let mut terrain = Vec::new();
+    for dy in -3i32..=3 {
+        for dx in -3i32..=3 {
+            let grid = st.cave.grid_mut(cx + dx, cy + dy);
+            terrain.push((cy + dy, cx + dx, *grid));
+            grid.feat = if dy.abs() <= 1 && dx.abs() <= 1 {
+                FEAT_FLOOR as u8
+            } else {
+                FEAT_GRANITE as u8
+            };
+            grid.info &= !(BORG_VIEW | BORG_XTRA);
+        }
+    }
+
+    st.cave.grid_mut(cx + 1, cy).feat = FEAT_PASS_RUBBLE as u8;
+    st.mark(cy + 3, cx, false);
+    borg_update_view(st);
+
+    let expected = [
+        (0, 0), (1, 1), (2, 2), (1, -1), (2, -2),
+        (-1, 1), (-2, 2), (-1, -1), (-2, -2),
+        (1, 0), (2, 0), (-1, 0), (-2, 0), (0, 1), (0, -1), (0, -2),
+    ];
+    let count = st.view.view_n as usize;
+    let actual: Vec<_> = (0..count)
+        .map(|n| (i32::from(st.view.view_y[n]) - cy, i32::from(st.view.view_x[n]) - cx))
+        .collect();
+    assert!(actual.starts_with(&expected));
+    assert!(actual.iter().any(|&(dy, dx)| dy != 0 && dx != 0 && dy.abs() != dx.abs()));
+    assert_eq!(st.cave.grid(cx + 2, cy).info & BORG_VIEW, 0);
+    assert_eq!(st.cave.grid(cx, cy + 3).info & BORG_VIEW, 0);
+    for &(dy, dx) in &actual {
+        assert!(dy.abs() <= 2 && dx.abs() <= 2);
+        let info = st.cave.grid(cx + dx, cy + dy).info;
+        assert_eq!(info & (BORG_VIEW | BORG_XTRA), BORG_VIEW);
+    }
+
+    for (y, x, grid) in terrain {
+        *st.cave.grid_mut(x, y) = grid;
+    }
+    st.view = original_view;
+}

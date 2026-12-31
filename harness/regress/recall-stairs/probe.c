@@ -37,6 +37,7 @@ extern void borg_rs_test_backup_swap_protection(void);
 extern void borg_rs_test_los(void);
 extern void borg_rs_test_projection_unknown_limit(void);
 extern void borg_rs_test_cave_light(void);
+extern void borg_rs_test_cave_view(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -189,6 +190,12 @@ static int cave_light(void *state)
     ok;
 }
 
+static int cave_view(void *state)
+{
+    borg_rs_test_cave_view();
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -236,5 +243,6 @@ struct test tests[] = {
     { "line of sight", line_of_sight },
     { "projection unknown limit", projection_unknown_limit },
     { "cave light", cave_light },
+    { "cave view", cave_view },
     { NULL, NULL },
 };

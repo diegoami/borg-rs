@@ -228,3 +228,7 @@ records the player first and retains diagonal, axial and strip order.
 It reads marks from the earlier parts of the scan when deciding whether
 to check line of sight. The adapter clears the old view before scanning
 and removes the temporary easy-view marks afterward.
+
+The view adapter uses `borg_cave_sight_grid`. Walkable rubble obstructs
+sight in patched-v19. The older patched profile and vanilla use the
+floor predicate, which counts walkable rubble as transparent.
