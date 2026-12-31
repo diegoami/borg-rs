@@ -30,13 +30,17 @@ driver = r'''
 use std::cell::{Cell, RefCell};
 use headers::{list_object_modifiers_h::*, list_stats_h::*, list_tvals_h::*, obj_properties_h::OBJ_MOD_MAX};
 use borg_headers::borg_item_h::borg_item;
-use item_price::{guessed_value, known_value, KindPrice};
+use item_price::{analyzed_value, guessed_value, known_value, KindPrice};
 
 const MAX_BLOWS: i32 = 5;
 
 mod borg_headers {
     pub mod borg_item_h {
         pub struct borg_item {
+            pub ident: bool,
+            pub aware: bool,
+            pub cursed: bool,
+            pub one_ring: bool,
             pub kind: u32,
             pub tval: u8,
             pub sval: u8,
@@ -90,6 +94,10 @@ fn main() {
             ds: 1 + (next(&mut random) % 8) as i32,
         })));
         let item = borg_item {
+            ident: trial & 1 != 0,
+            aware: trial & 2 != 0,
+            cursed: trial & 4 != 0,
+            one_ring: trial & 8 != 0,
             kind: trial % 101,
             tval: (trial % 95) as u8,
             sval: (next(&mut random) % 12) as u8,
@@ -110,9 +118,28 @@ fn main() {
             iv.sv_ring_dog, |idx| engine::artifact(idx).cost, |idx| engine::ego(idx).cost);
         assert_eq!(expected, actual);
         assert_eq!(READS.with(|reads| std::mem::take(&mut *reads.borrow_mut())), expected_reads);
-        assert_eq!(borg_object_value_guess(&item), guessed_value(&item));
+        let guess = borg_object_value_guess(&item);
+        assert_eq!(guess, guessed_value(&item));
+
+        let mut reference = if item.ident {
+            expected
+        } else if item.aware {
+            kind.cost
+        } else {
+            guess
+        };
+        if item.cursed && !item.one_ring {
+            reference = 0;
+        }
+        let source = Cell::new(None);
+        assert_eq!(analyzed_value(&item,
+            || { source.set(Some("known")); actual },
+            || { source.set(Some("aware")); kind.cost }), reference);
+        let expected_source = if item.ident { Some("known") } else if item.aware { Some("aware") } else { None };
+        assert_eq!(source.get(), expected_source);
     }
     println!("500000 price comparisons matched, including ordered lookup traces for known items");
+    println!("250000 price selections matched, including the selected lookup source");
 }
 '''
 module = ROOT / "borg-rs/src/track_r/item_price.rs"

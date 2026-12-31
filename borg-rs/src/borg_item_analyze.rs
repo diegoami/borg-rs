@@ -25,7 +25,8 @@ use crate::headers::list_kind_flags_h::{
 use crate::headers::list_tvals_h::*;
 use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::ELEM_MAX;
-use crate::track_r::item_price::{guessed_value, known_value, KindPrice};
+use crate::track_r::item_analysis::resolve_pval;
+use crate::track_r::item_price::{analyzed_value, known_value, KindPrice};
 
 /// `FLAG_START` / `FLAG_END` (z-bitflag.h)
 const FLAG_START: i32 = 1;
@@ -312,49 +313,13 @@ pub fn borg_item_analyze(
         }
     }
 
-    /* default the pval */
-    if item.ident {
-        item.pval = o.pval();
-    }
-
-    /* Rods are considered pval 1 if charged */
-    if u32::from(item.tval) == TV_ROD {
-        /* XXX There should be an obj_rod_charging() function for this logic */
-        /* This was ripped from object/obj-desc.c */
-        if item.iqty == 1 {
-            item.pval = if real_item.timeout() != 0 { 0 } else { 1 };
-        } else {
-            let mut time_base = real_item.kind_time_min();
-            if time_base == 0 {
-                time_base = 1;
-            }
-
-            /*
-             * Find out how many rods are charging, by dividing
-             * current timeout by each rod's maximum timeout.
-             * Ensure that any remainder is rounded up.  Display
-             * very discharged stacks as merely fully discharged.
-             */
-            let power = (i32::from(real_item.timeout()).wrapping_add(time_base.wrapping_sub(1)))
-                .wrapping_div(time_base);
-            item.pval = if power < i32::from(item.iqty) { 1 } else { 0 };
-        }
-    } else if u32::from(item.tval) == TV_STAFF || u32::from(item.tval) == TV_WAND {
-        /* Staffs & wands considered charged unless they are known empty */
-
-        /* Assume good */
-        item.pval = 1;
-
-        /* if Known, get correct pval */
-        if item.ident {
-            item.pval = real_item.pval();
-        }
-
-        /* if seen {empty} assume pval 0 */
-        if !item.aware && o.pval() == 0 {
-            item.pval = 0;
-        }
-    }
+    item.pval = resolve_pval(
+        item,
+        || o.pval(),
+        || real_item.pval(),
+        || real_item.timeout(),
+        || real_item.kind_time_min(),
+    );
 
     /* Kind index -- Only if we are aware of its kind */
     if item.aware {
@@ -369,19 +334,7 @@ pub fn borg_item_analyze(
         item.ego_idx = eidx as u8;
     }
 
-    /* Notice values */
-    if item.ident {
-        item.value = borg_object_value_known(iv, item);
-    } else if item.aware {
-        item.value = o.kind_cost();
-    } else {
-        item.value = guessed_value(item);
-    }
-
-    /* If it's not The One Ring, then it's worthless if cursed */
-    if item.cursed && !item.one_ring {
-        item.value = 0;
-    }
+    item.value = analyzed_value(item, || borg_object_value_known(iv, item), || o.kind_cost());
 }
 
 /// Helper to see if an object kind does a certain thing

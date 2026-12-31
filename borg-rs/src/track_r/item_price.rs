@@ -280,6 +280,23 @@ pub(crate) fn guessed_value(item: &borg_item) -> i32 {
     value
 }
 
+/// Select the donor price source before applying the curse exception.
+pub(crate) fn analyzed_value(
+    item: &borg_item,
+    known: impl FnOnce() -> i32,
+    aware_kind_cost: impl FnOnce() -> i32,
+) -> i32 {
+    let price = if item.ident {
+        known()
+    } else if item.aware {
+        aware_kind_cost()
+    } else {
+        guessed_value(item)
+    };
+
+    if item.cursed && !item.one_ring { 0 } else { price }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +383,25 @@ mod tests {
         assert_eq!(price(&item, 100), 200);
         item.to_a = -1;
         assert_eq!(price(&item, 100), 0);
+    }
+
+    #[test]
+    fn analyzed_price_uses_identification_before_awareness_and_reads_before_cursing() {
+        let mut item = crate::borg_item::blank_item();
+        item.tval = TV_FOOD as u8;
+        let unused = || panic!("unexpected price lookup");
+        assert_eq!(analyzed_value(&item, unused, unused), 5);
+        item.aware = true;
+        assert_eq!(analyzed_value(&item, unused, || 60), 60);
+        item.ident = true;
+        assert_eq!(analyzed_value(&item, || 70, unused), 70);
+
+        item.cursed = true;
+        let known_called = std::cell::Cell::new(false);
+        assert_eq!(analyzed_value(&item, || { known_called.set(true); 70 }, unused), 0);
+        assert!(known_called.get());
+        item.one_ring = true;
+        assert_eq!(analyzed_value(&item, || 70, unused), 70);
     }
 
     #[test]
