@@ -101,6 +101,50 @@ fn ordinary_unknown_limit(st: &BorgState) -> i32 {
     }
 }
 
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_projection_unknown_limit(st: &mut BorgState) {
+    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+    let (region_y, region_x) = ((cy / 11) as usize, (cx / 11) as usize);
+    let original = (
+        st.borg.tr(BI_CURHP),
+        st.borg.tr(BI_MAXHP),
+        st.borg.morgoth_position,
+        st.borg.mon.scary,
+        st.borg.avoidance,
+        st.danger.fear_region[region_y][region_x],
+    );
+    st.borg.trait_[BI_MAXHP as usize] = 90;
+    st.borg.morgoth_position = false;
+    st.borg.mon.scary = false;
+    st.borg.avoidance = 60;
+    st.danger.fear_region[region_y][region_x] = 2;
+
+    for (hp, limit) in [(29, 20), (30, 10), (44, 10), (45, 2)] {
+        st.borg.trait_[BI_CURHP as usize] = hp;
+        assert_eq!(ordinary_unknown_limit(st), limit, "current HP {hp}");
+    }
+
+    st.danger.fear_region[region_y][region_x] = 3;
+    assert!(max_range() > 2);
+    assert_eq!(ordinary_unknown_limit(st), max_range());
+    st.danger.fear_region[region_y][region_x] = 2;
+
+    st.borg.morgoth_position = true;
+    assert_eq!(ordinary_unknown_limit(st), 20);
+    st.borg.morgoth_position = false;
+    st.borg.mon.scary = true;
+    assert_eq!(ordinary_unknown_limit(st), 20);
+
+    (
+        st.borg.trait_[BI_CURHP as usize],
+        st.borg.trait_[BI_MAXHP as usize],
+        st.borg.morgoth_position,
+        st.borg.mon.scary,
+        st.borg.avoidance,
+        st.danger.fear_region[region_y][region_x],
+    ) = original;
+}
+
 /// Check the projection from (x1,y1) to (x2,y2) (`borg_projectable`).
 /// Unknown tiles count as floors within the Borg's current distance limit.
 pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
@@ -122,7 +166,7 @@ pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i3
         (y2, x2),
         max_range,
         ProjectionMode::Offset,
-        crate::track_r::PATCHED_V19,
+        false, // Offset shots apply their own profile-independent rubble check.
         |y, x| projection_tile(st.cave.grid(x, y)),
     )
 }

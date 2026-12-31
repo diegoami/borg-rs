@@ -556,6 +556,7 @@ mod tests {
             )
         };
         assert!(ordinary("?M?", 2, 2, true));
+        assert!(ordinary(":..", 2, 2, true));
         assert!(!ordinary("...?", 3, 2, false));
         assert!(ordinary("...?", 3, 3, false));
         assert!(!ordinary("...#", 3, 3, false));
@@ -586,6 +587,7 @@ mod tests {
             project_row(row, target, range, ProjectionMode::Pure { block_origin_monster: false }, rubble_blocks)
         };
         assert!(pure("#..M", 3, 3, true));
+        assert!(pure(":..", 2, 3, true));
         assert!(pure("...:", 3, 3, true));
         assert!(!pure("...#", 3, 3, false));
         assert!(!pure("...?", 3, 3, false));
@@ -603,6 +605,7 @@ mod tests {
         };
         assert!(!dark("?...", 3, false));
         assert!(dark("...?", 3, true));
+        assert!(dark(":.?", 2, true));
         assert!(dark(".?.M", 3, true));
         assert!(dark(".?.:", 3, true));
         assert!(!dark(".?.#", 3, false));
