@@ -156,7 +156,7 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
     };
     let radius = radius.min(i32::from(engine::z_info().max_sight));
 
-    let remaining = AUTO_LIGHT_MAX - st.light.light_n as usize;
+    let remaining = AUTO_LIGHT_MAX.saturating_sub(st.light.light_n as usize);
     crate::track_r::cave_light_geometry::collect_radius_light(
         st,
         (cy, cx),
@@ -182,4 +182,62 @@ fn collect_light(st: &mut BorgState, cy: i32, cx: i32, light: i32) {
         |st, y, x| st.cave.grid(x, y).info & BORG_VIEW != 0,
         borg_cave_light_hack,
     );
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_cave_light(st: &mut BorgState) {
+    use crate::headers::list_terrain_h::{FEAT_FLOOR, FEAT_GRANITE};
+
+    assert!(crate::track_r::PATCHED_V19);
+    let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+    let light_slot = inven_light();
+    let original_qty = st.items.items[light_slot].iqty;
+    let original_trait = st.borg.tr(BI_LIGHT);
+    let original_light = std::mem::take(&mut st.light);
+    let mut terrain = Vec::new();
+    for y in cy - 2..=cy + 2 {
+        for x in cx - 2..=cx + 2 {
+            let grid = st.cave.grid_mut(x, y);
+            terrain.push((y, x, *grid));
+            grid.feat = FEAT_FLOOR as u8;
+            grid.info &= !BORG_LIGHT;
+        }
+    }
+
+    st.items.items[light_slot].iqty = 1;
+    st.borg.trait_[BI_LIGHT as usize] = 2;
+    borg_cave_light_hack(st, cy - 2, cx - 2);
+    borg_update_light(st);
+
+    assert_eq!(st.light.light_n, 9);
+    let actual = st.light.light_y[..9].iter().copied().zip(st.light.light_x[..9].iter().copied());
+    let expected = [
+        (cy, cx),
+        (cy - 1, cx - 1), (cy - 1, cx), (cy - 1, cx + 1),
+        (cy, cx - 1), (cy, cx + 1),
+        (cy + 1, cx - 1), (cy + 1, cx), (cy + 1, cx + 1),
+    ];
+    assert!(actual.eq(expected.map(|(y, x)| (y as u8, x as u8))));
+    for (y, x, _) in &terrain {
+        let light_bit = st.cave.grid(*x, *y).info & BORG_LIGHT != 0;
+        assert_eq!(light_bit, expected.contains(&(*y, *x)), "tile ({y}, {x})");
+    }
+
+    st.borg.trait_[BI_LIGHT as usize] = 3;
+    st.cave.grid_mut(cx + 1, cy).feat = FEAT_GRANITE as u8;
+    borg_update_light(st);
+    assert_ne!(st.cave.grid(cx + 1, cy).info & BORG_LIGHT, 0);
+    assert_eq!(st.cave.grid(cx + 2, cy).info & BORG_LIGHT, 0);
+    assert_ne!(st.cave.grid(cx - 2, cy).info & BORG_LIGHT, 0);
+
+    st.items.items[light_slot].iqty = 0;
+    borg_update_light(st);
+    assert_eq!(st.light.light_n, 0);
+    for (y, x, grid) in terrain {
+        assert_eq!(st.cave.grid(x, y).info & BORG_LIGHT, 0);
+        *st.cave.grid_mut(x, y) = grid;
+    }
+    st.items.items[light_slot].iqty = original_qty;
+    st.borg.trait_[BI_LIGHT as usize] = original_trait;
+    st.light = original_light;
 }

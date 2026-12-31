@@ -178,8 +178,8 @@ mod tests {
         let mut lit = Vec::new();
         collect_radius_light(
             &mut lit,
-            (0, 1),
-            (2, 4),
+            (1, 1),
+            (3, 4),
             1,
             2,
             |_, y, x| {
@@ -188,8 +188,8 @@ mod tests {
             },
             |lit, y, x| lit.push((y, x)),
         );
-        assert_eq!(lit, [(0, 2), (1, 0)]);
-        assert_eq!(checked.into_inner(), [(0, 0), (0, 2), (1, 0), (1, 1)]);
+        assert_eq!(lit, [(0, 1), (0, 2)]);
+        assert_eq!(checked.into_inner(), [(0, 0), (0, 1), (0, 2), (1, 0)]);
     }
 
     #[test]
@@ -230,17 +230,53 @@ mod tests {
     }
 
     #[test]
+    fn patched_scan_clips_every_edge_before_the_visibility_check() {
+        for (origin, expected) in [
+            ((0, 0), [(0, 1), (1, 0), (1, 1)]),
+            ((2, 3), [(1, 2), (1, 3), (2, 2)]),
+        ] {
+            let mut lit = Vec::new();
+            collect_radius_light(
+                &mut lit,
+                origin,
+                (3, 4),
+                1,
+                8,
+                |_, y, x| {
+                    assert!((0..3).contains(&y) && (0..4).contains(&x));
+                    true
+                },
+                |lit, y, x| lit.push((y, x)),
+            );
+            assert_eq!(lit, expected);
+        }
+    }
+
+    #[test]
     fn vanilla_light_skips_larger_rings_at_the_strict_edge() {
-        let mut lit = Vec::new();
-        collect_vanilla_light(
-            &mut lit,
-            (2, 2),
-            (12, 12),
-            5,
-            |_, _, _| panic!("the origin is too close to the map edge"),
-            |_, _, _| panic!("the origin is too close to the map edge"),
-            |lit, y, x| lit.push((y, x)),
-        );
-        assert_eq!(lit.len(), 8);
+        for (light, positions, count) in [
+            (2, [(2, 7), (10, 7), (7, 2), (7, 12)], 8),
+            (3, [(3, 7), (9, 7), (7, 3), (7, 11)], 20),
+        ] {
+            for origin in positions {
+                let mut lit = Vec::new();
+                collect_vanilla_light(
+                    &mut lit,
+                    origin,
+                    (12, 14),
+                    light,
+                    |_, y, x| {
+                        assert!((0..12).contains(&y) && (0..14).contains(&x));
+                        true
+                    },
+                    |_, _, _| panic!("the artifact scan should be skipped"),
+                    |lit, y, x| {
+                        assert!((0..12).contains(&y) && (0..14).contains(&x));
+                        lit.push((y, x));
+                    },
+                );
+                assert_eq!(lit.len(), count, "origin {origin:?}, light {light}");
+            }
+        }
     }
 }
