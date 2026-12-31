@@ -80,6 +80,7 @@ pub(crate) mod spell_casting;
 pub(crate) mod flow_spread;
 pub(crate) mod projection_geometry;
 pub(crate) mod cave_light_geometry;
+pub(crate) mod cave_view_geometry;
 pub(crate) mod floor_items;
 pub(crate) mod dark_flow;
 pub(crate) mod terrain_flow;

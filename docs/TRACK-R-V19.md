@@ -214,3 +214,17 @@ the order the traversal emits it.
 
 The vanilla traversal preserves the donor's torch order, strict edge
 checks, duplicate west-corner entries and capped outer view scan.
+
+## R10.5 cave view traversal
+
+`cave_view_geometry.rs` computes the ray and octant-strip traversal
+used by `borg_update_view`. Both C donors define
+`borg_update_view_aux` at line 87 and `borg_update_view` at line 177
+of `angband/src/borg/borg-cave-view.c`.
+
+The adapter reads engine bounds and sight, supplies the profile's terrain
+predicate, and records the view marks as they are emitted. The traversal
+records the player first and retains diagonal, axial and strip order.
+It reads marks from the earlier parts of the scan when deciding whether
+to check line of sight. The adapter clears the old view before scanning
+and removes the temporary easy-view marks afterward.
