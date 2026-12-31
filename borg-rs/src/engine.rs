@@ -3482,6 +3482,12 @@ pub extern "C" fn borg_rs_test_cave_light() {
     enter(crate::borg_cave_light::test_cave_light);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_cave_view() {
+    enter(crate::borg_cave_view::test_cave_view);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

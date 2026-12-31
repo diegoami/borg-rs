@@ -237,6 +237,28 @@ pub(crate) fn test_cave_light(st: &mut BorgState) {
         assert_eq!(st.cave.grid(x, y).info & BORG_LIGHT, 0);
         *st.cave.grid_mut(x, y) = grid;
     }
+    // Use radius one so adjacent LOS checks need only Borg's map. Place the
+    // Borg past AUTO_MAX_Y to make a swapped width and height observable.
+    let wide_x = AUTO_MAX_Y + 2;
+    let original_x = st.borg.c.x;
+    st.borg.c.x = wide_x;
+    st.borg.trait_[BI_LIGHT as usize] = 2;
+    let border = [
+        (cy - 1, wide_x - 1), (cy - 1, wide_x), (cy - 1, wide_x + 1),
+        (cy, wide_x - 1), (cy, wide_x + 1),
+        (cy + 1, wide_x - 1), (cy + 1, wide_x), (cy + 1, wide_x + 1),
+    ];
+    let original_info = border.map(|(y, x)| st.cave.grid(x, y).info);
+    st.light.light_n = (AUTO_LIGHT_MAX - 1) as i16;
+    collect_light(st, cy, wide_x, 2);
+    assert_eq!(st.light.light_n as usize, AUTO_LIGHT_MAX);
+    assert_eq!(st.light.light_y[AUTO_LIGHT_MAX - 1], (cy - 1) as u8);
+    assert_eq!(st.light.light_x[AUTO_LIGHT_MAX - 1], (wide_x - 1) as u8);
+    for ((y, x), info) in border.into_iter().zip(original_info) {
+        st.cave.grid_mut(x, y).info = info;
+    }
+    st.borg.c.x = original_x;
+
     st.items.items[light_slot].iqty = original_qty;
     st.borg.trait_[BI_LIGHT as usize] = original_trait;
     st.light = original_light;
