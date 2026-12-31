@@ -79,143 +79,96 @@ fn max_range() -> i32 {
     i32::from(engine::z_info().max_range)
 }
 
-/// `borg_fear_region[borg.c.y / 11][borg.c.x / 11] >= borg.avoidance / 20`
-fn fear_region_scary(st: &mut BorgState) -> bool {
+/// Greatest distance at which an unknown tile counts as floor.
+fn ordinary_unknown_limit(st: &BorgState) -> i32 {
+    if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3
+        || st.borg.morgoth_position
+        || st.borg.mon.scary
+    {
+        // Danger makes the Borg assume monsters can see through more unknown tiles.
+        20
+    } else if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
+        10
+    } else {
+        let (cy, cx) = (st.borg.c.y, st.borg.c.x);
+        let regional_fear = st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize];
+        if i32::from(regional_fear) >= i32::from(st.borg.avoidance) / 20 {
+            // A monster out of sight may be attacking across the unknown tiles.
+            max_range()
+        } else {
+            2
+        }
+    }
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_projection_unknown_limit(st: &mut BorgState) {
     let (cy, cx) = (st.borg.c.y, st.borg.c.x);
-    i32::from(st.danger.fear_region[(cy / 11) as usize][(cx / 11) as usize]) >= i32::from(st.borg.avoidance) / 20
+    let (region_y, region_x) = ((cy / 11) as usize, (cx / 11) as usize);
+    let original = (
+        st.borg.tr(BI_CURHP),
+        st.borg.tr(BI_MAXHP),
+        st.borg.morgoth_position,
+        st.borg.mon.scary,
+        st.borg.avoidance,
+        st.danger.fear_region[region_y][region_x],
+    );
+    st.borg.trait_[BI_MAXHP as usize] = 90;
+    st.borg.morgoth_position = false;
+    st.borg.mon.scary = false;
+    st.borg.avoidance = 60;
+    st.danger.fear_region[region_y][region_x] = 2;
+
+    for (hp, limit) in [(29, 20), (30, 10), (44, 10), (45, 2)] {
+        st.borg.trait_[BI_CURHP as usize] = hp;
+        assert_eq!(ordinary_unknown_limit(st), limit, "current HP {hp}");
+    }
+
+    st.danger.fear_region[region_y][region_x] = 3;
+    assert!(max_range() > 2);
+    assert_eq!(ordinary_unknown_limit(st), max_range());
+    st.danger.fear_region[region_y][region_x] = 2;
+
+    st.borg.morgoth_position = true;
+    assert_eq!(ordinary_unknown_limit(st), 20);
+    st.borg.morgoth_position = false;
+    st.borg.mon.scary = true;
+    assert_eq!(ordinary_unknown_limit(st), 20);
+
+    (
+        st.borg.trait_[BI_CURHP as usize],
+        st.borg.trait_[BI_MAXHP as usize],
+        st.borg.morgoth_position,
+        st.borg.mon.scary,
+        st.borg.avoidance,
+        st.danger.fear_region[region_y][region_x],
+    ) = original;
 }
 
 /// Check the projection from (x1,y1) to (x2,y2) (`borg_projectable`).
-/// Assume that there is no monster in the way.
-/// HACK: We refuse to assume that unknown grids are floors
-/// Adapted from "projectable()" in "spells1.c".
+/// Unknown tiles count as floors within the Borg's current distance limit.
 pub fn borg_projectable(st: &mut BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    /* Start at the initial location */
-    let mut y = y1;
-    let mut x = x1;
-
-    /* Simulate the spell/missile path */
-    let mut dist = 0;
-    while dist <= max_range() {
-        /* Get the grid */
-        let ag = *st.cave.grid(x, y);
-
-        if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 3
-            || st.borg.morgoth_position
-            || st.borg.mon.scary
-        {
-            /* Assume all unknown grids more than distance 20 from you
-             * are walls--when I am wounded. This will make me more fearful
-             * of the grids that are up to 19 spaces away.  I treat them as
-             * regular floor grids.  Which means monsters are assumed to have
-             * LOS on me.  I am also more likely to shoot into the dark grids.
-             */
-            if dist > 20 && feat_is(&ag, FEAT_NONE) {
-                break;
-            }
-        } else if st.borg.tr(BI_CURHP) < st.borg.tr(BI_MAXHP) / 2 {
-            /* Assume all unknow grids more than distance 10 from you
-             * are walls--when I am wounded. This will make me more fearful
-             * of the grids that are up to 9 spaces away.  I treat them as
-             * regular floor grids.
-             */
-            if dist > 10 && feat_is(&ag, FEAT_NONE) {
-                break;
-            }
-        } else if fear_region_scary(st) {
-            /* If a non-LOS monster is attacking me, then it is probably has
-             * LOS to me, so do not place walls on unknown grids.  This will
-             * allow me the chance to attack monsters.
-             *
-             * This does not work if the non-LOS monster is invisible.
-             * This helps in a case like this:
-             *####################          1.  Player has ESP and can sense the
-             *                                  priest.
-             *......@......      p          2.  Priest has cast a spell at the
-             *                                  player.
-             *#############                 3.  Unknown grids are between player
-             *                                  and priest
-             *                              4.  Borg has created regional fear
-             *                                  from non-LOS priest.
-             */
-            if dist > max_range() && feat_is(&ag, FEAT_NONE) {
-                break;
-            }
-        } else {
-            /* Assume all unknow grids more than distance 3 from you
-             * are walls.  This makes me brave and chancey.
-             */
-            if dist > 2 && feat_is(&ag, FEAT_NONE) {
-                break;
-            }
-        }
-        /* Never pass through walls/doors */
-        if dist != 0 && !borg_cave_floor_grid(&ag) {
-            break;
-        }
-
-        /* Check for arrival at "final target" */
-        if x == x2 && y == y2 {
-            return true;
-        }
-
-        if crate::track_r::PATCHED_V19 && dist != 0 && feat_is(&ag, FEAT_PASS_RUBBLE) {
-            break;
-        }
-
-        /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
-        dist += 1;
-    }
-
-    /* Assume obstruction */
-    false
+    projectable_with(
+        (y1, x1),
+        (y2, x2),
+        max_range,
+        ProjectionMode::Ordinary { unknown_limit: &|| ordinary_unknown_limit(st) },
+        crate::track_r::PATCHED_V19,
+        |y, x| projection_tile(st.cave.grid(x, y)),
+    )
 }
 
-/// Check the projection from (x1,y1) to (x2,y2)
-/// (`borg_offset_projectable`).
-/// Assume that there is no monster in the way.
-/// We refuse to assume that unknown grids are floors
-/// Adapted from "projectable()" in "spells1.c".
-/// This is used by borg_offset()
+/// Check an offset shot (`borg_offset_projectable`).
+/// Unknown tiles beyond the origin and all passable rubble block the shot.
 pub fn borg_offset_projectable(st: &BorgState, y1: i32, x1: i32, y2: i32, x2: i32) -> bool {
-    /* Start at the initial location */
-    let mut y = y1;
-    let mut x = x1;
-
-    /* Simulate the spell/missile path */
-    let mut dist = 0;
-    while dist <= max_range() {
-        /* Get the grid */
-        let ag = st.cave.grid(x, y);
-
-        /* Assume all unknown grids are walls. */
-        if dist != 0 && feat_is(ag, FEAT_NONE) {
-            break;
-        }
-
-        /* Never pass through rubble */
-        if feat_is(ag, FEAT_PASS_RUBBLE) {
-            break;
-        }
-
-        /* Never pass through walls/doors */
-        if dist != 0 && !borg_cave_floor_grid(ag) {
-            break;
-        }
-
-        /* Check for arrival at "final target" */
-        if x == x2 && y == y2 {
-            return true;
-        }
-
-        /* Calculate the new location */
-        borg_inc_motion(&mut y, &mut x, y1, x1, y2, x2);
-        dist += 1;
-    }
-
-    /* Assume obstruction */
-    false
+    projectable_with(
+        (y1, x1),
+        (y2, x2),
+        max_range,
+        ProjectionMode::Offset,
+        false, // Offset shots apply their own profile-independent rubble check.
+        |y, x| projection_tile(st.cave.grid(x, y)),
+    )
 }
 
 /// Check the projection from (x1,y1) to (x2,y2) (`borg_projectable_pure`).

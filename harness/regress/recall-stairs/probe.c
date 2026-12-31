@@ -35,6 +35,7 @@ extern void borg_rs_test_spell_casting(bool learned);
 extern void borg_rs_test_spread_admission(void);
 extern void borg_rs_test_backup_swap_protection(void);
 extern void borg_rs_test_los(void);
+extern void borg_rs_test_projection_unknown_limit(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -175,6 +176,12 @@ static int line_of_sight(void *state)
     ok;
 }
 
+static int projection_unknown_limit(void *state)
+{
+    borg_rs_test_projection_unknown_limit();
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -220,5 +227,6 @@ struct test tests[] = {
     { "flow spread admission", spread_admission },
     { "backup swap protection", backup_swap_protection },
     { "line of sight", line_of_sight },
+    { "projection unknown limit", projection_unknown_limit },
     { NULL, NULL },
 };

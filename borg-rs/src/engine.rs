@@ -3470,6 +3470,12 @@ pub extern "C" fn borg_rs_test_los() {
     enter(crate::borg_projection::test_los);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_projection_unknown_limit() {
+    enter(crate::borg_projection::test_projection_unknown_limit);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
