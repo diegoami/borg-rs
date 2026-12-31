@@ -1,5 +1,7 @@
 //! Known and guessed store prices for Borg items.
 //!
+//! Patched donor: `angband/src/borg/borg-item-analyze.c`, lines 43 and 262.
+//!
 //! Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
 //! Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
 //!
@@ -20,13 +22,13 @@ use crate::headers::list_stats_h::{OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MO
 use crate::headers::list_tvals_h::*;
 use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 
-/// `MAX_BLOWS` (player-calcs.h)
+/// `MAX_BLOWS` (angband/src/obj-power.h:68)
 const MAX_BLOWS: i32 = 5;
 
 pub(crate) struct KindPrice {
-    pub cost: i32,
-    pub dd: i32,
-    pub ds: i32,
+    pub(crate) cost: i32,
+    pub(crate) dd: i32,
+    pub(crate) ds: i32,
 }
 
 /// Determine the "base price" of a known item (`borg_object_value_known`,
@@ -367,17 +369,26 @@ mod tests {
     }
 
     #[test]
-    fn value_guess() {
-        let mut it = crate::borg_item::blank_item();
-        it.tval = TV_ROD as u8;
-        assert_eq!(guessed_value(&it), 90);
-        it.tval = TV_RING as u8;
-        assert_eq!(guessed_value(&it), 45);
-        it.modifiers[OBJ_MOD_SPEED as usize] = -1;
-        assert_eq!(guessed_value(&it), 0);
-        it.tval = TV_SWORD as u8;
-        assert_eq!(guessed_value(&it), 20);
-        it.to_d = -1;
-        assert_eq!(guessed_value(&it), 0);
+    fn guessed_prices_cover_the_donor_table() {
+        let mut item = crate::borg_item::blank_item();
+        for (tval, value) in [
+            (TV_FOOD, 5), (TV_POTION, 20), (TV_SCROLL, 20), (TV_STAFF, 70),
+            (TV_WAND, 50), (TV_ROD, 90), (TV_RING, 45), (TV_AMULET, 45), (TV_SWORD, 20),
+        ] {
+            item.tval = tval as u8;
+            assert_eq!(guessed_value(&item), value, "tval {tval}");
+        }
+
+        // Only jewellery checks modifiers, and the final slot is included.
+        item.modifiers[OBJ_MOD_MAX as usize - 1] = -1;
+        assert_eq!(guessed_value(&item), 20);
+        for tval in [TV_RING, TV_AMULET] {
+            item.tval = tval as u8;
+            assert_eq!(guessed_value(&item), 0);
+        }
+
+        item.tval = TV_SWORD as u8;
+        item.to_d = -1;
+        assert_eq!(guessed_value(&item), 0);
     }
 }

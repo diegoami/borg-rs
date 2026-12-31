@@ -45,6 +45,37 @@ fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
     )
 }
 
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_item_price(iv: &ItemValState, sword: u32, artifact: u8, ego: u8, dog: u32) {
+    let kind = engine::kind(sword as usize);
+    let artifact_cost = engine::artifact(usize::from(artifact)).cost;
+    let ego_cost = engine::ego(usize::from(ego)).cost;
+
+    let mut item = crate::borg_item::blank_item();
+    item.kind = sword;
+    item.tval = TV_SWORD as u8;
+    item.dd = (kind.dd + 1) as u8;
+    item.ds = kind.ds as u8;
+    let dice_bonus = kind.ds * 200;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost + dice_bonus);
+
+    item.ego_idx = ego;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost + ego_cost + dice_bonus);
+    item.ego_idx = 0;
+    item.art_idx = artifact;
+    assert_eq!(borg_object_value_known(iv, &item), artifact_cost + dice_bonus);
+
+    let kind = engine::kind(dog as usize);
+    item = crate::borg_item::blank_item();
+    item.kind = dog;
+    item.tval = TV_RING as u8;
+    item.sval = u8::try_from(kind.sval).expect("dog ring subtype fits");
+    assert!(kind.cost > 0);
+    assert_eq!(borg_object_value_known(iv, &item), 0);
+    item.sval += 1;
+    assert_eq!(borg_object_value_known(iv, &item), kind.cost);
+}
+
 /// Convert from the object slays structure to a basic multiplier per race
 /// (`borg_set_slays`); `o_slays` is the object's non-NULL `slays` array.
 fn borg_set_slays(item: &mut borg_item, o_slays: &[bool]) {

@@ -236,13 +236,23 @@ floor predicate, which counts walkable rubble as transparent.
 ## R10.5 item prices
 
 `item_price.rs` computes known and guessed prices for the item analysis
-adapter. Both C donors define `borg_object_value_known` at line 43 and
-`borg_object_value_guess` at line 262 of
-`angband/src/borg/borg-item-analyze.c`.
+adapter. The patched C donors define `borg_object_value_known` at line 43
+and `borg_object_value_guess` at line 262 of
+`angband/src/borg/borg-item-analyze.c`. Pristine Angband at `c14fa18b0`
+defines them at lines 43 and 266 of `src/borg/borg-item-analyze.c`.
+
+Rust uses the patched rule from milestone 8 patch 0082 in both profiles.
+It prices positive stat modifiers directly. Pristine Angband uses stat
+flags and the item's `pval`, and skips the wearable modifier credits
+when `pval` is zero.
 
 The adapter reads the base kind and supplies artifact and ego costs on
 demand. A zero kind cost stops the calculation before either of those
 lookups, and a zero artifact cost stops it before the ego lookup. The
-calculation preserves the donor's signed modifiers, narrower ammunition
-bonuses and truncation of intermediate prices. The aware-item lookup and
-the final cursed-item rule stay in the item analysis adapter.
+calculation preserves the patched donor's narrower ammunition bonuses
+and truncation of intermediate prices. The aware-item lookup and the
+final cursed-item rule stay in the item analysis adapter.
+
+Run `python3 harness/track-r/compare_item_price.py` from a checkout
+containing the pinned pre-extraction commit to reproduce the price and
+lookup-order comparisons.
