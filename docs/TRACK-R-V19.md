@@ -201,3 +201,16 @@ blocks further travel through it. Offset projection rejects walkable
 rubble at the origin, at the target and along the ray in all profiles.
 Both variants ignore monsters along these paths. Geometry tests and
 replay comparisons cover the paths.
+
+## R10.5 cave light collection
+
+`cave_light_geometry.rs` collects the lit coordinates for
+`borg_update_light`, whose donor starts at line 70 in
+`angband/src/borg/borg-cave-light.c` (line 90 in the patched-v19 C
+donor). The adapter clears the previous light, resolves the radius,
+and records the player grid first. It supplies engine distance and line
+of sight for the patched radius scan and applies each light mark in
+the order the traversal emits it.
+
+The vanilla traversal preserves the donor's torch order, strict edge
+checks, duplicate west-corner entries and capped outer view scan.
