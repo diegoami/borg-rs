@@ -232,3 +232,17 @@ and removes the temporary easy-view marks afterward.
 The view adapter uses `borg_cave_sight_grid`. Walkable rubble obstructs
 sight in patched-v19. The older patched profile and vanilla use the
 floor predicate, which counts walkable rubble as transparent.
+
+## R10.5 item prices
+
+`item_price.rs` computes known and guessed prices for the item analysis
+adapter. Both C donors define `borg_object_value_known` at line 43 and
+`borg_object_value_guess` at line 262 of
+`angband/src/borg/borg-item-analyze.c`.
+
+The adapter reads the base kind and supplies artifact and ego costs on
+demand. A zero kind cost stops the calculation before either of those
+lookups, and a zero artifact cost stops it before the ego lookup. The
+calculation preserves the donor's signed modifiers, narrower ammunition
+bonuses and truncation of intermediate prices. The aware-item lookup and
+the final cursed-item rule stay in the item analysis adapter.
