@@ -277,3 +277,18 @@ selection, and The One Ring retains its selected price.
 
 Run `python3 harness/track-r/compare_item_pval.py` from a checkout
 with the pinned base commit to compare pval and ordered reads.
+
+## R10.5 item activation identification
+
+`item_activation.rs` records the activation of an observed item. An
+explicit activation takes precedence and an explicit BIZARRE activation
+identifies The One Ring. With no explicit activation, the rule resolves
+the elemental rings and supported dragon armour by subtype. If subtype
+IDs coincide, the last match in donor order wins.
+
+The adapter supplies the observed activation and the initialized subtype
+and activation indices. The activation block is identical in all three
+donors. See `angband/src/borg/borg-item-analyze.c` at lines 513–555 in the
+vendored patched-v16 tree and 548–590 in patched-v19 (`2505941e`).
+Pristine Angband (`c14fa18b0`) has the block at lines 517–559 of
+`src/borg/borg-item-analyze.c`.
