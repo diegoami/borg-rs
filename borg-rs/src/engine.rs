@@ -3554,6 +3554,12 @@ pub extern "C" fn borg_rs_test_item_traits(
     assert_eq!(item.slays[race_flag as usize], multiplier);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_home_equipment() {
+    enter(crate::borg_home_notice::test_home_equipment);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
