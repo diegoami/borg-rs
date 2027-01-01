@@ -1,5 +1,7 @@
 //! Activation identification for observed Borg items.
 //!
+//! Patched-v16 donor: `angband/src/borg/borg-item-analyze.c`, lines 513–555.
+//!
 //! Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
 //! Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
 //!
@@ -28,7 +30,7 @@ pub(crate) fn record_activation(
     subtypes: &ItemValState,
 ) {
     if let Some(index) = observed {
-        // The donor identifies The One Ring by its explicit BIZARRE activation.
+        // The donor assumes The One Ring is the only artifact with BIZARRE.
         item.one_ring |= index == activations.bizarre;
         item.activ_idx = index;
         return;

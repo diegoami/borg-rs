@@ -42,6 +42,7 @@ extern void borg_rs_test_cave_view(void);
 extern void borg_rs_test_item_price(uint32_t sword, uint8_t artifact, uint8_t ego, uint32_t dog);
 extern void borg_rs_test_item_charge(const struct object *obj, bool in_store, bool identified,
     int16_t pval, int32_t price);
+extern void borg_rs_test_item_activation(const struct object *obj, int32_t index, bool one_ring);
 static int spell_casting(void *state);
 static term screen;
 
@@ -270,6 +271,59 @@ static int item_charge(void *state)
     ok;
 }
 
+static struct activation *fixture_activation(const char *name)
+{
+    for (struct activation *act = &activations[1]; act; act = act->next) {
+        if (streq(act->name, name)) {
+            return act;
+        }
+    }
+    return NULL;
+}
+
+static int item_activation(void *state)
+{
+    struct object_kind *ring = lookup_kind(TV_RING, lookup_sval(TV_RING, "Flames"));
+    struct object_kind *armour = lookup_kind(TV_DRAG_ARMOR,
+        lookup_sval(TV_DRAG_ARMOR, "Blue Dragon Scale Mail"));
+    struct activation *flames = fixture_activation("RING_FLAMES");
+    struct activation *blue = fixture_activation("DRAGON_BLUE");
+    struct activation *bizarre = fixture_activation("BIZARRE");
+    require(ring && armour && flames && blue && bizarre);
+    require(flames->index > 0 && blue->index > 0 && bizarre->index > 0);
+    require(flames->index != blue->index && flames->index != bizarre->index);
+
+    struct object *obj = object_new();
+    object_prep(obj, ring, 5, AVERAGE);
+    struct object known = *obj;
+    obj->known = &known;
+    require(obj->effect && !obj->activation);
+    require(object_fully_known(obj));
+    borg_rs_test_item_activation(obj, flames->index, false);
+
+    /* A real activation on a fallback kind must override the subtype. */
+    obj->activation = bizarre;
+    known.activation = bizarre;
+    borg_rs_test_item_activation(obj, bizarre->index, true);
+
+    /* The partially known object exposes the fallback and hides BIZARRE. */
+    known.activation = NULL;
+    known.effect = NULL;
+    require(!object_fully_known(obj));
+    borg_rs_test_item_activation(obj, flames->index, false);
+    object_free(obj);
+
+    obj = object_new();
+    object_prep(obj, armour, 5, AVERAGE);
+    known = *obj;
+    obj->known = &known;
+    require(obj->effect && !obj->activation);
+    require(object_fully_known(obj));
+    borg_rs_test_item_activation(obj, blue->index, false);
+    object_free(obj);
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -320,5 +374,6 @@ struct test tests[] = {
     { "cave view", cave_view },
     { "item price", item_price },
     { "item charge", item_charge },
+    { "item activation", item_activation },
     { NULL, NULL },
 };

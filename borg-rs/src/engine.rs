@@ -3522,6 +3522,27 @@ pub extern "C" fn borg_rs_test_item_charge(
     });
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_item_activation(raw: *const object, index: i32, one_ring: bool) {
+    // The native probe keeps both the object and its known view alive for this call.
+    assert!(!raw.is_null());
+    enter(|st| {
+        let mut item = crate::borg_item::blank_item();
+        crate::borg_item_analyze::borg_item_analyze(
+            &mut item,
+            crate::borg_item::NoteOrigin::Item(0),
+            GameObject(raw, PhantomData),
+            b"activation fixture",
+            true,
+            &st.act,
+            &st.item_val,
+        );
+        assert_eq!(item.activ_idx, index);
+        assert_eq!(item.one_ring, one_ring);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
