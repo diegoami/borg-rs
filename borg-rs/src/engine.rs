@@ -3495,6 +3495,25 @@ pub extern "C" fn borg_rs_test_item_price(sword: u32, artifact: u8, ego: u8, dog
 }
 
 #[cfg(feature = "test-recall-stairs")]
+fn analyze_fixture_item(raw: *const object, in_store: bool) -> crate::borg_item::BorgItem {
+    // The native probe keeps both the object and its known view alive for this call.
+    assert!(!raw.is_null());
+    enter(|st| {
+        let mut item = crate::borg_item::blank_item();
+        crate::borg_item_analyze::borg_item_analyze(
+            &mut item,
+            crate::borg_item::NoteOrigin::Item(0),
+            GameObject(raw, PhantomData),
+            b"item fixture",
+            in_store,
+            &st.act,
+            &st.item_val,
+        );
+        item
+    })
+}
+
+#[cfg(feature = "test-recall-stairs")]
 #[no_mangle]
 pub extern "C" fn borg_rs_test_item_charge(
     raw: *const object,
@@ -3503,44 +3522,36 @@ pub extern "C" fn borg_rs_test_item_charge(
     pval: i16,
     price: i32,
 ) {
-    // The native probe keeps both the object and its known view alive for this call.
-    assert!(!raw.is_null());
-    enter(|st| {
-        let mut item = crate::borg_item::blank_item();
-        crate::borg_item_analyze::borg_item_analyze(
-            &mut item,
-            crate::borg_item::NoteOrigin::Item(0),
-            GameObject(raw, PhantomData),
-            b"device fixture",
-            in_store,
-            &st.act,
-            &st.item_val,
-        );
-        assert_eq!(item.ident, identified);
-        assert_eq!(item.pval, pval);
-        assert_eq!(item.value, price);
-    });
+    let item = analyze_fixture_item(raw, in_store);
+    assert_eq!(item.ident, identified);
+    assert_eq!(item.pval, pval);
+    assert_eq!(item.value, price);
 }
 
 #[cfg(feature = "test-recall-stairs")]
 #[no_mangle]
 pub extern "C" fn borg_rs_test_item_activation(raw: *const object, index: i32, one_ring: bool) {
-    // The native probe keeps both the object and its known view alive for this call.
-    assert!(!raw.is_null());
-    enter(|st| {
-        let mut item = crate::borg_item::blank_item();
-        crate::borg_item_analyze::borg_item_analyze(
-            &mut item,
-            crate::borg_item::NoteOrigin::Item(0),
-            GameObject(raw, PhantomData),
-            b"activation fixture",
-            true,
-            &st.act,
-            &st.item_val,
-        );
-        assert_eq!(item.activ_idx, index);
-        assert_eq!(item.one_ring, one_ring);
-    });
+    let item = analyze_fixture_item(raw, true);
+    assert_eq!(item.activ_idx, index);
+    assert_eq!(item.one_ring, one_ring);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_item_traits(
+    raw: *const object,
+    cursed: bool,
+    uncursable: bool,
+    vulnerable: bool,
+    race_flag: i32,
+    multiplier: i32,
+) {
+    let item = analyze_fixture_item(raw, true);
+    assert_eq!(item.cursed, cursed);
+    assert_eq!(item.uncursable, uncursable);
+    let flag = crate::borg_headers::borg_item_h::BORG_CURSE_VULNERABILITY as usize;
+    assert_eq!(item.curses[flag], vulnerable);
+    assert_eq!(item.slays[race_flag as usize], multiplier);
 }
 
 #[cfg(test)]

@@ -296,3 +296,19 @@ Pristine Angband (`c14fa18b0`) has the block at lines 517–559 of
 Run `python3 harness/track-r/compare_item_activation.py` to compare against
 the pinned pre-extraction Rust rule. The native recall-stairs probe also
 checks activation identification through `borg_item_analyze`.
+
+## R10.5 item curses, negative flags, and slays
+
+`item_traits.rs` projects active curses and slays into the Borg item and
+detects known flags with negative property power. Curse power 100 is
+permanent. The slay attached to the last active entry for a race supplies
+its multiplier. The adapter retains the order of the flag, curse-name,
+and slay-table queries and passes the observed arrays to the helpers.
+
+The three donor helpers match across all profiles. See
+`angband/src/borg/borg-item-analyze.c` at lines 322–421 in the vendored
+patched-v16 tree and patched-v19 (`2505941e`), and
+`src/borg/borg-item-analyze.c` at lines 326–425 in pristine Angband
+(`c14fa18b0`). The native recall-stairs probe checks the adapter with a
+weapon carrying an orc slay, an aggravation flag, and curse powers 99 and
+100.
