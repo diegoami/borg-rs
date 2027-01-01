@@ -22,9 +22,9 @@ use crate::borg_headers::borg_item_h::*;
 use crate::headers::list_kind_flags_h::{
     KF_RAND_BASE_RES, KF_RAND_HI_RES, KF_RAND_POWER, KF_RAND_RES_POWER, KF_RAND_SUSTAIN,
 };
-use crate::headers::list_tvals_h::*;
 use crate::headers::obj_properties_h::OBJ_MOD_MAX;
 use crate::headers::object_h::ELEM_MAX;
+use crate::track_r::item_activation::record_activation;
 use crate::track_r::item_analysis::resolve_pval;
 use crate::track_r::item_price::{analyzed_value, known_value, KindPrice};
 
@@ -48,6 +48,8 @@ fn borg_object_value_known(iv: &ItemValState, item: &borg_item) -> i32 {
 
 #[cfg(feature = "test-recall-stairs")]
 pub(crate) fn test_item_price(iv: &ItemValState, sword: u32, artifact: u8, ego: u8, dog: u32) {
+    use crate::headers::list_tvals_h::{TV_RING, TV_SWORD};
+
     let kind = engine::kind(sword as usize);
     let artifact_cost = engine::artifact(usize::from(artifact)).cost;
     let ego_cost = engine::ego(usize::from(ego)).cost;
@@ -253,65 +255,7 @@ pub fn borg_item_analyze(
         item.brands[..brands.len()].copy_from_slice(&brands);
     }
 
-    /* check if we know this is the one ring */
-    /* HACK we assume The One Ring is the only artifact that does BIZARRE */
-    if let Some(index) = o.activation_index() {
-        if index == act.bizarre {
-            item.one_ring = true;
-        }
-        item.activ_idx = index;
-    } else {
-        let sval = i32::from(item.sval);
-        /* assign special activations that are now effects */
-        if u32::from(item.tval) == TV_RING {
-            if sval == iv.sv_ring_flames {
-                item.activ_idx = act.ring_flames;
-            }
-            if sval == iv.sv_ring_acid {
-                item.activ_idx = act.ring_acid;
-            }
-            if sval == iv.sv_ring_ice {
-                item.activ_idx = act.ring_ice;
-            }
-            if sval == iv.sv_ring_lightning {
-                item.activ_idx = act.ring_lightning;
-            }
-        }
-        /* NOTE two activations are missed (don't have activation indexes) */
-        /* white and black dragon */
-        if u32::from(item.tval) == TV_DRAG_ARMOR {
-            if sval == iv.sv_dragon_blue {
-                item.activ_idx = act.dragon_blue;
-            }
-            if sval == iv.sv_dragon_red {
-                item.activ_idx = act.dragon_red;
-            }
-            if sval == iv.sv_dragon_green {
-                item.activ_idx = act.dragon_green;
-            }
-            if sval == iv.sv_dragon_multihued {
-                item.activ_idx = act.dragon_multihued;
-            }
-            if sval == iv.sv_dragon_shining {
-                item.activ_idx = act.dragon_shining;
-            }
-            if sval == iv.sv_dragon_law {
-                item.activ_idx = act.dragon_law;
-            }
-            if sval == iv.sv_dragon_gold {
-                item.activ_idx = act.dragon_gold;
-            }
-            if sval == iv.sv_dragon_chaos {
-                item.activ_idx = act.dragon_chaos;
-            }
-            if sval == iv.sv_dragon_balance {
-                item.activ_idx = act.dragon_balance;
-            }
-            if sval == iv.sv_dragon_power {
-                item.activ_idx = act.dragon_power;
-            }
-        }
-    }
+    record_activation(item, o.activation_index(), act, iv);
 
     item.pval = resolve_pval(
         item,
