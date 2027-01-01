@@ -18,7 +18,7 @@
 use crate::borg_item_activation::ActivationIds;
 use crate::borg_item_val::ItemValState;
 use crate::engine::{self, GameObject};
-use crate::borg_headers::borg_item_h::*;
+use crate::borg_headers::borg_item_h::borg_item;
 use crate::headers::list_kind_flags_h::{
     KF_RAND_BASE_RES, KF_RAND_HI_RES, KF_RAND_POWER, KF_RAND_RES_POWER, KF_RAND_SUSTAIN,
 };
@@ -27,10 +27,7 @@ use crate::headers::object_h::ELEM_MAX;
 use crate::track_r::item_activation::record_activation;
 use crate::track_r::item_analysis::resolve_pval;
 use crate::track_r::item_price::{analyzed_value, known_value, KindPrice};
-
-/// `FLAG_START` / `FLAG_END` (z-bitflag.h)
-const FLAG_START: i32 = 1;
-const FLAG_END: i32 = 0;
+use crate::track_r::item_traits::{has_negative_flag, record_curses, record_slays};
 
 /// `sizeof(item->desc)`
 const DESC_SIZE: usize = 80;
@@ -77,83 +74,6 @@ pub(crate) fn test_item_price(iv: &ItemValState, sword: u32, artifact: u8, ego: 
     assert_eq!(borg_object_value_known(iv, &item), 0);
     item.sval += 1;
     assert_eq!(borg_object_value_known(iv, &item), kind.cost);
-}
-
-/// Convert from the object slays structure to a basic multiplier per race
-/// (`borg_set_slays`); `o_slays` is the object's non-NULL `slays` array.
-fn borg_set_slays(item: &mut borg_item, o_slays: &[bool]) {
-    for (i, &has) in o_slays.iter().enumerate() {
-        if has {
-            let (race_flag, multiplier) = engine::slay_race_flag_multiplier(i);
-            item.slays[race_flag as usize] = multiplier;
-        }
-    }
-}
-
-/// The Borg's curse index for a curse name (`BORG_CURSE_UNKNOWN` for one
-/// it does not know).
-fn borg_curse_index(name: &[u8]) -> C2RustUnnamedH_44 {
-    match name {
-        b"vulnerability" => BORG_CURSE_VULNERABILITY,
-        b"teleportation" => BORG_CURSE_TELEPORTATION,
-        b"dullness" => BORG_CURSE_DULLNESS,
-        b"sickliness" => BORG_CURSE_SICKLINESS,
-        b"enveloping" => BORG_CURSE_ENVELOPING,
-        b"irritation" => BORG_CURSE_IRRITATION,
-        b"weakness" => BORG_CURSE_WEAKNESS,
-        b"clumsiness" => BORG_CURSE_CLUMSINESS,
-        b"slowness" => BORG_CURSE_SLOWNESS,
-        b"annoyance" => BORG_CURSE_ANNOYANCE,
-        b"poison" => BORG_CURSE_POISON,
-        b"siren" => BORG_CURSE_SIREN,
-        b"hallucination" => BORG_CURSE_HALLUCINATION,
-        b"paralysis" => BORG_CURSE_PARALYSIS,
-        b"dragon summon" => BORG_CURSE_DRAGON_SUMMON,
-        b"demon summon" => BORG_CURSE_DEMON_SUMMON,
-        b"undead summon" => BORG_CURSE_UNDEAD_SUMMON,
-        b"impair mana recovery" => BORG_CURSE_IMPAIR_MANA_RECOVERY,
-        b"impair hitpoint recovery" => BORG_CURSE_IMPAIR_HITPOINT_RECOVERY,
-        b"cowardice" => BORG_CURSE_COWARDICE,
-        b"stone" => BORG_CURSE_STONE,
-        b"anti-teleportation" => BORG_CURSE_ANTI_TELEPORTATION,
-        b"treacherous weapon" => BORG_CURSE_TREACHEROUS_WEAPON,
-        b"burning up" => BORG_CURSE_BURNING_UP,
-        b"chilled to the bone" => BORG_CURSE_CHILLED_TO_THE_BONE,
-        b"steelskin" => BORG_CURSE_STEELSKIN,
-        b"air swing" => BORG_CURSE_AIR_SWING,
-        _ => BORG_CURSE_UNKNOWN,
-    }
-}
-
-/// Convert from the dynamic curses to the set the borg knows
-/// (`borg_set_curses`); `powers` are the powers of the object's non-NULL
-/// `curses` array.
-fn borg_set_curses(item: &mut borg_item, powers: &[i32]) {
-    item.uncursable = false;
-    for (i, &power) in powers.iter().enumerate() {
-        if power > 0 {
-            item.cursed = true;
-            if power < 100 {
-                item.uncursable = true;
-            }
-            item.curses[borg_curse_index(engine::curse_name(i)) as usize] = true;
-        }
-    }
-}
-
-/// Look for a negative flag on the object (`borg_item_has_negative_flag`).
-fn borg_item_has_negative_flag(item: &borg_item) -> bool {
-    let mut i = engine::flag_next(&item.flags, FLAG_START);
-    while i != FLAG_END {
-        /* Get the flag details */
-        if let Some(power) = engine::obj_flag_power(i) {
-            if power < 0 {
-                return true;
-            }
-        }
-        i = engine::flag_next(&item.flags, i + 1);
-    }
-    false
 }
 
 /// Analyze an item, also given its name (`borg_item_analyze`).
@@ -239,16 +159,16 @@ pub fn borg_item_analyze(
     }
 
     if let Some(powers) = o.curse_powers() {
-        borg_set_curses(item, &powers);
+        record_curses(item, &powers, engine::curse_name);
     }
 
     /* If any of the flags are negative, count the object as cursed */
-    if borg_item_has_negative_flag(item) {
+    if has_negative_flag(|start| engine::flag_next(&item.flags, start), engine::obj_flag_power) {
         item.cursed = true;
     }
 
     if let Some(slays) = o.slays() {
-        borg_set_slays(item, &slays);
+        record_slays(item, &slays, engine::slay_race_flag_multiplier);
     }
 
     if let Some(brands) = o.brands() {
@@ -302,21 +222,4 @@ pub fn ego_kind_flags_have_random_power(kind_flags: &[u8]) -> bool {
 /// (`borg_ego_has_random_power(&e_info[ego_idx])`).
 pub fn borg_ego_has_random_power(ego_idx: usize) -> bool {
     ego_kind_flags_have_random_power(&engine::ego(ego_idx).kind_flags)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn curse_names() {
-        assert_eq!(borg_curse_index(b"vulnerability"), BORG_CURSE_VULNERABILITY);
-        assert_eq!(borg_curse_index(b"air swing"), BORG_CURSE_AIR_SWING);
-        assert_eq!(
-            borg_curse_index(b"impair hitpoint recovery"),
-            BORG_CURSE_IMPAIR_HITPOINT_RECOVERY
-        );
-        assert_eq!(borg_curse_index(b"Vulnerability"), BORG_CURSE_UNKNOWN);
-        assert_eq!(borg_curse_index(b""), BORG_CURSE_UNKNOWN);
-    }
 }

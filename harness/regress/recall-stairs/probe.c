@@ -7,9 +7,11 @@
 #include "main-borgh.h"
 #include "mon-make.h"
 #include "mon-util.h"
+#include "obj-curse.h"
 #include "obj-make.h"
 #include "obj-knowledge.h"
 #include "obj-pile.h"
+#include "obj-slays.h"
 #include "obj-tval.h"
 #include "obj-util.h"
 #include "object.h"
@@ -43,6 +45,8 @@ extern void borg_rs_test_item_price(uint32_t sword, uint8_t artifact, uint8_t eg
 extern void borg_rs_test_item_charge(const struct object *obj, bool in_store, bool identified,
     int16_t pval, int32_t price);
 extern void borg_rs_test_item_activation(const struct object *obj, int32_t index, bool one_ring);
+extern void borg_rs_test_item_traits(const struct object *obj, bool cursed, bool uncursable,
+    bool vulnerable, int32_t race_flag, int32_t multiplier);
 static int spell_casting(void *state);
 static term screen;
 
@@ -324,6 +328,42 @@ static int item_activation(void *state)
     ok;
 }
 
+static int item_traits(void *state)
+{
+    struct object_kind *sword = lookup_kind(TV_SWORD, lookup_sval(TV_SWORD, "Long Sword"));
+    int vulnerability = lookup_curse("vulnerability");
+    int orc = 0;
+    for (int i = 1; i < z_info->slay_max; i++) {
+        if (streq(slays[i].code, "ORC_3")) {
+            orc = i;
+            break;
+        }
+    }
+    require(sword && vulnerability > 0 && orc > 0);
+    require(slays[orc].race_flag == RF_ORC && slays[orc].multiplier > 1);
+
+    struct object *obj = object_new();
+    object_prep(obj, sword, 5, AVERAGE);
+    require(append_slay(&obj->slays, orc));
+
+    struct object known = *obj;
+    obj->known = &known;
+    borg_rs_test_item_traits(obj, false, false, false, RF_ORC, slays[orc].multiplier);
+
+    of_on(obj->flags, OF_AGGRAVATE);
+    of_on(known.flags, OF_AGGRAVATE);
+    borg_rs_test_item_traits(obj, true, false, false, RF_ORC, slays[orc].multiplier);
+    of_off(obj->flags, OF_AGGRAVATE);
+
+    require(append_object_curse(obj, vulnerability, 99));
+    known = *obj;
+    borg_rs_test_item_traits(obj, true, true, true, RF_ORC, slays[orc].multiplier);
+    obj->curses[vulnerability].power = 100;
+    borg_rs_test_item_traits(obj, true, false, true, RF_ORC, slays[orc].multiplier);
+    object_free(obj);
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -375,5 +415,6 @@ struct test tests[] = {
     { "item price", item_price },
     { "item charge", item_charge },
     { "item activation", item_activation },
+    { "item traits", item_traits },
     { NULL, NULL },
 };

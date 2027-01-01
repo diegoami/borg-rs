@@ -66,6 +66,7 @@ pub(crate) mod inventory_valuation;
 pub(crate) mod item_activation;
 pub(crate) mod item_analysis;
 pub(crate) mod item_price;
+pub(crate) mod item_traits;
 pub(crate) mod power;
 pub(crate) mod prepared;
 pub(crate) mod recall;
