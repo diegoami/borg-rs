@@ -3494,6 +3494,34 @@ pub extern "C" fn borg_rs_test_item_price(sword: u32, artifact: u8, ego: u8, dog
     enter(|st| crate::borg_item_analyze::test_item_price(&st.item_val, sword, artifact, ego, dog));
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_item_charge(
+    raw: *const object,
+    in_store: bool,
+    identified: bool,
+    pval: i16,
+    price: i32,
+) {
+    // The native probe keeps both the object and its known view alive for this call.
+    assert!(!raw.is_null());
+    enter(|st| {
+        let mut item = crate::borg_item::blank_item();
+        crate::borg_item_analyze::borg_item_analyze(
+            &mut item,
+            crate::borg_item::NoteOrigin::Item(0),
+            GameObject(raw, PhantomData),
+            b"device fixture",
+            in_store,
+            &st.act,
+            &st.item_val,
+        );
+        assert_eq!(item.ident, identified);
+        assert_eq!(item.pval, pval);
+        assert_eq!(item.value, price);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

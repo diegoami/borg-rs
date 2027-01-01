@@ -14,6 +14,18 @@ reference = subprocess.check_output(
 start = reference.index('fn borg_object_value_known(')
 end = reference.index('/// Convert from the object slays', start)
 oracle = reference[start:end]
+start = reference.index('    /* Notice values */')
+end = reference.index('\n}', start)
+selection = reference[start:end]
+for before, after in [
+    ('borg_object_value_known(iv, item)', 'known()'),
+    ('o.kind_cost()', 'aware()'),
+]:
+    selection = selection.replace(before, after)
+oracle += (
+    'fn original_selection(item: &mut borg_item, known: impl FnOnce() -> i32, '
+    'aware: impl FnOnce() -> i32) {\n' + selection + '\n}\n'
+)
 headers = ROOT / 'borg-rs/src/headers'
 constants = ''
 for name, prefix in [
@@ -42,6 +54,7 @@ mod borg_headers {
             pub cursed: bool,
             pub one_ring: bool,
             pub kind: u32,
+            pub value: i32,
             pub tval: u8,
             pub sval: u8,
             pub pval: i16,
@@ -93,12 +106,13 @@ fn main() {
             dd: 1 + (next(&mut random) % 4) as i32,
             ds: 1 + (next(&mut random) % 8) as i32,
         })));
-        let item = borg_item {
+        let mut item = borg_item {
             ident: trial & 1 != 0,
             aware: trial & 2 != 0,
             cursed: trial & 4 != 0,
             one_ring: trial & 8 != 0,
             kind: trial % 101,
+            value: 0,
             tval: (trial % 95) as u8,
             sval: (next(&mut random) % 12) as u8,
             pval: (next(&mut random) % 30) as i16 - 4,
@@ -121,21 +135,15 @@ fn main() {
         let guess = borg_object_value_guess(&item);
         assert_eq!(guess, guessed_value(&item));
 
-        let mut reference = if item.ident {
-            expected
-        } else if item.aware {
-            kind.cost
-        } else {
-            guess
-        };
-        if item.cursed && !item.one_ring {
-            reference = 0;
-        }
+        let observed_kind_cost = kind.cost.wrapping_add(17);
         let source = Cell::new(None);
+        original_selection(&mut item,
+            || { source.set(Some("known")); expected },
+            || { source.set(Some("aware")); observed_kind_cost });
+        let expected_source = source.replace(None);
         assert_eq!(analyzed_value(&item,
             || { source.set(Some("known")); actual },
-            || { source.set(Some("aware")); kind.cost }), reference);
-        let expected_source = if item.ident { Some("known") } else if item.aware { Some("aware") } else { None };
+            || { source.set(Some("aware")); observed_kind_cost }), item.value);
         assert_eq!(source.get(), expected_source);
     }
     println!("500000 price comparisons matched, including ordered lookup traces for known items");

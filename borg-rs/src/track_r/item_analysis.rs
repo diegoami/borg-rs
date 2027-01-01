@@ -1,5 +1,7 @@
 //! Device charge and pval rules used during item analysis.
 //!
+//! Patched-v16 donor: `angband/src/borg/borg-item-analyze.c`, lines 557–595.
+//!
 //! Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
 //! Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
 //!
@@ -18,7 +20,8 @@ use crate::borg_item::BorgItem;
 use crate::headers::list_tvals_h::{TV_ROD, TV_STAFF, TV_WAND};
 
 /// Interpret pval from the known view and, for devices, the live object.
-/// The callbacks retain the donor order and read only data needed by the item.
+/// The callbacks preserve the donor reads, including the initial pval read
+/// for identified devices whose charge rule subsequently replaces it.
 pub(crate) fn resolve_pval(
     item: &BorgItem,
     observed_pval: impl Fn() -> i16,
@@ -99,6 +102,7 @@ mod tests {
             assert_eq!(resolve(&item, 1), 1);
             assert_eq!(*reads.borrow(), ["observed"]);
             assert_eq!(resolve(&item, 0), 0);
+            assert_eq!(resolve(&item, -1), 1);
             item.ident = true;
             assert_eq!(resolve(&item, 0), 0);
             assert_eq!(*reads.borrow(), ["observed", "real", "observed"]);

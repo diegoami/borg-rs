@@ -8,6 +8,7 @@
 #include "mon-make.h"
 #include "mon-util.h"
 #include "obj-make.h"
+#include "obj-knowledge.h"
 #include "obj-pile.h"
 #include "obj-tval.h"
 #include "obj-util.h"
@@ -39,6 +40,8 @@ extern void borg_rs_test_projection_unknown_limit(void);
 extern void borg_rs_test_cave_light(void);
 extern void borg_rs_test_cave_view(void);
 extern void borg_rs_test_item_price(uint32_t sword, uint8_t artifact, uint8_t ego, uint32_t dog);
+extern void borg_rs_test_item_charge(const struct object *obj, bool in_store, bool identified,
+    int16_t pval, int32_t price);
 static int spell_casting(void *state);
 static term screen;
 
@@ -213,6 +216,60 @@ static int item_price(void *state)
     ok;
 }
 
+static int item_charge(void *state)
+{
+    struct object_kind *rod = lookup_kind(TV_ROD, lookup_sval(TV_ROD, "Light"));
+    struct object_kind *staff = lookup_kind(TV_STAFF, lookup_sval(TV_STAFF, "Light"));
+    struct object_kind *wand = lookup_kind(TV_WAND, lookup_sval(TV_WAND, "Magic Missile"));
+    require(rod && staff && wand);
+
+    struct object *device = object_new();
+    object_prep(device, rod, 5, AVERAGE);
+    struct object known = *device;
+    device->known = &known;
+    require(object_fully_known(device));
+    device->timeout = 0;
+    borg_rs_test_item_charge(device, true, true, 1, rod->cost);
+    device->timeout = 1;
+    borg_rs_test_item_charge(device, true, true, 0, rod->cost);
+
+    int recharge = randcalc(rod->time, 0, MINIMISE);
+    require(recharge > 0 && recharge < INT16_MAX / 2);
+    device->number = 3;
+    device->timeout = 2 * recharge;
+    borg_rs_test_item_charge(device, true, true, 1, rod->cost);
+    device->timeout += 1;
+    borg_rs_test_item_charge(device, true, true, 0, rod->cost);
+    object_free(device);
+
+    struct object_kind *const charged[] = { staff, wand };
+    const int32_t guesses[] = { 70, 50 };
+    for (size_t i = 0; i < N_ELEMENTS(charged); i++) {
+        struct object_kind *kind = charged[i];
+        device = object_new();
+        object_prep(device, kind, 5, AVERAGE);
+        device->pval = 7;
+        known = *device;
+        device->known = &known;
+        require(object_fully_known(device));
+        require(kind->cost >= 20 && device->effect);
+        borg_rs_test_item_charge(device, true, true, 7, kind->cost + (kind->cost / 20) * 7);
+
+        bool was_aware = kind->aware;
+        kind->aware = false;
+        known.effect = NULL;
+        known.pval = 0;
+        require(!object_fully_known(device));
+        borg_rs_test_item_charge(device, true, false, 1, kind->cost);
+        borg_rs_test_item_charge(device, false, false, 0, guesses[i]);
+        known.pval = 1;
+        borg_rs_test_item_charge(device, false, false, 1, guesses[i]);
+        kind->aware = was_aware;
+        object_free(device);
+    }
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -262,5 +319,6 @@ struct test tests[] = {
     { "cave light", cave_light },
     { "cave view", cave_view },
     { "item price", item_price },
+    { "item charge", item_charge },
     { NULL, NULL },
 };
