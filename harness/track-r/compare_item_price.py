@@ -14,6 +14,18 @@ reference = subprocess.check_output(
 start = reference.index('fn borg_object_value_known(')
 end = reference.index('/// Convert from the object slays', start)
 oracle = reference[start:end]
+start = reference.index('    /* Notice values */')
+end = reference.index('\n}', start)
+selection = reference[start:end]
+for before, after in [
+    ('borg_object_value_known(iv, item)', 'known()'),
+    ('o.kind_cost()', 'aware()'),
+]:
+    selection = selection.replace(before, after)
+oracle += (
+    'fn original_selection(item: &mut borg_item, known: impl FnOnce() -> i32, '
+    'aware: impl FnOnce() -> i32) {\n' + selection + '\n}\n'
+)
 headers = ROOT / 'borg-rs/src/headers'
 constants = ''
 for name, prefix in [
@@ -30,14 +42,19 @@ driver = r'''
 use std::cell::{Cell, RefCell};
 use headers::{list_object_modifiers_h::*, list_stats_h::*, list_tvals_h::*, obj_properties_h::OBJ_MOD_MAX};
 use borg_headers::borg_item_h::borg_item;
-use item_price::{guessed_value, known_value, KindPrice};
+use item_price::{analyzed_value, guessed_value, known_value, KindPrice};
 
 const MAX_BLOWS: i32 = 5;
 
 mod borg_headers {
     pub mod borg_item_h {
         pub struct borg_item {
+            pub ident: bool,
+            pub aware: bool,
+            pub cursed: bool,
+            pub one_ring: bool,
             pub kind: u32,
+            pub value: i32,
             pub tval: u8,
             pub sval: u8,
             pub pval: i16,
@@ -89,8 +106,13 @@ fn main() {
             dd: 1 + (next(&mut random) % 4) as i32,
             ds: 1 + (next(&mut random) % 8) as i32,
         })));
-        let item = borg_item {
+        let mut item = borg_item {
+            ident: trial & 1 != 0,
+            aware: trial & 2 != 0,
+            cursed: trial & 4 != 0,
+            one_ring: trial & 8 != 0,
             kind: trial % 101,
+            value: 0,
             tval: (trial % 95) as u8,
             sval: (next(&mut random) % 12) as u8,
             pval: (next(&mut random) % 30) as i16 - 4,
@@ -110,9 +132,22 @@ fn main() {
             iv.sv_ring_dog, |idx| engine::artifact(idx).cost, |idx| engine::ego(idx).cost);
         assert_eq!(expected, actual);
         assert_eq!(READS.with(|reads| std::mem::take(&mut *reads.borrow_mut())), expected_reads);
-        assert_eq!(borg_object_value_guess(&item), guessed_value(&item));
+        let guess = borg_object_value_guess(&item);
+        assert_eq!(guess, guessed_value(&item));
+
+        let observed_kind_cost = kind.cost.wrapping_add(17);
+        let source = Cell::new(None);
+        original_selection(&mut item,
+            || { source.set(Some("known")); expected },
+            || { source.set(Some("aware")); observed_kind_cost });
+        let expected_source = source.replace(None);
+        assert_eq!(analyzed_value(&item,
+            || { source.set(Some("known")); actual },
+            || { source.set(Some("aware")); observed_kind_cost }), item.value);
+        assert_eq!(source.get(), expected_source);
     }
     println!("500000 price comparisons matched, including ordered lookup traces for known items");
+    println!("250000 price selections matched, including the selected lookup source");
 }
 '''
 module = ROOT / "borg-rs/src/track_r/item_price.rs"

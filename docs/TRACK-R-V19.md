@@ -256,3 +256,24 @@ final cursed-item rule stay in the item analysis adapter.
 Run `python3 harness/track-r/compare_item_price.py` from a checkout
 containing the pinned pre-extraction commit to reproduce the price and
 lookup-order comparisons.
+
+## R10.5 item-analysis charges and price selection
+
+The charge and final-price blocks in the three C donors use the same
+rules. In `angband/src/borg/borg-item-analyze.c` they are at lines
+557–595 and 607–619 in the vendored patched-v16 tree, and at
+592–630 and 642–653 in patched-v19 (`2505941e`). In pristine Angband
+(`c14fa18b0`), see lines 561–599 and 611–623 of
+`src/borg/borg-item-analyze.c`.
+
+The `borg_item_analyze` adapter supplies the known and live pval values,
+timeout and kind recharge time on demand. `item_analysis.rs` interprets
+rod stack readiness and staff and wand charges. It keeps the donor's
+read order, rounding and fallback for a zero kind recharge time.
+
+`item_price.rs` selects the price from the known item, the aware kind or
+the guessed value, in that order. The curse check follows price
+selection, and The One Ring retains its selected price.
+
+Run `python3 harness/track-r/compare_item_pval.py` from a checkout
+with the pinned base commit to compare pval and ordered reads.
