@@ -47,6 +47,7 @@ extern void borg_rs_test_item_charge(const struct object *obj, bool in_store, bo
 extern void borg_rs_test_item_activation(const struct object *obj, int32_t index, bool one_ring);
 extern void borg_rs_test_item_traits(const struct object *obj, bool cursed, bool uncursable,
     bool vulnerable, int32_t race_flag, int32_t multiplier);
+extern void borg_rs_test_home_equipment(void);
 static int spell_casting(void *state);
 static term screen;
 
@@ -364,6 +365,12 @@ static int item_traits(void *state)
     ok;
 }
 
+static int home_equipment(void *state)
+{
+    borg_rs_test_home_equipment();
+    ok;
+}
+
 static int spread_admission(void *state)
 {
     borg_rs_test_spread_admission();
@@ -416,5 +423,6 @@ struct test tests[] = {
     { "item charge", item_charge },
     { "item activation", item_activation },
     { "item traits", item_traits },
+    { "home equipment", home_equipment },
     { NULL, NULL },
 };

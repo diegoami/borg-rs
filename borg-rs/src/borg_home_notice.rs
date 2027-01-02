@@ -17,7 +17,6 @@
 //! Integer semantics: the counters are `int16_t` globals. Every C
 //! `n += x` is done in `int` and truncated back to `int16_t` (`add`).
 
-use crate::borg_magic::{borg_spell_legal, borg_spell_legal_fail};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
     ENCHANT_WEAPON, GLYPH_OF_WARDING, HERBAL_CURING, IDENTIFY_RUNE, PROTECTION_FROM_EVIL,
@@ -26,6 +25,10 @@ use crate::borg_headers::borg_magic_h::{
 use crate::borg_headers::borg_trait_h::{
     BI_AMMO_TVAL, BI_CLEVEL, BI_SCON, BI_SDEX, BI_SINT, BI_SSTR, BI_SWIS, BI_TODAM,
 };
+use crate::borg_item_analyze::borg_ego_has_random_power;
+use crate::borg_item_use::borg_equips_item;
+use crate::borg_magic::{borg_spell_legal, borg_spell_legal_fail};
+use crate::engine;
 use crate::headers::list_elements_h::{
     ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
     ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
@@ -36,22 +39,17 @@ use crate::headers::list_object_flags_h::{
     OF_PROT_CONF, OF_REGEN, OF_SEE_INVIS, OF_SLOW_DIGEST, OF_SUST_CON, OF_SUST_DEX, OF_SUST_INT,
     OF_SUST_STR, OF_SUST_WIS, OF_TELEPATHY,
 };
-use crate::headers::list_object_modifiers_h::OBJ_MOD_SPEED;
 use crate::headers::list_player_flags_h::PF_BLESS_WEAPON;
-use crate::headers::list_stats_h::{
-    OBJ_MOD_CON, OBJ_MOD_DEX, OBJ_MOD_INT, OBJ_MOD_STR, OBJ_MOD_WIS, STAT_CON, STAT_DEX, STAT_INT,
-    STAT_STR, STAT_WIS,
-};
+use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS};
 use crate::headers::list_tvals_h::{
-    TV_AMULET, TV_ARROW, TV_BOLT, TV_BOOTS, TV_BOW, TV_CLOAK, TV_CROWN, TV_DRAG_ARMOR, TV_FLASK,
-    TV_FOOD, TV_GLOVES, TV_HAFTED, TV_HARD_ARMOR, TV_HELM, TV_LIGHT, TV_MAGIC_BOOK, TV_NATURE_BOOK,
-    TV_OTHER_BOOK, TV_POLEARM, TV_POTION, TV_PRAYER_BOOK, TV_RING, TV_ROD, TV_SCROLL,
-    TV_SHADOW_BOOK, TV_SHIELD, TV_SHOT, TV_SOFT_ARMOR, TV_STAFF, TV_SWORD,
+    TV_ARROW, TV_BOLT, TV_FLASK, TV_FOOD, TV_HAFTED, TV_LIGHT, TV_MAGIC_BOOK, TV_NATURE_BOOK,
+    TV_OTHER_BOOK, TV_POLEARM, TV_POTION, TV_PRAYER_BOOK, TV_ROD, TV_SCROLL, TV_SHADOW_BOOK,
+    TV_SHOT, TV_STAFF, TV_SWORD,
 };
 use crate::state::BorgState;
-use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::borg_item_use::borg_equips_item;
-use crate::engine;
+use crate::track_r::home_equipment::{
+    add, duplicate_count, record_equipment, record_properties, weapon_damage,
+};
 
 /// `BORG_HOME` (borg-store.h): the home's index in `borg_shops`.
 pub const BORG_HOME: usize = 7;
@@ -168,19 +166,9 @@ pub struct HomeState {
     pub num_boots: i16,
 }
 
-/// C's `n += x` on an `int16_t` counter: `int` addition, truncated.
-fn add(n: &mut i16, x: i32) {
-    *n = i32::from(*n).wrapping_add(x) as i16;
-}
-
 /// `of_has(item->flags, flag)`
 fn of_has(item: &borg_item, flag: u32) -> bool {
     engine::flag_has(&item.flags, flag as i32)
-}
-
-/// `item->el_info[elem].res_level`
-fn res_level(item: &borg_item, elem: u32) -> i16 {
-    item.el_info[elem as usize].res_level
 }
 
 /// `z_info->store_inven_max`
@@ -340,69 +328,20 @@ fn borg_notice_home_clear(h: &mut HomeState, in_item: bool, no_items: bool) {
     h.num_duplicate_items = 0;
 }
 
-/// This checks for duplicate items in the home.
-///
-/// `scan` holds the items of the home scan before `i` (the C code reads
-/// `borg_shops[BORG_HOME].ware[x]` / `borg_items[...]` for `x < i`; nothing
-/// changes them during `borg_notice_home`).
+/// Record duplicates against items already visited by the home scan.
 fn borg_notice_home_dupe(
-    st: &mut BorgState,
+    home: &mut HomeState,
     scan: &[borg_item],
     item: &borg_item,
     check_sval: bool,
-    i: i32,
 ) {
-    // eventually check for power overlap... armor of resistance is same as
-    // weak elvenkind.
-    //  two armors of elvenkind that resist poison is a dupe.
-
-    // check for a duplicate.
-    // be careful about extra powers (elvenkind/magi)
-    if borg_ego_has_random_power(usize::from(item.ego_idx)) {
+    if borg_ego_has_random_power(usize::from(item.ego_idx)) || item.needs_ident {
         return;
     }
-
-    // if it isn't identified, it isn't duplicate
-    if item.needs_ident {
-        return;
-    }
-
-    // if this is a stack of items then all after the first are a
-    // duplicate
-    let mut dupe_count: i32 = i32::from(item.iqty) - 1;
-
-    // Look for other items before this one that are the same
-    for x in 0..i {
-        // home wares, then what the borg has on as well
-        let item2 = &scan[x as usize];
-
-        // skip zero quantity or unknown items
-        if item2.iqty == 0 || !item2.aware {
-            continue;
-        }
-
-        // if everything matches it is a duplicate item
-        // Note that we only check sval on certain items.  This
-        // is because, for example, two pairs of dragon armor
-        // are not the same unless their subtype (color) matches
-        // but a defender is a defender even if one is a dagger and
-        // one is a mace
-        if item.tval == item2.tval
-            && (!check_sval || item.sval == item2.sval)
-            && item.art_idx == item2.art_idx
-            && item.ego_idx == item2.ego_idx
-        {
-            dupe_count += 1;
-        }
-    }
-
-    // there can be one dupe of rings because there are two ring slots.
-    if u32::from(item.tval) == TV_RING && dupe_count != 0 {
-        dupe_count -= 1;
-    }
-
-    // Add this items count to the total duplicate count
-    add(&mut st.home.num_duplicate_items, dupe_count);
+    add(
+        &mut home.num_duplicate_items,
+        duplicate_count(scan, item, check_sval),
+    );
 }
 
 /// Helper function -- notice the home inventory
@@ -444,141 +383,7 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
             continue;
         }
 
-        let h = &mut st.home;
-        if of_has(item, OF_SLOW_DIGEST) {
-            add(&mut h.num_slow_digest, iqty);
-        }
-        if of_has(item, OF_REGEN) {
-            add(&mut h.num_regenerate, iqty);
-        }
-        if of_has(item, OF_TELEPATHY) {
-            add(&mut h.num_telepathy, iqty);
-        }
-        if of_has(item, OF_SEE_INVIS) {
-            add(&mut h.num_see_inv, iqty);
-        }
-        if of_has(item, OF_FEATHER) {
-            add(&mut h.num_ffall, iqty);
-        }
-        if of_has(item, OF_FREE_ACT) {
-            add(&mut h.num_free_act, iqty);
-        }
-        if of_has(item, OF_HOLD_LIFE) {
-            add(&mut h.num_hold_life, iqty);
-        }
-        if of_has(item, OF_PROT_CONF) {
-            add(&mut h.num_resist_conf, iqty);
-        }
-        if of_has(item, OF_PROT_BLIND) {
-            add(&mut h.num_resist_blind, iqty);
-        }
-        if res_level(item, ELEM_FIRE) == 3 {
-            add(&mut h.num_immune_fire, iqty);
-            add(&mut h.num_resist_fire, iqty);
-        }
-        if res_level(item, ELEM_ACID) == 3 {
-            add(&mut h.num_immune_acid, iqty);
-            add(&mut h.num_resist_acid, iqty);
-        }
-        if res_level(item, ELEM_COLD) == 3 {
-            add(&mut h.num_immune_cold, iqty);
-            add(&mut h.num_resist_cold, iqty);
-        }
-        if res_level(item, ELEM_ELEC) == 3 {
-            add(&mut h.num_immune_elec, iqty);
-            add(&mut h.num_resist_elec, iqty);
-        }
-        if res_level(item, ELEM_ACID) == 1 {
-            add(&mut h.num_resist_acid, iqty);
-        }
-        if res_level(item, ELEM_ELEC) == 1 {
-            add(&mut h.num_resist_elec, iqty);
-        }
-        if res_level(item, ELEM_FIRE) == 1 {
-            add(&mut h.num_resist_fire, iqty);
-        }
-        if res_level(item, ELEM_COLD) == 1 {
-            add(&mut h.num_resist_cold, iqty);
-        }
-        if res_level(item, ELEM_POIS) == 1 {
-            add(&mut h.num_resist_pois, iqty);
-        }
-        if res_level(item, ELEM_SOUND) == 1 {
-            add(&mut h.num_resist_sound, iqty);
-        }
-        if res_level(item, ELEM_LIGHT) == 1 {
-            add(&mut h.num_resist_LIGHT, iqty);
-        }
-        if res_level(item, ELEM_DARK) == 1 {
-            add(&mut h.num_resist_dark, iqty);
-        }
-        if res_level(item, ELEM_CHAOS) == 1 {
-            add(&mut h.num_resist_chaos, iqty);
-        }
-        if res_level(item, ELEM_DISEN) == 1 {
-            add(&mut h.num_resist_disen, iqty);
-        }
-        if res_level(item, ELEM_SHARD) == 1 {
-            add(&mut h.num_resist_shard, iqty);
-        }
-        if res_level(item, ELEM_NEXUS) == 1 {
-            add(&mut h.num_resist_nexus, iqty);
-        }
-        if res_level(item, ELEM_NETHER) == 1 {
-            add(&mut h.num_resist_neth, iqty);
-        }
-
-        // Count Sustains
-        // C bug 12: every item sustain is counted in num_sustain_str.
-        if of_has(item, OF_SUST_STR) {
-            add(&mut h.num_sustain_str, iqty);
-        }
-        if of_has(item, OF_SUST_INT) {
-            add(&mut h.num_sustain_str, iqty);
-        }
-        if of_has(item, OF_SUST_WIS) {
-            add(&mut h.num_sustain_str, iqty);
-        }
-        if of_has(item, OF_SUST_DEX) {
-            add(&mut h.num_sustain_str, iqty);
-        }
-        if of_has(item, OF_SUST_CON) {
-            add(&mut h.num_sustain_str, iqty);
-        }
-        if of_has(item, OF_SUST_STR)
-            && of_has(item, OF_SUST_INT)
-            && of_has(item, OF_SUST_WIS)
-            && of_has(item, OF_SUST_DEX)
-            && of_has(item, OF_SUST_CON)
-        {
-            add(&mut h.num_sustain_all, iqty);
-        }
-
-        // count up bonus to stats
-        // HACK only collect stat rings above +3
-        for (m, s) in [
-            (OBJ_MOD_STR, STAT_STR),
-            (OBJ_MOD_INT, STAT_INT),
-            (OBJ_MOD_WIS, STAT_WIS),
-            (OBJ_MOD_DEX, STAT_DEX),
-            (OBJ_MOD_CON, STAT_CON),
-        ] {
-            let modifier = i32::from(item.modifiers[m as usize]);
-            if modifier != 0 && (u32::from(item.tval) != TV_RING || modifier > 3) {
-                add(&mut h.home_stat_add[s as usize], modifier * iqty);
-            }
-        }
-
-        // count up bonus to speed
-        add(
-            &mut h.num_speed,
-            i32::from(item.modifiers[OBJ_MOD_SPEED as usize]) * iqty,
-        );
-
-        // count artifacts
-        if item.art_idx != 0 {
-            add(&mut h.num_artifact, iqty);
-        }
+        record_properties(&mut st.home, item, |flag| of_has(item, flag));
         // count egos that need *ID*
         if borg_ego_has_random_power(usize::from(item.ego_idx)) && item.needs_ident {
             add(&mut st.home.num_ego, iqty);
@@ -591,51 +396,6 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
 
         // Analyze the item
         match u32::from(item.tval) {
-            TV_SOFT_ARMOR | TV_HARD_ARMOR => {
-                add(&mut st.home.num_armor, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_DRAG_ARMOR => {
-                add(&mut st.home.num_armor, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, true, i);
-            }
-
-            TV_CLOAK => {
-                add(&mut st.home.num_cloaks, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_SHIELD => {
-                add(&mut st.home.num_shields, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_HELM | TV_CROWN => {
-                add(&mut st.home.num_hats, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_GLOVES => {
-                add(&mut st.home.num_gloves, iqty);
-
-                // gloves of slaying give a damage bonus
-                add(&mut st.home.home_damage, i32::from(item.to_d) * 3);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
             TV_FLASK => {
                 // Use as fuel if we equip a lantern
                 if i32::from(st.items.items[inven_light()].sval) == st.item_val.sv_light_lantern {
@@ -655,13 +415,6 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
                 }
             }
 
-            TV_BOOTS => {
-                add(&mut st.home.num_boots, iqty);
-
-                // see if this item is duplicated
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
             TV_SWORD | TV_POLEARM | TV_HAFTED => {
                 // case TV_DIGGING:
                 add(&mut st.home.num_weapons, iqty);
@@ -674,39 +427,15 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
                 }
 
                 let num_blow = crate::borg_trait::borg_calc_blows(st, item) as i16;
-                let dice = i32::from(item.dd) * i32::from(item.ds);
-                if item.to_d > 8 || st.borg.tr(BI_CLEVEL) < 15 {
-                    let x = i32::from(num_blow)
-                        * (dice + (st.borg.tr(BI_TODAM) + i32::from(item.to_d)));
-                    add(&mut st.home.home_damage, x);
-                } else {
-                    let x = i32::from(num_blow) * (dice + (st.borg.tr(BI_TODAM) + 8));
-                    add(&mut st.home.home_damage, x);
-                }
+                let damage = weapon_damage(
+                    item,
+                    num_blow,
+                    || st.borg.tr(BI_CLEVEL),
+                    || st.borg.tr(BI_TODAM),
+                );
+                add(&mut st.home.home_damage, damage);
 
-                // see if this item is a duplicate
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_BOW => {
-                add(&mut st.home.num_bow, iqty);
-
-                // see if this item is a duplicate
-                borg_notice_home_dupe(st, &scan, item, false, i);
-            }
-
-            TV_RING => {
-                add(&mut st.home.num_rings, iqty);
-
-                // see if this item is a duplicate
-                borg_notice_home_dupe(st, &scan, item, true, i);
-            }
-
-            TV_AMULET => {
-                add(&mut st.home.num_neck, iqty);
-
-                // see if this item is a duplicate
-                borg_notice_home_dupe(st, &scan, item, true, i);
+                borg_notice_home_dupe(&mut st.home, &scan[..i as usize], item, false);
             }
 
             // Books
@@ -853,7 +582,11 @@ fn borg_notice_home_aux(st: &mut BorgState, in_item: Option<&borg_item>, no_item
                 add(&mut st.home.num_missile, iqty);
             }
 
-            _ => {}
+            _ => {
+                if let Some(check_sval) = record_equipment(&mut st.home, item) {
+                    borg_notice_home_dupe(&mut st.home, &scan[..i as usize], item, check_sval);
+                }
+            }
         }
 
         // if only doing one item, break.
@@ -1050,6 +783,64 @@ pub fn borg_notice_home(st: &mut BorgState, in_item: Option<&borg_item>, no_item
 
     // Notice the home inventory
     borg_notice_home_aux(st, in_item, no_items);
+}
+
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_home_equipment(st: &mut BorgState) {
+    use crate::borg_item::blank_item;
+
+    let stock = st.store.shops[BORG_HOME].ware.clone();
+    let equipment = st.items.items.clone();
+    let counters = st.home.clone();
+    let wield = inven_wield() as usize;
+    let limit = store_inven_max() as usize;
+    st.store.shops[BORG_HOME].ware.fill(blank_item());
+    st.items.items[wield..wield + INVEN_EQUIP as usize].fill(blank_item());
+
+    borg_notice_home(st, None, true);
+    let baseline = st.home.clone();
+    let mut ring = blank_item();
+    ring.tval = crate::headers::list_tvals_h::TV_RING as u8;
+    ring.sval = 4;
+    ring.iqty = 2;
+    ring.aware = true;
+    ring.modifiers[crate::headers::list_stats_h::OBJ_MOD_STR as usize] = 4;
+    ring.el_info[ELEM_FIRE as usize].res_level = 3;
+    let mut single = ring;
+    single.iqty = 1;
+    single.modifiers.fill(0);
+    single.el_info[ELEM_FIRE as usize].res_level = 0;
+    let mut other_subtype = single;
+    other_subtype.sval = 5;
+    let mut needs_ident = single;
+    needs_ident.needs_ident = true;
+    let mut unknown = single;
+    unknown.aware = false;
+    st.store.shops[BORG_HOME].ware[..5].copy_from_slice(&[
+        ring,
+        single,
+        other_subtype,
+        needs_ident,
+        unknown,
+    ]);
+    st.items.items[wield] = single;
+
+    borg_notice_home(st, None, false);
+    assert_eq!(st.home.home_slot_free, (limit - 5) as i16);
+    assert_eq!(st.home.home_un_id, 1);
+    assert_eq!(st.home.num_rings, 6);
+    assert_eq!(st.home.num_duplicate_items, 2);
+    assert_eq!(st.home.num_immune_fire, baseline.num_immune_fire + 2);
+    assert_eq!(st.home.num_resist_fire, baseline.num_resist_fire + 2);
+    assert_eq!(st.home.home_stat_add[STAT_STR as usize], 8);
+
+    borg_notice_home(st, Some(&ring), false);
+    assert_eq!(st.home.num_rings, 2);
+    assert_eq!(st.home.num_duplicate_items, 0);
+
+    st.store.shops[BORG_HOME].ware = stock;
+    st.items.items = equipment;
+    st.home = counters;
 }
 
 #[cfg(test)]

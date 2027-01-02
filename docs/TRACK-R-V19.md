@@ -312,3 +312,20 @@ patched-v16 tree and patched-v19 (`2505941e`), and
 (`c14fa18b0`). The native recall-stairs probe checks the adapter with a
 weapon carrying an orc slay, an aggravation flag, and curse powers 99 and
 100.
+
+## R10.5 home equipment scan
+
+`home_equipment.rs` counts the properties and equipment scanned at home,
+includes worn equipment in duplicate matching, and computes weapon
+damage. Duplicate matching reserves a second ring slot and uses subtypes
+for rings, amulets, and dragon armour. The donor's sustain tally, ring
+stat threshold, and 16-bit counter arithmetic are preserved. The adapter
+still supplies flags, class and combat traits, and live equipment.
+
+A byte-for-byte comparison of `src/borg/borg-home-notice.c` at lines
+283–339 and 381–639 matched in vendored patched-v16, patched-v19
+(`2505941e`), and pristine Angband (`c14fa18b0`). The patched trees'
+banishment scroll counter at lines 740–741 falls outside those excerpts. Run
+`python3 harness/track-r/compare_home_equipment.py` for the pinned Rust
+comparison. The native recall-stairs probe covers full and hypothetical
+home scans, including an equipped ring and an unidentified home item.
