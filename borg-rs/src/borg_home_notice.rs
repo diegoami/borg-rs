@@ -406,6 +406,64 @@ pub(crate) fn test_home_equipment(st: &mut BorgState) {
     st.home = counters;
 }
 
+#[cfg(feature = "test-recall-stairs")]
+pub(crate) fn test_home_supplies(st: &mut BorgState) {
+    use crate::borg_item::blank_item;
+    use crate::headers::list_tvals_h::{TV_POTION, TV_SCROLL, TV_STAFF};
+
+    let stock = st.store.shops[BORG_HOME].ware.clone();
+    let counters = st.home.clone();
+    let level = st.borg.tr(BI_CLEVEL);
+    let glyph = usize::try_from(st.act.glyph).expect("glyph activation is initialized");
+    assert_ne!(glyph, 0);
+    let equipped_glyph = st.borg.activation[glyph];
+    st.store.shops[BORG_HOME].ware.fill(blank_item());
+    st.borg.trait_[BI_CLEVEL as usize] = 31;
+    st.borg.activation[glyph] = 0;
+
+    let stock_item = |tval: u32, sval, iqty, pval| {
+        let mut item = blank_item();
+        item.tval = tval as u8;
+        item.sval = u8::try_from(sval).expect("supply subtype is initialized");
+        item.iqty = iqty;
+        item.pval = pval;
+        item.aware = true;
+        item
+    };
+    let healing = stock_item(TV_POTION, st.item_val.sv_potion_healing, 3, 0);
+    let banishment = stock_item(TV_SCROLL, st.item_val.sv_scroll_banishment, 2, 0);
+    let low_staff = stock_item(TV_STAFF, st.item_val.sv_staff_teleportation, 1, 3);
+    let high_staff = stock_item(TV_STAFF, st.item_val.sv_staff_teleportation, 2, 4);
+    st.store.shops[BORG_HOME].ware[..4]
+        .copy_from_slice(&[healing, banishment, low_staff, high_staff]);
+
+    borg_notice_home(st, None, false);
+    assert_eq!((st.home.num_heal, st.home.num_heal_true), (3, 3));
+    assert_eq!(st.home.num_genocide, 2);
+    assert_eq!((st.home.num_escape, st.home.num_tele_staves), (8, 1));
+    assert_eq!(st.home.num_glyph, 0);
+
+    st.borg.trait_[BI_CLEVEL as usize] = 30;
+    st.borg.activation[glyph] = 1;
+    borg_notice_home(st, None, false);
+    assert_eq!((st.home.num_escape, st.home.num_tele_staves), (11, 2));
+    assert_eq!(st.home.num_glyph, 1000);
+
+    let mut trial = healing;
+    trial.iqty = 7;
+    borg_notice_home(st, Some(&trial), false);
+    assert_eq!((st.home.num_heal, st.home.num_heal_true), (7, 3));
+    assert_eq!(st.home.num_genocide, 0);
+    borg_notice_home(st, None, true);
+    assert_eq!((st.home.num_heal, st.home.num_heal_true), (0, 3));
+    assert_eq!(st.home.num_glyph, 1000);
+
+    st.store.shops[BORG_HOME].ware = stock;
+    st.home = counters;
+    st.borg.trait_[BI_CLEVEL as usize] = level;
+    st.borg.activation[glyph] = equipped_glyph;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

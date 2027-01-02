@@ -346,3 +346,9 @@ and patched-v19 (`2505941e`) trees. Reset and supply rules are at lines
 146–278, 558–576, and 641–790, and capability rules are at lines 796–934.
 Pristine Angband (`c14fa18b0`) omits the two-line regular banishment
 scroll rule. Its subsequent lines are shifted by two.
+
+Run `python3 harness/track-r/compare_home_supplies.py` to compare stock
+counts, capability contributions, and query order with the pinned Rust
+adapter. The native recall-stairs probe covers full, hypothetical, and
+empty home scans with healing, banishment, teleport staves, and a glyph
+activation.

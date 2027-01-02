@@ -3560,6 +3560,12 @@ pub extern "C" fn borg_rs_test_home_equipment() {
     enter(crate::borg_home_notice::test_home_equipment);
 }
 
+#[cfg(feature = "test-recall-stairs")]
+#[no_mangle]
+pub extern "C" fn borg_rs_test_home_supplies() {
+    enter(crate::borg_home_notice::test_home_supplies);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

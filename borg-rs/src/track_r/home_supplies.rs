@@ -317,3 +317,49 @@ pub(crate) fn record_stock(
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::borg_item::blank_item;
+
+    #[test]
+    fn supplies_keep_staff_charge_threshold_and_trait_read_order() {
+        let v = ItemValState {
+            sv_staff_teleportation: 8,
+            ..Default::default()
+        };
+        let mut h = HomeState::default();
+        let mut staff = blank_item();
+        staff.tval = TV_STAFF as u8;
+        staff.sval = 8;
+        staff.iqty = 2;
+        staff.pval = 3;
+
+        assert!(record_stock(&mut h, &staff, &v, true, |id| {
+            assert_eq!(id, BI_CLEVEL);
+            31
+        }));
+        assert_eq!((h.num_escape, h.num_tele_staves), (0, 0));
+        assert!(record_stock(&mut h, &staff, &v, true, |_| 30));
+        assert_eq!((h.num_escape, h.num_tele_staves), (6, 1));
+        staff.pval = 4;
+        assert!(record_stock(&mut h, &staff, &v, true, |_| panic!(
+            "skip level read"
+        )));
+        assert_eq!((h.num_escape, h.num_tele_staves), (14, 2));
+    }
+
+    #[test]
+    fn books_only_read_dungeon_flag_when_browsable() {
+        let mut h = HomeState::default();
+        let mut book = blank_item();
+        book.iqty = 2;
+        book.sval = 3;
+        record_book(&mut h, &book, || false, || panic!("skip kind flag read"));
+        record_book(&mut h, &book, || true, || true);
+        assert_eq!(h.num_book, [0; 9]);
+        record_book(&mut h, &book, || true, || false);
+        assert_eq!(h.num_book[3], 2);
+    }
+}

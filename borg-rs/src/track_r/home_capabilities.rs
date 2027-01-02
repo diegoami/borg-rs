@@ -210,3 +210,53 @@ pub(crate) fn record_player_properties(
         add(&mut h.num_sustain_con, 1);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_flags_and_racial_resistances_have_distinct_thresholds() {
+        let mut h = HomeState::default();
+        let mut flags = Vec::new();
+        let mut resistance_reads = Vec::new();
+        record_player_properties(
+            &mut h,
+            |flag| {
+                flags.push(flag);
+                matches!(flag, OF_LIGHT_2 | OF_SUST_DEX)
+            },
+            |elem| {
+                resistance_reads.push(elem);
+                match elem {
+                    ELEM_FIRE => 3,
+                    ELEM_COLD => 2,
+                    ELEM_ACID => -1,
+                    _ => 0,
+                }
+            },
+        );
+        assert!(!flags.contains(&OF_LIGHT_3));
+        assert_eq!(
+            (h.num_LIGHT, h.num_sustain_dex, h.num_sustain_str),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            (
+                h.num_immune_fire,
+                h.num_resist_fire,
+                h.num_immune_cold,
+                h.num_resist_cold
+            ),
+            (1, 1, 0, 1)
+        );
+        assert_eq!((h.num_immune_acid, h.num_resist_acid), (0, 0));
+        assert_eq!(
+            &resistance_reads[..8],
+            &[
+                ELEM_FIRE, ELEM_ACID, ELEM_COLD, ELEM_ELEC, ELEM_ACID, ELEM_ELEC, ELEM_FIRE,
+                ELEM_COLD
+            ]
+        );
+    }
+}
