@@ -26,6 +26,9 @@ evidence establish which paths are covered.
   and [R9 execution and full-route gate](TRACK-R-R9.md)
   record the integration, engine work and open decisions.
 
+The [R10 closeout](TRACK-R-R10.md) records ownership by slice, the repeatable
+adapter inventory, and final paired Zoo evidence.
+
 ## Think, position and movement
 
 | Donor files in `borg-rs/src` | Route and responsibility |
