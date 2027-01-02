@@ -113,6 +113,9 @@ pass at depths above 20. These checks include fire resistance, two basic resists
 and strength. Smoke receipts count route calls. Unit tests cover the town and
 victory exits and the transition to the late checks.
 
+The [R10 closeout](TRACK-R-R10.md) records the later adapter slices and
+the final paired Zoo runs against the v19 and official donors.
+
 ### R10.1 closeout evidence
 
 Issue [#544](https://github.com/diegoami/borg-rs/issues/544) covers the trait
