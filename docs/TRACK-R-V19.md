@@ -329,3 +329,20 @@ banishment scroll counter at lines 740–741 falls outside those excerpts. Run
 `python3 harness/track-r/compare_home_equipment.py` for the pinned Rust
 comparison. The native recall-stairs probe covers full and hypothetical
 home scans, including an equipped ring and an unidentified home item.
+
+## R10.5 home supplies and capabilities
+
+`home_supplies.rs` resets the scan counters and accounts for fuel, books,
+food, potions, scrolls, devices, and ammunition. It preserves healing
+stock across hypothetical and empty scans, the staff charge threshold,
+and the patched count for banishment scrolls in both Rust profiles.
+`home_capabilities.rs` accounts for spell access, the glyph activation,
+sustained stats, player flags, and racial resistances. The adapter
+supplies observations and applies each spell or activation contribution
+in donor order.
+
+The source is `src/borg/borg-home-notice.c` in the vendored patched-v16
+and patched-v19 (`2505941e`) trees. Reset and supply rules are at lines
+146–278, 558–576, and 641–790, and capability rules are at lines 796–934.
+Pristine Angband (`c14fa18b0`) omits the two-line regular banishment
+scroll rule. Its subsequent lines are shifted by two.
