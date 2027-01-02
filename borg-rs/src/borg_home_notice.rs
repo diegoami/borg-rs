@@ -17,7 +17,6 @@
 //! Integer semantics: the counters are `int16_t` globals. Every C
 //! `n += x` is done in `int` and truncated back to `int16_t` (`add`).
 
-use crate::borg_magic::{borg_spell_legal, borg_spell_legal_fail};
 use crate::borg_headers::borg_item_h::borg_item;
 use crate::borg_headers::borg_magic_h::{
     ENCHANT_WEAPON, GLYPH_OF_WARDING, HERBAL_CURING, IDENTIFY_RUNE, PROTECTION_FROM_EVIL,
@@ -26,6 +25,10 @@ use crate::borg_headers::borg_magic_h::{
 use crate::borg_headers::borg_trait_h::{
     BI_AMMO_TVAL, BI_CLEVEL, BI_SCON, BI_SDEX, BI_SINT, BI_SSTR, BI_SWIS, BI_TODAM,
 };
+use crate::borg_item_analyze::borg_ego_has_random_power;
+use crate::borg_item_use::borg_equips_item;
+use crate::borg_magic::{borg_spell_legal, borg_spell_legal_fail};
+use crate::engine;
 use crate::headers::list_elements_h::{
     ELEM_ACID, ELEM_CHAOS, ELEM_COLD, ELEM_DARK, ELEM_DISEN, ELEM_ELEC, ELEM_FIRE, ELEM_LIGHT,
     ELEM_NETHER, ELEM_NEXUS, ELEM_POIS, ELEM_SHARD, ELEM_SOUND,
@@ -37,19 +40,16 @@ use crate::headers::list_object_flags_h::{
     OF_SUST_STR, OF_SUST_WIS, OF_TELEPATHY,
 };
 use crate::headers::list_player_flags_h::PF_BLESS_WEAPON;
-use crate::headers::list_stats_h::{
-    STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS,
-};
+use crate::headers::list_stats_h::{STAT_CON, STAT_DEX, STAT_INT, STAT_STR, STAT_WIS};
 use crate::headers::list_tvals_h::{
-    TV_ARROW, TV_BOLT, TV_FLASK, TV_FOOD, TV_HAFTED, TV_LIGHT, TV_MAGIC_BOOK, TV_NATURE_BOOK, TV_OTHER_BOOK, TV_POLEARM, TV_POTION, TV_PRAYER_BOOK, TV_ROD, TV_SCROLL, TV_SHADOW_BOOK, TV_SHOT, TV_STAFF, TV_SWORD,
+    TV_ARROW, TV_BOLT, TV_FLASK, TV_FOOD, TV_HAFTED, TV_LIGHT, TV_MAGIC_BOOK, TV_NATURE_BOOK,
+    TV_OTHER_BOOK, TV_POLEARM, TV_POTION, TV_PRAYER_BOOK, TV_ROD, TV_SCROLL, TV_SHADOW_BOOK,
+    TV_SHOT, TV_STAFF, TV_SWORD,
 };
 use crate::state::BorgState;
 use crate::track_r::home_equipment::{
     add, duplicate_count, record_equipment, record_properties, weapon_damage,
 };
-use crate::borg_item_analyze::borg_ego_has_random_power;
-use crate::borg_item_use::borg_equips_item;
-use crate::engine;
 
 /// `BORG_HOME` (borg-store.h): the home's index in `borg_shops`.
 pub const BORG_HOME: usize = 7;
@@ -338,7 +338,10 @@ fn borg_notice_home_dupe(
     if borg_ego_has_random_power(usize::from(item.ego_idx)) || item.needs_ident {
         return;
     }
-    add(&mut home.num_duplicate_items, duplicate_count(scan, item, check_sval));
+    add(
+        &mut home.num_duplicate_items,
+        duplicate_count(scan, item, check_sval),
+    );
 }
 
 /// Helper function -- notice the home inventory
@@ -813,8 +816,13 @@ pub(crate) fn test_home_equipment(st: &mut BorgState) {
     needs_ident.needs_ident = true;
     let mut unknown = single;
     unknown.aware = false;
-    st.store.shops[BORG_HOME].ware[..5]
-        .copy_from_slice(&[ring, single, other_subtype, needs_ident, unknown]);
+    st.store.shops[BORG_HOME].ware[..5].copy_from_slice(&[
+        ring,
+        single,
+        other_subtype,
+        needs_ident,
+        unknown,
+    ]);
     st.items.items[wield] = single;
 
     borg_notice_home(st, None, false);
