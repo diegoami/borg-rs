@@ -28,7 +28,8 @@ described in the source notes.
 
 ## Repeating the adapter inventory
 
-Run the following from the repository root. Add `--functions` for file,
+The script measures the Git checkout containing the script, regardless of
+the working directory. Run the following from that checkout. Add `--functions` for file,
 line, function, comparison, branch, and direct Track R call data.
 
 ```sh
@@ -41,20 +42,21 @@ python3 tools/adapter-triage.py e0f48960 23ccff31
 | Raw adapter lines | 66,884 | 65,206 |
 | Function bodies | 1,461 | 1,495 |
 | Function body lines with tokens | 32,783 | 30,298 |
-| Bodies with a direct Track R call | 429 | 487 |
-| Body lines in those functions | 17,548 | 18,288 |
-| Comparison-rich bodies with a direct Track R call | 156 | 165 |
-| Comparison-rich bodies without a direct Track R call | 134 | 101 |
+| Bodies with a direct Track R call | 430 | 488 |
+| Body lines in those functions | 17,624 | 18,364 |
+| Comparison-rich bodies with a direct Track R call | 157 | 166 |
+| Comparison-rich bodies without a direct Track R call | 133 | 100 |
+| Body lines in comparison-rich functions without a direct Track R call | 8,778 | 5,571 |
 
 The scanner reads committed `borg-rs/src/borg*.rs` files. It excludes
-comments, blank body lines, and items marked `#[cfg(test)]` or
+comments, blank body lines, and items marked `#[test]`, `#[cfg(test)]`, or
 `#[cfg(feature = "test-…")]` from function counts. It counts
 `if`, `else`, and `match` tokens as branches and requires at least three
 comparison tokens and three branch tokens for a comparison-rich body.
-It recognizes calls through written Track R paths and explicit imports.
-Trait and receiver methods, indirect calls through other adapters,
-underlying policy ownership, and code compiled through macros require
-source inspection. Multiple branch tokens can describe one decision.
+It recognizes written Track R paths, named imports, and glob-imported
+public or crate-visible free functions declared in the selected module
+at the measured revision. Re-exports through globs, receiver methods,
+indirect calls, and macro-generated declarations require source inspection. Multiple branch tokens can describe one decision.
 
 The original issue recorded 40,113 function-body lines, 29,613 lines in
 policy adapters, 23,266 of those in functions with typed calls, 2,551
@@ -62,6 +64,14 @@ residual policy lines, 1,334 mixed policy lines, 1,455 plumbing lines,
 7,141 support lines, and 1,617 pure helper lines. Those observations
 used manual categories and the original script was unavailable. The
 table above applies the committed scanner consistently to both revisions.
+The scanner has no support or plumbing exclusion and does not measure
+the mixed-policy class. At the baseline it counts 8,778 body lines in
+comparison-rich functions without direct calls, including support code.
+That is 6,227 more lines than #543's manually classified residual total.
+The checkpoint count is 5,571 under the same syntax rule. The original
+2,551 residual, 1,334 mixed, and 3,885 combined figures are historical
+scope estimates. The ownership table records the disposition of that
+scope.
 
 ## Paired Zoo and parity evidence
 
@@ -83,5 +93,6 @@ donor, frozen check and switch routes, and full candidate route. The
 workflow retains replay artifacts for 90 days.
 
 The [R10.1 review](https://github.com/diegoami/borg-rs/pull/618#pullrequestreview-6513885104)
-accepted the first slice. The whole-milestone independent review remains
-the completion gate for #543.
+accepted the first slice. The [independent whole-milestone review](https://github.com/diegoami/borg-rs/pull/676#issuecomment-8308886096)
+verified the ownership, pins, and paired replay evidence. This inventory
+includes the review follow-up.

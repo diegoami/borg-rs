@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from functools import cache
 import json
 from pathlib import Path
 import re
@@ -19,7 +20,7 @@ TOKEN = re.compile(
 )
 BLOCK_COMMENT = re.compile(r"/\*|\*/")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*$")
-TEST_CFG = re.compile(r'cfg\((?:test|feature="test-[^"]+")\)')
+TEST_ATTRIBUTE = re.compile(r'test|cfg\((?:test|feature="test-[^"]+")\)')
 CLOSER = {"(": ")", "[": "]", "{": "}"}
 
 
@@ -71,7 +72,31 @@ def item_end(values, ends, i):
     return i
 
 
-def typed_imports(values):
+def public_functions(source):
+    """List named public and crate-visible free functions in a module."""
+    values = [token[0] for token in tokenize(source)]
+    ends = pairs(values)
+    names = set()
+    i = 0
+    while i < len(values):
+        if i in ends:
+            i = ends[i] + 1
+            continue
+        if values[i] == "pub":
+            declaration = i + 1
+            if values[declaration:declaration + 3] == ["(", "crate", ")"]:
+                declaration += 3
+            while declaration < len(values) and values[declaration] in ("const", "async", "unsafe", "extern"):
+                declaration += 1
+                if declaration < len(values) and values[declaration].startswith('"'):
+                    declaration += 1
+            if values[declaration:declaration + 1] == ["fn"] and declaration + 1 < len(values):
+                names.add(values[declaration + 1])
+        i += 1
+    return names
+
+
+def typed_imports(values, glob_functions):
     names = set()
     for i in range(len(values) - 3):
         if values[i:i + 3] != ["use", "crate", "::"] or values[i + 3] != "track_r":
@@ -84,7 +109,10 @@ def typed_imports(values):
             prefix = path[:group]
             groups = [prefix + item.split() for item in " ".join(path[group + 1:-1]).split(",")]
         for item in groups:
-            if not item or item[-1] == "*":
+            if not item:
+                continue
+            if item[-1] == "*":
+                names.update(glob_functions(tuple(item[2:-2:2])))
                 continue
             name = item[-1]
             if name == "self":
@@ -112,11 +140,11 @@ def typed_call_count(values, imports):
     return count
 
 
-def functions(path, source):
+def functions(path, source, glob_functions):
     tokens = tokenize(source)
     values = [t[0] for t in tokens]
     ends = pairs(values)
-    imports = typed_imports(values)
+    imports = typed_imports(values, glob_functions)
     line = 1
     token_lines = []
     last = 0
@@ -126,7 +154,7 @@ def functions(path, source):
         last = start
     i = 0
     while i < len(values):
-        if values[i:i + 2] == ["#", "["] and TEST_CFG.fullmatch(
+        if values[i:i + 2] == ["#", "["] and TEST_ATTRIBUTE.fullmatch(
             "".join(values[i + 2:ends[i + 1]])
         ):
             body = item_end(values, ends, ends[i + 1] + 1)
@@ -160,20 +188,39 @@ def functions(path, source):
 
 def measure(ref, include_functions):
     commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
-    paths = [path for path in git("ls-tree", "-r", "--name-only", commit, "--", "borg-rs/src").splitlines()
-             if ADAPTER.fullmatch(path)]
+    files = git("ls-tree", "-r", "--name-only", commit, "--", "borg-rs/src").splitlines()
+    paths = [path for path in files if ADAPTER.fullmatch(path)]
+    module_paths = set(files)
+
+    @cache
+    def glob_functions(parts):
+        module = "/".join(("borg-rs/src/track_r", *parts))
+        candidates = [module + ".rs", module + "/mod.rs"] if parts else [module + "/mod.rs"]
+        for path in candidates:
+            if path in module_paths:
+                try:
+                    return public_functions(git("show", f"{commit}:{path}"))
+                except ValueError as exc:
+                    raise ValueError(f"{path}: {exc}") from exc
+        return set()
+
     if not paths:
         raise ValueError(f"{ref}: no adapters found")
     totals = Counter(adapter_files=len(paths))
     for key in ("raw_adapter_lines", "function_bodies", "body_lines", "bodies_with_direct_track_r_calls",
                 "body_lines_with_direct_track_r_calls", "comparison_rich_bodies_with_direct_track_r_calls",
-                "comparison_rich_bodies_without_direct_track_r_calls"):
+                "comparison_rich_bodies_without_direct_track_r_calls",
+                "comparison_rich_body_lines_without_direct_track_r_calls"):
         totals[key] = 0
     listing = []
     for path in paths:
         source = git("show", f"{commit}:{path}")
         totals["raw_adapter_lines"] += len(source.splitlines())
-        for row in functions(path, source):
+        try:
+            rows = list(functions(path, source, glob_functions))
+        except ValueError as exc:
+            raise ValueError(f"{ref}:{path}: {exc}") from exc
+        for row in rows:
             totals["function_bodies"] += 1
             totals["body_lines"] += row["body_lines"]
             has_call = row["direct_track_r_calls"] > 0
@@ -183,6 +230,8 @@ def measure(ref, include_functions):
             if row["comparison_tokens"] >= 3 and row["branch_tokens"] >= 3:
                 kind = "with" if has_call else "without"
                 totals[f"comparison_rich_bodies_{kind}_direct_track_r_calls"] += 1
+                if not has_call:
+                    totals["comparison_rich_body_lines_without_direct_track_r_calls"] += row["body_lines"]
             if include_functions:
                 listing.append(row)
     report = {"commit": commit, **totals}
@@ -196,7 +245,11 @@ def main():
     parser.add_argument("refs", nargs="*", default=["HEAD"], help="Git revisions to measure")
     parser.add_argument("--functions", action="store_true", help="include the per-function inventory")
     args = parser.parse_args()
-    print(json.dumps([measure(ref, args.functions) for ref in args.refs], indent=2))
+    try:
+        reports = [measure(ref, args.functions) for ref in args.refs]
+    except ValueError as exc:
+        parser.exit(1, f"{parser.prog}: {exc}\n")
+    print(json.dumps(reports, indent=2))
 
 
 if __name__ == "__main__":
